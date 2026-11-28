@@ -4332,19 +4332,20 @@ export async function executeLatticePlan(preflight, options) {
     const finalWork = new Map();
     let finalGroupDraft = boundaryRechecks !== null;
     if (round === 3 && !boundaryRechecks) {
-      let required = FLAT_CERTIFICATION_RESERVATION;
       let groupMinimum = FLAT_CERTIFICATION_RESERVATION;
       for (const entry of failures) {
         const structural = structuralIds.has(entry.batch.id);
         const targets = finalDraftTargets(entry, structural ? null : entry.analysis, boundaryTargets);
         finalWork.set(entry.batch.id, targets);
+        // Several unresolved passages in one group share the same graph and
+        // reviewer. Keep their last draft together even when singles fit.
+        if (targets.length > 1) finalGroupDraft = true;
         const newAnalysisCall = structural && !(requestedMode === "auto" && registerRepairPlans(entry, extended));
-        required += targets.length + 1 + Number(newAnalysisCall);
         groupMinimum += 2 + Number(newAnalysisCall);
       }
       const remaining = options.adapter.completionCapacity?.()?.remaining;
       if (!Number.isSafeInteger(remaining) || remaining < groupMinimum) break;
-      finalGroupDraft = remaining < required;
+      if (remaining === groupMinimum) finalGroupDraft = true;
     }
     retryNotes = [];
     const reanalyzedByBatch = new Map();
@@ -4602,9 +4603,11 @@ export async function executeLatticePlan(preflight, options) {
       progress(onProgress, "reverifying", index, retriedCandidates.length, request.batch.id);
       const verificationRequest = revisedRequests[index];
       try {
+        const reservedReviews = retriedCandidates.length - index + FLAT_CERTIFICATION_RESERVATION;
+        const canCorrectReview = !finalGroupDraft || (!boundaryRechecks && options.adapter.completionCapacity?.()?.remaining > reservedReviews);
         const verification = await callNormalizedStage({
           stage: "reverification",
-          attempts: finalGroupDraft ? 1 : 2,
+          attempts: canCorrectReview ? 2 : 1,
           pipelineObservation,
           canAdjudicateRecheck: qualifyingLongJob && !finalGroupDraft ? () => {
             const remaining = options.adapter.completionCapacity?.()?.remaining;

@@ -886,7 +886,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
       clauseEdit: Boolean(includeWholeDrafts && slot),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
   }
-  if (reviewed && !frames.some(frame => frame.slot || frame.proseEdit)) return null;
+  if (reviewed && !request.finalGroupDraft && !frames.some(frame => frame.slot || frame.proseEdit)) return null;
   // Compact initial drafts and targeted copy repairs can afford two complete
   // renderings per passage in the same response.
   const compactAlternatives = (initial || reviewed || boundaryIds?.length || request.correctCopiedLongDraft === true) && includeWholeDrafts
@@ -896,6 +896,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     const alternatives = frame.slot || frame.proseEdit || compactAlternatives || (frames.length === 1 && frame.source.text.length <= 600
       && countLatticeWords(frame.source.text) <= 100);
     frame.choiceCount = !frame.retained && (frame.boundaryDraft || alternatives) ? 2 : 1;
+    if (request.finalGroupDraft && !frame.boundaryDraft && !frame.slot && !frame.proseEdit) frame.choiceCount = 1;
     if (boundaryIds?.length === 1 && request.compactBoundaryRepair) {
       frame.choiceCount = 1;
       frame.clauseEdit = false;
