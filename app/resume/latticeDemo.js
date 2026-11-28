@@ -4130,8 +4130,6 @@ export async function executeLatticePlan(preflight, options) {
       const ids = entry.analysis.passages.filter(p => p.disposition === "rewrite"
         && targets.get(p.passageId)?.some(([, , to]) => to === p.passageId)).map(p => p.passageId);
       if (!ids.length || (beforeFirstReview && entry.deterministicFindings.length)) continue;
-      const remaining = options.adapter.completionCapacity?.()?.remaining;
-      if (!Number.isSafeInteger(remaining) || remaining <= reserveFor(entry)) continue;
       const moves = [...new Set(ids.flatMap(id => targets.get(id)))];
       const knownMoves = new Set([...targets.values()].flat().map(([word]) => word));
       const scoreBoundaryEdit = (id, wording) => {
@@ -4143,15 +4141,32 @@ export async function executeLatticePlan(preflight, options) {
       };
       const request = Object.freeze({ ...entry, verification: null, documentFindings: assembly.documentFindings,
         documentBoundaryRepairPassageIds: ids, documentBoundaryMoves: moves, scoreBoundaryEdit });
-      throwIfAborted(signal);
-      attempts += 1;
       let proposed;
-      try { proposed = normalizeCandidate(await options.adapter.repair(request), entry.batch, entry.analysis); }
-      catch (error) { throwIfAborted(signal); if (!retryableStageFailure(error)) throw error; continue; }
+      let editedIds = ids;
+      for (const compact of [false, true]) {
+        const remaining = options.adapter.completionCapacity?.()?.remaining;
+        if (attempts >= attemptLimit || !Number.isSafeInteger(remaining) || remaining <= reserveFor(entry)) break;
+        throwIfAborted(signal);
+        attempts++;
+        // A truncated optional edit supplies no usable wording. Give one
+        // destination one short answer if the later reviews still fit.
+        if (compact) editedIds = ids.slice(0, 1);
+        const editRequest = compact ? { ...request, documentBoundaryRepairPassageIds: editedIds, compactBoundaryRepair: true } : request;
+        try {
+          proposed = normalizeCandidate(await options.adapter.repair(editRequest), entry.batch, entry.analysis);
+          break;
+        } catch (error) {
+          throwIfAborted(signal);
+          if (extended && error?.code === "provider_output_limit") continue;
+          if (!retryableStageFailure(error)) throw error;
+          break;
+        }
+      }
+      if (!proposed) continue;
       const candidate = Object.freeze({ passages: Object.freeze(entry.candidate.passages.map((p, i) =>
-        ids.includes(p.passageId) ? proposed.passages[i] : p)) });
+        editedIds.includes(p.passageId) ? proposed.passages[i] : p)) });
       const deterministicFindings = deterministicBatchReview(entry.batch, entry.analysis, candidate, pipelineObservation !== null);
-      if (deterministicFindings.length || moves.some(([word, from, to]) => from !== to && ids.includes(to)
+      if (deterministicFindings.length || moves.some(([word, from, to]) => from !== to && editedIds.includes(to)
         && containsLatticeBoundaryWord(candidate.passages.find(p => p.passageId === to).text, word))) continue;
       const changed = Object.freeze({ ...entry, candidate, deterministicFindings });
       const trial = updated.with(index, changed);

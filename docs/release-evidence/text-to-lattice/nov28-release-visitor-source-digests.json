@@ -278,7 +278,7 @@
     {
       "path": "scripts/verify-text-to-lattice-release.mjs",
       "beforeSha256": "e171b7997594b9330bd2bf75a4b282b5bdd3512ba226bdf2da5cc722783d848a",
-      "afterSha256": "30a5adcc3b3229f02e5927d342767cfd8b4ced4939e3f24cb54e482b486ac8ad"
+      "afterSha256": "c538fdd48fc92840e68b86ff96d41cb3f6c891d064a1b7c14137f695ea2f1449"
     },
     {
       "path": "tests/lattice-documentation.test.mjs",
@@ -368,7 +368,7 @@
     {
       "path": "app/resume/latticeDemo.js",
       "beforeSha256": "fec23b788e1bb970590a38d7046071ba90d62d268ff1cab4105dadaa84e50639",
-      "afterSha256": "1e0fa4bb4a5ee63917b8e00aa84969b7690f084d3567f00053b75b2209136288"
+      "afterSha256": "6566c903736800fc4faa9b0c3b52fdc4d619bb1db211657362051abb2a7ac21e"
     },
     {
       "path": "scripts/read-text-to-lattice-active-version.mjs",
@@ -388,12 +388,12 @@
     {
       "path": "tests/lattice-api-worker.test.mjs",
       "beforeSha256": "460458b7f94de503c46d150da4712ccaef5ed757578aee2ae7d2dca323c2fb29",
-      "afterSha256": "45f859b36326c2c73486591f78899ec0ef03ba859a6b1501ec4794c06f7d7080"
+      "afterSha256": "996f01781745aa85178270685bfbf39067528d2144481322c5df87f456849b68"
     },
     {
       "path": "tests/lattice-demo.test.mjs",
       "beforeSha256": "f02129d9939c76903310fae367146b85a5f7b62da55dd421c1a2d4229f5ed201",
-      "afterSha256": "aeb1d4b0989ee2277903d07bb2dbab2ff357abb3c4e56875f84e25851f72e496"
+      "afterSha256": "0b1bbf8b4de8284d1d4c620821760acb2bb44f16037f7aa4f0f31b3b0c8afcb9"
     },
     {
       "path": "tests/lattice-network-capability.test.mjs",
@@ -423,7 +423,7 @@
     {
       "path": "workers/text-to-lattice-api/huggingFaceAdapter.js",
       "beforeSha256": "1306ad3d60560cbc9cdb629d1ea3e1ed6abbeb6db7559cda18ccdabe397012a9",
-      "afterSha256": "be9112521875b5b929d8ddfcdd551431ae8926fe367d45c9f4fee069a4b5125f"
+      "afterSha256": "c4cd1881ae43b58a1256cc9f60341bc6fd753da705c509cab38f4906518a78d5"
     },
     {
       "path": "workers/text-to-lattice-api/worker.js",
@@ -448,7 +448,7 @@
     {
       "path": "app/resume/lattice/promptContract.js",
       "beforeSha256": "3f6d97345b7239ab28ab2a9c88d6063bde1fcf8a9689d786e3c58e0a54577525",
-      "afterSha256": "e0c3d796caa95b62d19a95284cd8c27b944a802ebaf6a90b736fdc4e5669ce5e"
+      "afterSha256": "beac9a14311de4e3abc80e85892e69fe3ea527e1362ede5f99488f654d6db532"
     },
     {
       "path": "app/resume/lattice/regenerationContext.js",

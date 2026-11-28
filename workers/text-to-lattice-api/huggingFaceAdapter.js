@@ -891,7 +891,11 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
   for (const frame of frames) {
     const alternatives = frame.slot || frame.proseEdit || compactAlternatives || (frames.length === 1 && frame.source.text.length <= 600
       && countLatticeWords(frame.source.text) <= 100);
-    frame.choiceCount = !frame.retained && !frame.boundaryDraft && alternatives ? 2 : 1;
+    frame.choiceCount = !frame.retained && (frame.boundaryDraft || alternatives) ? 2 : 1;
+    if (boundaryIds?.length === 1 && request.compactBoundaryRepair) {
+      frame.choiceCount = 1;
+      frame.clauseEdit = false;
+    }
   }
   return frames.length ? frames : null;
 }
@@ -906,7 +910,7 @@ function frameRepairSchema(frames) {
           items: { type: "string", minLength: 1, maxLength: 100 } },
         coverage,
       });
-      return [id, { type: "array", minItems: 2, maxItems: 2, items: option }];
+      return [id, { type: "array", minItems: choiceCount, maxItems: choiceCount, items: option }];
     }
     if (retained) return [id, closedWireObject({ coverage })];
     const clause = closedWireObject({ wording: text, coverage });
@@ -974,7 +978,7 @@ function expandFrameRepair(result, frames, previous) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
-      if (!Array.isArray(value) || value.length !== 2) return {};
+      if (!Array.isArray(value) || value.length !== choiceCount) return {};
       let bestScore = Infinity;
       for (const option of value) {
         if (!exactKeys(option, ["replacements", "coverage"]) || !Array.isArray(option.replacements)

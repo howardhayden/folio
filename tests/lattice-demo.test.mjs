@@ -827,8 +827,9 @@ test("the extended planner repairs an assembled boundary before review only with
   const plan = preflightLatticeInput(Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n"), { providerCallLimit: 32 });
   const [home, , destination] = plan.batches;
   const word = home.passages[0].text.split(" ")[0];
-  for (const mode of ["fixed", "persistent", "reserved"]) {
+  for (const mode of ["fixed", "compact", "both-truncated", "truncate-at-reserve", "persistent", "reserved", "http-error"]) {
     let reviews = 0, early = 0, certificates = 0;
+    const fixed = mode === "fixed" || mode === "compact";
     const withMove = r => {
       const draft = rawCandidate(r);
       if (r.batch === destination) draft.passages[0].text += " " + word;
@@ -837,13 +838,21 @@ test("the extended planner repairs an assembled boundary before review only with
     const adapter = scriptedAdapter({
       generate: withMove,
       repair(r) {
-        if (r.documentBoundaryRepairPassageIds && !reviews) early++;
-        return mode === "fixed" ? rawCandidate(r) : withMove(r);
+        if (r.documentBoundaryRepairPassageIds && !reviews) {
+          early++;
+          if (mode === "http-error") throw Object.assign(new Error(), { code: "provider_http_error" });
+          if (["compact", "both-truncated", "truncate-at-reserve"].includes(mode)) {
+            assert.equal(Boolean(r.compactBoundaryRepair), early === 2);
+            if (early === 1 || mode === "both-truncated") throw Object.assign(new Error(), { code: "provider_output_limit" });
+            assert.deepEqual(r.documentBoundaryRepairPassageIds, [destination.passages[0].id]);
+          }
+        }
+        return fixed ? rawCandidate(r) : withMove(r);
       },
       verify(r) {
         reviews++;
         if (r.verification) return;
-        if (mode === "fixed") {
+        if (fixed) {
           assert.deepEqual(r.documentFindings, []);
           assert.equal(r.groupBoundaryMoves, undefined);
         } else {
@@ -854,11 +863,17 @@ test("the extended planner repairs an assembled boundary before review only with
       },
       certify() { certificates++; },
     });
-    adapter.completionCapacity = () => ({ remaining: mode === "reserved" ? 4 : 49 });
+    adapter.completionCapacity = () => ({ remaining: mode === "reserved" || (mode === "truncate-at-reserve" && early) ? 4 : 49 });
+    if (mode === "http-error") {
+      await assert.rejects(executeLatticePlan(plan, { adapter, providerCallLimit: 64 }), { code: "provider_http_error" });
+      assert.deepEqual([early, reviews, certificates], [1, 0, 0]);
+      continue;
+    }
     const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
-    assert.equal(early, mode === "reserved" ? 0 : 1, mode);
-    assert.equal(certificates, mode === "fixed" ? 1 : 0, mode);
-    assert.equal(result.status === "translated", mode === "fixed", mode);
+    assert.equal(early, mode === "reserved" ? 0 : ["compact", "both-truncated"].includes(mode) ? 2 : 1, mode);
+    assert.ok(reviews > 0);
+    assert.equal(certificates, fixed ? 1 : 0, mode);
+    assert.equal(result.status === "translated", fixed, mode);
   }
 });
 

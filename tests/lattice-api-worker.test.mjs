@@ -2491,25 +2491,27 @@ test("a boundary repair edits only the marked occurrences in the actual draft", 
   const wording = base.candidate.passages[0].text;
   const text = marked.toUpperCase() + " " + wording + " " + other;
   const previous = { passages: [{ ...base.candidate.passages[0], text }] };
-  for (const scenario of ["valid", "new-collision", "alternate", "still-moved", "missing", "bad-width", "wrong-size", "truncated"]) {
+  for (const scenario of ["valid", "new-collision", "alternate", "still-moved", "missing", "bad-width", "wrong-size", "truncated", "compact", "compact-extra"]) {
+    const compact = scenario.startsWith("compact");
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
       const body = JSON.parse(init.body);
       assert.deepEqual(inertModelPayload(body).boundaryDrafts, [[id, text, [marked.toUpperCase(), other]]]);
       assert.deepEqual(inertModelPayload(body).wholePassages, []);
       assert.equal(inertModelPayload(body).wholePassageSources[0][0], id);
-      assert.match(body.messages[0].content, /one natural replacement word or short phrase/u);
+      assert.match(body.messages[0].content, compact ? /one short equivalent per occurrence/u : /one natural replacement word or short phrase/u);
       assert.doesNotMatch(body.messages[0].content, /two natural alternatives/u);
       const schema = body.response_format.json_schema.schema.properties[id];
-      assert.equal(schema.maxItems, 2);
+      assert.equal(schema.minItems, compact ? 1 : 2);
+      assert.equal(schema.maxItems, compact ? 1 : 2);
       assert.deepEqual(schema.items.required, ["replacements", "coverage"]);
       if (scenario === "truncated") return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
       const option = { replacements: scenario === "wrong-size" ? [first]
         : [scenario === "still-moved" ? other : first, last], coverage: scenario === "missing" ? "0" : scenario === "bad-width" ? "11" : "1" };
       const initial = scenario === "alternate" ? { ...option, replacements: [other, last] }
         : scenario === "new-collision" ? { ...option, replacements: [last, last] } : option;
-      return successfulProviderResponse({ [id]: [initial, option] });
+      return successfulProviderResponse({ [id]: scenario === "compact" ? [option] : [initial, option] });
     } });
-    const request = { ...base, candidate: previous, documentBoundaryRepairPassageIds: [id],
+    const request = { ...base, candidate: previous, documentBoundaryRepairPassageIds: [id], compactBoundaryRepair: compact,
       documentBoundaryMoves: [[other, "p009", id], [marked, "p008", id]],
       scoreBoundaryEdit: (passageId, candidate) => {
         assert.equal(passageId, id);
@@ -2521,8 +2523,8 @@ test("a boundary repair edits only the marked occurrences in the actual draft", 
       continue;
     }
     const result = await adapter.repair(request);
-    if (["bad-width", "wrong-size"].includes(scenario)) assert.deepEqual(result, {});
-    else assert.equal(result.passages[0].text, ["valid", "alternate", "new-collision"].includes(scenario) ? first + " " + wording + " " + last : text);
+    if (["bad-width", "wrong-size", "compact-extra"].includes(scenario)) assert.deepEqual(result, {});
+    else assert.equal(result.passages[0].text, ["valid", "alternate", "new-collision", "compact"].includes(scenario) ? first + " " + wording + " " + last : text);
     assert.equal(adapter.completionCapacity().used, 1);
   }
 });

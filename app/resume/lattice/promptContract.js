@@ -451,6 +451,13 @@ function frameDraftPayload(frames, request) {
 export function editableFrameRepairMessages(frames, request, secondGroup = null) {
   const first = frameDraftPayload(frames, request);
   const payload = secondGroup ? { groups: [first, frameDraftPayload(secondGroup.frames, secondGroup.request)] } : first;
+  if (request.compactBoundaryRepair && frames.length === 1 && frames[0].choiceCount === 1) {
+    const guide = frames[0].boundaryDraft
+      ? "For the marked words in boundaryDrafts, return one replacements array with one short equivalent per occurrence, in order. Prefer wording from that same original passage. The host preserves every other character."
+      : "Return one wording for the editable frame, keeping its fixed surroundings and meaning. For a wholePassages ID return one complete rendering. Use only this passage's source.";
+    return messages("Correct one passage. Return minified JSON and stop at its closing brace.", payload,
+      guide + " Return exactly one option keyed by the passage ID. Include one coverage bit per ordered meaning unit, set only if the reconstructed passage preserves it.");
+  }
   let clauseGuide = frames.some(f => f.clauseEdit) || secondGroup?.frames.some(f => f.clauseEdit) ? CLAUSE_EDIT_GUIDE : "";
   if (first.proseEdits?.length) {
     clauseGuide += " For each proseEdits ID use the complete original in wholePassageSources as your starting text. Return an object with edit and passage. In edit.from quote one unique whole phrase expressing the main action or relationship. In edit.to reword it naturally for the assigned register, keeping its meaning, participants and modifiers. The host preserves every surrounding character. In passage.wording propose a second complete rendering using a different sentence structure. Include every source commitment, especially those listed in missingMeaningUnits for this passage. Give each proposal its own honest coverage mask.";
