@@ -37,7 +37,8 @@ export default function TextToLatticePage() {
               </>
             ) : (
               <>
-                <p>Text to Lattice is available for short, non-sensitive passages. Safari and Brave cleared the final release gate when both completed a confirmed request and cleared the result on reload. Open the converter and compare its wording with your original before relying on it.</p>
+                <p>Text to Lattice is live for non-sensitive passages up to 700 words. On November 28, regular Firefox displayed the translation of a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including a final check of the complete translation. <a href="https://github.com/howardhayden/folio/pull/294">Firefox release evidence</a></p>
+                <p>Safari and Brave also completed a confirmed request and cleared the result on reload. Compare the wording with your original before relying on it.</p>
                 <p>The site owner accepts occasional provider refusals and limits ordinary use to 30 transformations globally and three per cooperating browser cookie jar per UTC day. After you confirm, Hugging Face routes your passage through OpenRouter to DeepInfra for drafting and CoreWeave for review. The hah.dev application keeps no copy of your source or result.</p>
                 <p><a href="/resume/#text-to-lattice">Use Text to Lattice</a></p>
               </>

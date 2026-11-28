@@ -4,10 +4,29 @@
   "revision": "2026-11-23",
   "overallStatus": "qualified",
   "executiveAssessment": {
-    "readiness": "Text to Lattice is qualified for short, non-sensitive passages using the accepted Safari and Brave evidence and the approved source comparison.",
+    "readiness": "Text to Lattice is live for non-sensitive passages up to 700 words. On November 28, regular Firefox displayed a certified translation of a 697-word passage in 4 minutes 12 seconds.",
     "blockingIssue": null,
-    "operatingRisk": "Providers can refuse work, checked wording can change meaning, and a one-off application usage reset permits additional work beyond the usual daily allowance.",
+    "operatingRisk": "Providers can refuse a request, and even checked wording can change meaning. The site owner accepts this risk for the demonstrator.",
     "direction": "Confirm external processing, review each result, and withdraw the converter if consent, privacy, admission or result clearing fails."
+  },
+  "evidenceUpdatedOn": "2026-11-28",
+  "latestProductionResult": {
+    "release": 850,
+    "productionWorkflow": "https://github.com/howardhayden/folio/actions/runs/46176746167",
+    "sourceRevision": "dd540e19ba89be7b36c1a7fa68491cdb48b8eaed",
+    "browser": "regular Firefox",
+    "sameBrowserSession": true,
+    "inputWords": 697,
+    "outcome": "translated",
+    "visibleOutput": true,
+    "elapsedSeconds": 251.562,
+    "logicalProviderCalls": 31,
+    "documentCertificationCalls": 1,
+    "releaseSmokeSeconds": 9.756,
+    "smokeFindings": 0,
+    "workerVersion": "a1c239db-b77d-43a4-8e3c-e406ed937c63",
+    "trafficPercent": 100,
+    "trafficVerifiedUtc": "2026-11-28T18:47:14.343931+00:00"
   },
   "operationalAssessment": {
     "mission": "Let a visitor try a change of register while preserving control over disclosure and limiting the cost of the demonstration.",
@@ -23,6 +42,12 @@
       {
         "boundary": "Publication",
         "finding": "The release owner carried forward the original browser traces after a comparison of every qualified file. The later service check completed in 8.490 seconds. Repeating the same browser cases would consume capacity without exercising different converter behavior."
+      },
+      {
+        "boundary": "Long-passage completion",
+        "finding": "The original regular Firefox session displayed the translation after whole-document certification.",
+        "resultPointer": "#/latestProductionResult",
+        "browserResult": "https://github.com/howardhayden/folio/pull/294"
       }
     ],
     "riskOwner": "hah.dev site owner",
@@ -115,14 +140,10 @@
       "claimBoundary": "Dated original refusal and held observations. Daily exhaustion is conditional on stored-state continuity; the public 429 does not identify its originating layer."
     },
     "documentationPublication": {
-      "ownerDecision": "The owner approved publication of the Network map using the existing converter evidence and focused desktop and mobile checks of the changed modal.",
-      "serviceCheck": "https://github.com/howardhayden/folio/actions/runs/45255468630",
-      "qualifiedFilesCompared": 267,
-      "identicalToBrowserCapture": 253,
-      "allowedDifferences": 14,
-      "scopeOfCurrentPublication": "Network map, local step navigation and the project-page entry point",
-      "converterAndWorkers": "Submission code, protocol and both Workers match the preceding publication.",
-      "mapUrl": "https://hah.dev/resume/#text-to-lattice-network"
+      "scopeOfCurrentPublication": "Publish the verified release 850 Firefox result on the project page and in the release qualification and register.",
+      "serviceCheck": "https://github.com/howardhayden/folio/actions/runs/46176746167",
+      "browserResult": "https://github.com/howardhayden/folio/pull/294",
+      "resultPointer": "#/latestProductionResult"
     },
     "precedingDocumentationPublication": {
       "ownerDecision": "Publish the reviewed documentation and presentation changes using the deployed service and original browser receipts.",
@@ -203,11 +224,11 @@
         "status": "translated"
       },
       "lastProductionQualification": {
-        "run": 769,
-        "inputWords": 688,
-        "batches": 9,
-        "elapsedMs": 350130,
-        "status": "translated"
+        "run": 850,
+        "inputWords": 697,
+        "elapsedMs": 251562,
+        "status": "translated",
+        "resultPointer": "#/latestProductionResult"
       },
       "regularFirefoxOnRun769": {
         "sessionSetupHttpStatus": 204,
@@ -550,9 +571,26 @@
         "qualifyingApplicationPolicy": 64,
         "deployedLongJobLimit": 50,
         "maximumFrom30OrdinaryAdmissions": 1500,
-        "decision": "The same regular Firefox session must display the complete checked result."
+        "decision": "The original regular Firefox session displayed the complete checked result on release 850."
       },
-      "independentReviewTransport": "Two groups from the same assembled document can share one reviewer request. Each has its own evidence, verdict and host validation. The complete document requires a separate certificate."
+      "independentReviewTransport": "Two groups from the same assembled document can share one reviewer request. Each has its own evidence, verdict and host validation. The complete document requires a separate certificate.",
+      "priorProductionQualificationRun769": {
+        "run": 769,
+        "inputWords": 688,
+        "batches": 9,
+        "elapsedMs": 350130,
+        "status": "translated"
+      }
+    },
+    "precedingNetworkMapPublication": {
+      "ownerDecision": "The owner approved publication of the Network map using the existing converter evidence and focused desktop and mobile checks of the changed modal.",
+      "serviceCheck": "https://github.com/howardhayden/folio/actions/runs/45255468630",
+      "qualifiedFilesCompared": 267,
+      "identicalToBrowserCapture": 253,
+      "allowedDifferences": 14,
+      "scopeOfCurrentPublication": "Network map, local step navigation and the project-page entry point",
+      "converterAndWorkers": "Submission code, protocol and both Workers match the preceding publication.",
+      "mapUrl": "https://hah.dev/resume/#text-to-lattice-network"
     }
   },
   "evidenceAppendix": {
@@ -1053,6 +1091,11 @@
       "path": "docs/release-evidence/text-to-lattice/nov28-readable-review-source-digests.json",
       "bytes": 23165,
       "sha256": "67c0393e2e4edeecb4ab287beea22a89fd7629d2e237060e475025ddef14b1f0"
+    },
+    "firefoxResultPublicationSourceComparison": {
+      "path": "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
+      "bytes": 23165,
+      "sha256": "6a0407fb6032f6502e141fc1f378c7d50be64590e76b2147fb145b4430c54c34"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1083,7 +1126,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "83e1010470b81e42587c7ff24b618433c40c845909dc1adb81669c2d5675b26c"
+    "qualifiedSourceSetSha256": "f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1098,7 +1141,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "616667be562af704c4d39b2170d64a24a043f1073b2978c20cb0dff92617d830",
+    "qualificationDossierSha256": "ded59e5edad76cc7e9c4b5e935bbcd9e070ab6f5ad94cf2154dd47611bc84ba5",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1171,7 +1214,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "83e1010470b81e42587c7ff24b618433c40c845909dc1adb81669c2d5675b26c",
+      "sha256": "f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1182,13 +1225,13 @@
       "authorization": "owner-approved-long-job-and-clearance-20261126",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "83e1010470b81e42587c7ff24b618433c40c845909dc1adb81669c2d5675b26c",
+      "currentSourceSetSha256": "f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/nov28-readable-review-source-digests.json",
+        "path": "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
         "bytes": 23165,
-        "sha256": "67c0393e2e4edeecb4ab287beea22a89fd7629d2e237060e475025ddef14b1f0"
+        "sha256": "6a0407fb6032f6502e141fc1f378c7d50be64590e76b2147fb145b4430c54c34"
       }
     }
   },
