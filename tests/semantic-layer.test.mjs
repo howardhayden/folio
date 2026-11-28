@@ -73,6 +73,7 @@ const expectedSkillStacks = [
       items: [
         "Local-First Architecture",
         "API Integration and Boundary Design",
+        "Streaming HTTP APIs (NDJSON)",
         "State Modeling",
         "Deterministic Simulation",
         "Multi-Agent Systems",
@@ -101,6 +102,8 @@ const expectedSkillStacks = [
         label: null,
         items: [
           "Threat Modeling",
+          "Content Security Policy (CSP)",
+          "API Rate Limiting",
           "Input and Import Validation",
           "Adversarial Testing",
           "Regression Testing",
@@ -138,6 +141,7 @@ const expectedSkillStacks = [
       items: [
         "Architecture and Design Documentation",
         "Technical Guides and User Manuals",
+        "Standard Operating Procedures and Recovery Runbooks",
         "Unified Modeling Language (UML)",
         "Network Diagrams",
         "Data-Flow Diagrams",
@@ -189,6 +193,7 @@ const expectedSkillStacks = [
           "GitHub Actions",
           "Continuous Integration & Deployment (CI/CD)",
           "Cloudflare Workers",
+          "Cloudflare Durable Objects",
           "Wrangler",
         ],
       },
@@ -204,7 +209,7 @@ const expectedSkillStacks = [
           "Laser Cutting",
           "Machined Drilling",
           "Multi-Needle Embroidery",
-          "3D Printing",
+          "3D Printing (Fused Deposition Modeling)",
           "Sublimation Printing",
         ],
       },

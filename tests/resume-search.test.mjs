@@ -11,6 +11,7 @@ import {
   RESUME_SEARCH_CLASS_ORDER,
   resumeSearchAttachmentCoverageContract,
   resumeSearchCoverage,
+  resumeSearchEmptyMessage,
   resumeSearchIndex,
 } from "../app/resume/resumeSearchOntology.ts";
 
@@ -27,7 +28,7 @@ test("Resume Search covers every canonical content class and preserves evidence 
     experiences: 8,
     skills: 9,
     education: 5,
-    evidence: 1686,
+    evidence: 1694,
   });
   for (const indexed of resumeSearchIndex.records) {
     assert.ok(indexed.record.evidence.length > 0, indexed.record.id);
@@ -324,12 +325,12 @@ test("Resume recruiter concepts retain precise shift, corrections, emergency, an
   }
 
   for (const query of [
-    "NCO",
+    "night CO",
     "night custody officer",
     "CO",
     "C/O",
     "C.O.",
-    "CPO",
+    "correctional police officer",
     "prison officer",
     "prison guard",
     "detention officer",
@@ -435,10 +436,8 @@ test("Resume adjacent role language and recruiter shorthand resolve to truthful 
     ["PM", "project management"],
     ["BCP", "continuity"],
     ["COOP", "continuity"],
-    ["SOP", "technical documentation"],
     ["MAS", "multi-agent systems"],
     ["ABM", "multi-agent systems"],
-    ["FDM", "fabrication"],
     ["UX/UI", "interaction design"],
     ["InfoSec", "security"],
     ["API", "API integration"],
@@ -447,6 +446,42 @@ test("Resume adjacent role language and recruiter shorthand resolve to truthful 
 
   const ir = new Set(ids("IR"));
   for (const id of [...ids("incident response"), ...ids("information retrieval")]) assert.ok(ir.has(id), id);
+});
+
+test("specific process searches require evidence for that process", () => {
+  const ids = (query) => search(query).map(({ record }) => record.id);
+  const fabrication = "resume-skill-fabrication-and-electronics";
+  for (const query of ["FDM", "FDM printing", "fused deposition modeling", "fused deposition modelling"]) {
+    assert.deepEqual(ids(query), [fabrication], query);
+  }
+  assert.ok(ids("fabrication").includes("resume-timeline-ohiolink-luminary"));
+  for (const query of ["SOP", "SOPs", "standard operating procedure", "standard operating procedures"]) {
+    assert.deepEqual(ids(query), ["resume-project-in-keeping", "resume-skill-technical-documentation-and-modeling"], query);
+  }
+  assert.ok(ids("documentation").includes("resume-project-lattice"));
+});
+
+test("rank abbreviations need explicit corrections context to retrieve the custody role", () => {
+  const ids = (query) => search(query).map(({ record }) => record.id);
+  for (const query of ["NCO", "CPO", "N.C.O.", "C.P.O.", "noncommissioned officer", "chief petty officer", "Navy NCO", "Navy CPO"]) {
+    assert.deepEqual(ids(query), [], query);
+  }
+  for (const query of ["NCO (night correctional officer)", "CPO (correctional police officer)", "corrections NCO", "CPO corrections", "night CO", "corrections officer"]) {
+    assert.deepEqual(ids(query), ["resume-timeline-madison-correctional-facility-corrections-officer"], query);
+  }
+  assert.match(resumeSearchEmptyMessage("n.c.o."), /noncommissioned officer.*night correctional officer/u);
+  assert.match(resumeSearchEmptyMessage("CPO"), /chief petty officer.*corrections officer/u);
+  assert.equal(resumeSearchEmptyMessage("unlisted"), "No Resume records match “unlisted”.");
+});
+
+test("the new public skills are searchable through their documented examples", () => {
+  const titles = (query) => search(query).map(({ record }) => record.title);
+  for (const query of ["NDJSON", "newline-delimited JSON"]) {
+    assert.deepEqual(titles(query), ["Lattice", "Systems Architecture"], query);
+  }
+  assert.deepEqual(titles("Durable Objects"), ["Lattice", "Frameworks, Platforms & Delivery"]);
+  assert.ok(titles("API rate limiting").includes("Security and Verification"));
+  assert.deepEqual(titles("recovery runbooks"), ["IN KEEPING", "Technical Documentation and Modeling"]);
 });
 
 test("Resume subject ontology exposes high-value occupational paths without adjacent-domain leakage", () => {
@@ -493,7 +528,8 @@ test("Resume subject ontology exposes high-value occupational paths without adja
     [["threat modeling"], [inKeeping, fog, chorus, security]],
     [["red teaming"], [lattice, inKeeping, fog, chorus, evenward]],
     [["privacy"], [fog, evenward, inKeeping, chorus]],
-    [["NLP", "LLM", "generative AI", "semantic transformation", "linguistic register", "API wrapper", "CSP", "WebGPU"], [lattice]],
+    [["NLP", "LLM", "generative AI", "semantic transformation", "linguistic register", "API wrapper", "WebGPU"], [lattice]],
+    [["CSP", "content security policy"], [lattice, security]],
     [["WebGL"], [fog, evenward]],
     [["MARC", "RIS", "BibTeX", "parser hardening", "rollback"], [inKeeping]],
     [["hostile imports"], [inKeeping, fog]],
@@ -557,7 +593,7 @@ test("Resume ontology keeps engineering, institutional, and domain aliases insid
   assert.deepEqual(ids("strategy"), [fog, kings, "resume-timeline-american-public-university-system-student"]);
   assert.deepEqual(ids("risk modeling"), [fog]);
 
-  assert.deepEqual(ids("continuity"), [inKeeping, ohioLink, security, business, tartu]);
+  assert.deepEqual(ids("continuity"), [inKeeping, ohioLink, security, "resume-skill-technical-documentation-and-modeling", business, tartu]);
   for (const query of ["compellence", "coercive diplomacy"]) assert.deepEqual(ids(query), [kings], query);
   assert.deepEqual(ids("adversarial testing"), [lattice, inKeeping, fog, chorus, evenward, security]);
   assert.deepEqual(ids("controlled language"), [lattice]);

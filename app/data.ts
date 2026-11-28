@@ -26,6 +26,7 @@ export const skillStacks: SkillStack[] = [
     items: [
       "Local-First Architecture",
       "API Integration and Boundary Design",
+      "Streaming HTTP APIs (NDJSON)",
       "State Modeling",
       "Deterministic Simulation",
       "Multi-Agent Systems",
@@ -49,6 +50,8 @@ export const skillStacks: SkillStack[] = [
     title: "Security and Verification",
     items: [
       "Threat Modeling",
+      "Content Security Policy (CSP)",
+      "API Rate Limiting",
       "Input and Import Validation",
       "Adversarial Testing",
       "Regression Testing",
@@ -84,6 +87,7 @@ export const skillStacks: SkillStack[] = [
     items: [
       "Architecture and Design Documentation",
       "Technical Guides and User Manuals",
+      "Standard Operating Procedures and Recovery Runbooks",
       "Unified Modeling Language (UML)",
       "Network Diagrams",
       "Data-Flow Diagrams",
@@ -138,6 +142,7 @@ export const skillStacks: SkillStack[] = [
           "GitHub Actions",
           "Continuous Integration & Deployment (CI/CD)",
           "Cloudflare Workers",
+          "Cloudflare Durable Objects",
           "Wrangler",
         ],
       },
@@ -154,7 +159,7 @@ export const skillStacks: SkillStack[] = [
           "Laser Cutting",
           "Machined Drilling",
           "Multi-Needle Embroidery",
-          "3D Printing",
+          "3D Printing (Fused Deposition Modeling)",
           "Sublimation Printing",
         ],
       },

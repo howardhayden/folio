@@ -12,6 +12,19 @@ import {
 import { projects } from "./projects.js";
 import { resumeDetails } from "./resumeDetails.js";
 
+export function resumeSearchEmptyMessage(query: string): string {
+  switch (normalizeSearchText(query).replaceAll(".", "")) {
+    case "nco":
+    case "ncos":
+      return "NCO can mean noncommissioned officer. For night custody work, search “night correctional officer”.";
+    case "cpo":
+    case "cpos":
+      return "CPO can mean chief petty officer. For custody work, search “corrections officer”.";
+    default:
+      return `No Resume records match “${query}”.`;
+  }
+}
+
 export const RESUME_SEARCH_ONTOLOGY_VERSION = "hah-resume-search.v6";
 export const RESUME_SEARCH_CLASS_ORDER = Object.freeze(["Projects", "Experiences", "Skills", "Education"] as const);
 
@@ -1308,7 +1321,9 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "continuity", label: "Continuity", aliases: Object.freeze(["Business Continuity", "Continuity Planning", "Continuity of Operations", "Operational Continuity", "Business Resilience", "Disaster Recovery"]), abbreviations: Object.freeze(["BCP", "COOP", "DR"]), broader: Object.freeze(["resilience"]), related: Object.freeze(["provenance"]) }),
   Object.freeze({ id: "incident-response", label: "Incident Response", aliases: Object.freeze(["Emergency Preparedness", "Emergency Management", "Crisis Response", "Incident Management"]), abbreviations: Object.freeze(["IR"]), broader: Object.freeze(["resilience"]), related: Object.freeze(["security"]) }),
   Object.freeze({ id: "provenance", label: "Provenance", aliases: Object.freeze(["Chain of Custody", "Data Lineage"]), broader: Object.freeze(["information-architecture"]), related: Object.freeze(["continuity", "metadata"]) }),
-  Object.freeze({ id: "documentation", label: "Technical Documentation", aliases: Object.freeze(["Documentation", "Docs", "Technical Writing", "Technical Writer", "Documentation Engineer", "Runbook", "Runbooks", "Playbook", "Playbooks", "Standard Operating Procedure", "Standard Operating Procedures", "User Guide", "User Guides"]), abbreviations: Object.freeze(["SOP", "SOPs", "KB"]), related: Object.freeze(["information-architecture"]) }),
+  Object.freeze({ id: "documentation", label: "Technical Documentation", aliases: Object.freeze(["Documentation", "Docs", "Technical Writing", "Technical Writer", "Documentation Engineer", "Playbook", "Playbooks", "User Guide", "User Guides"]), abbreviations: Object.freeze(["KB"]), related: Object.freeze(["information-architecture"]) }),
+  Object.freeze({ id: "operational-runbook", label: "Operational Runbook", aliases: Object.freeze(["Runbook", "Runbooks", "Operational Runbooks", "Recovery Runbook", "Recovery Runbooks"]), broader: Object.freeze(["documentation"]) }),
+  Object.freeze({ id: "standard-operating-procedure", label: "Standard Operating Procedure", aliases: Object.freeze(["Standard Operating Procedures", "Routine Operating Procedure"]), abbreviations: Object.freeze(["SOP", "SOPs"]), broader: Object.freeze(["documentation"]) }),
   Object.freeze({ id: "modeling", label: "Modeling", aliases: Object.freeze(["Systems Modeling", "Simulation Modeling", "Systems Mapping", "Process Modeling", "Process Mapping", "Diagramming"]), broader: Object.freeze(["systems"]), related: Object.freeze(["simulation"]) }),
   Object.freeze({ id: "software-modeling", label: "Software Modeling", related: Object.freeze(["modeling", "software-engineering"]) }),
   Object.freeze({ id: "simulation", label: "Simulation", aliases: Object.freeze(["Deterministic Simulation", "Computer Simulation", "Systems Simulation"]), broader: Object.freeze(["systems"]), related: Object.freeze(["strategy"]) }),
@@ -1330,6 +1345,8 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "vite", label: "Vite", aliases: Object.freeze(["Vite.js"]), broader: Object.freeze(["devops"]) }),
   Object.freeze({ id: "npm", label: "npm", aliases: Object.freeze(["Node Package Manager"]), broader: Object.freeze(["devops"]) }),
   Object.freeze({ id: "cloudflare-workers", label: "Cloudflare Workers", aliases: Object.freeze(["Cloudflare Worker"]), broader: Object.freeze(["devops"]) }),
+  Object.freeze({ id: "durable-objects", label: "Cloudflare Durable Objects", aliases: Object.freeze(["Durable Objects", "Durable Object"]), broader: Object.freeze(["cloudflare-workers"]) }),
+  Object.freeze({ id: "ndjson", label: "Newline-Delimited JSON", aliases: Object.freeze(["Newline Delimited JSON"]), abbreviations: Object.freeze(["NDJSON"]), broader: Object.freeze(["api-integration"]) }),
   Object.freeze({ id: "wrangler", label: "Wrangler", aliases: Object.freeze(["Cloudflare Wrangler"]), broader: Object.freeze(["devops"]) }),
   Object.freeze({ id: "business-analysis", label: "Business Analysis", aliases: Object.freeze(["Business Analyst", "Business Systems Analysis", "Business Systems Analyst", "Process Analysis", "Workflow Analysis", "Operations Analysis", "Process Improvement"]), abbreviations: Object.freeze(["BSA"]), related: Object.freeze(["requirements", "project-management"]) }),
   Object.freeze({ id: "requirements", label: "Requirements Engineering", aliases: Object.freeze(["Requirements Analysis", "Requirements Gathering", "Requirements Elicitation", "Acceptance Criteria", "Scope Definition", "Traceability", "Requirements Traceability Matrix"]), abbreviations: Object.freeze(["RTM"]), broader: Object.freeze(["systems-architecture"]), related: Object.freeze(["business-analysis", "documentation"]) }),
@@ -1378,13 +1395,15 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "naval", label: "Naval", aliases: Object.freeze(["Navy", "Maritime"],), broader: Object.freeze(["military"]) }),
   Object.freeze({ id: "military-service", label: "Military Service", aliases: Object.freeze(["Military Experience", "Armed Forces", "Service Member", "Service Members", "Servicemember", "Servicemembers", "Defense Service", "Defence Service"]), broader: Object.freeze(["military", "uniformed-service"]) }),
   Object.freeze({ id: "naval-service", label: "Naval Service", aliases: Object.freeze(["United States Navy", "US Navy Service", "Navy Service", "Sea Service"]), abbreviations: Object.freeze(["USN"]), broader: Object.freeze(["naval", "military-service"]) }),
+  Object.freeze({ id: "noncommissioned-officer", label: "Noncommissioned Officer", aliases: Object.freeze(["Non-Commissioned Officer", "Noncommissioned Officers", "Non-Commissioned Officers"]), abbreviations: Object.freeze(["NCO", "NCOs", "N.C.O."]), broader: Object.freeze(["military-service"]) }),
+  Object.freeze({ id: "chief-petty-officer", label: "Chief Petty Officer", aliases: Object.freeze(["Chief Petty Officers"]), abbreviations: Object.freeze(["CPO", "CPOs", "C.P.O."]), broader: Object.freeze(["noncommissioned-officer"]) }),
   Object.freeze({ id: "officer-candidate-training", label: "Officer Candidate Training", aliases: Object.freeze(["Officer Candidate", "Officer Candidate School", "OCS Candidate", "Officer Trainee", "Military Officer Training", "Officer Accession", "Officer Accession Training", "Precommissioning Training", "Pre-Commissioning Training", "Military Leadership Training", "Navy OCS", "USN OCS", "OCS Newport", "Newport OCS"]), abbreviations: Object.freeze(["OCS"]), broader: Object.freeze(["military-service", "training-participation", "officer-role"]), related: Object.freeze(["leadership"]) }),
   Object.freeze({ id: "watchstanding", label: "Watchstanding", aliases: Object.freeze(["Watch Standing", "Standing Watch", "Watch Duty", "Duty Watch", "Roving Watch", "Rover Watch", "Rover", "Roving", "Watchstander", "Watchstanders", "Watchkeeper", "Watchkeeping", "Sentry Duty", "Security Watch"]), broader: Object.freeze(["military-service"]), related: Object.freeze(["situational-awareness"]) }),
   Object.freeze({ id: "operational-security", label: "Operational Security", aliases: Object.freeze(["Operations Security", "Information Security"]), abbreviations: Object.freeze(["OPSEC"]), broader: Object.freeze(["security"]), related: Object.freeze(["military"]) }),
   Object.freeze({ id: "security-clearance", label: "Security Clearance", aliases: Object.freeze(["Secret Clearance", "DoD Secret Clearance", "DoD Security Clearance", "Secret-Cleared", "Cleared Professional"]), broader: Object.freeze(["security"]), related: Object.freeze(["military-service"]) }),
   Object.freeze({ id: "public-safety", label: "Public Safety", related: Object.freeze(["incident-response", "leadership"]) }),
   Object.freeze({ id: "protective-service", label: "Protective Service", aliases: Object.freeze(["Protective Services", "Protective Service Occupation", "Protective Service Worker", "Public-Safety Professional", "Frontline Public Safety"]), broader: Object.freeze(["public-safety"]), related: Object.freeze(["institutional-security"]) }),
-  Object.freeze({ id: "corrections", label: "Corrections", aliases: Object.freeze(["Correctional Operations", "Correctional Services", "Correctional Officer", "Correctional Officers", "Corrections Officer", "Corrections Officers", "Correction Officer", "Correction Officers", "Correctional Institution Officer", "Correctional Institution Officers", "Correctional Police Officer", "Correctional Police Officers", "Correctional Professional", "Corrections Professional", "Prison Officer", "Prison Officers", "Prison Guard", "Prison Guards", "Correctional Guard", "Correctional Guards", "Corrections Guard", "Corrections Guards", "Custody Officer", "Custody Officers", "Custodial Officer", "Custodial Officers", "Detention Officer", "Detention Officers", "Jail Officer", "Jail Officers", "Jailer", "Jailers", "Jailor", "Jailors", "Institutional Officer", "Institutional Officers", "Custody Staff", "Correctional Staff", "Prison Staff", "Turnkey", "Turnkeys", "Prison Screw", "Behind the Wall"]), abbreviations: Object.freeze(["CO", "C/O", "C.O.", "CPO"]), broader: Object.freeze(["protective-service", "officer-role"]) }),
+  Object.freeze({ id: "corrections", label: "Corrections", aliases: Object.freeze(["Correctional Operations", "Correctional Services", "Correctional Officer", "Correctional Officers", "Corrections Officer", "Corrections Officers", "Correction Officer", "Correction Officers", "Correctional Institution Officer", "Correctional Institution Officers", "Correctional Police Officer", "Correctional Police Officers", "Correctional Professional", "Corrections Professional", "Prison Officer", "Prison Officers", "Prison Guard", "Prison Guards", "Correctional Guard", "Correctional Guards", "Corrections Guard", "Corrections Guards", "Custody Officer", "Custody Officers", "Custodial Officer", "Custodial Officers", "Detention Officer", "Detention Officers", "Jail Officer", "Jail Officers", "Jailer", "Jailers", "Jailor", "Jailors", "Institutional Officer", "Institutional Officers", "Custody Staff", "Correctional Staff", "Prison Staff", "Turnkey", "Turnkeys", "Prison Screw", "Behind the Wall", "CPO (Correctional Police Officer)", "Corrections CPO", "CPO Corrections"]), abbreviations: Object.freeze(["CO", "C/O", "C.O."]), broader: Object.freeze(["protective-service", "officer-role"]) }),
   Object.freeze({ id: "custody-operations", label: "Custody Operations", aliases: Object.freeze(["Care, Custody, and Control", "Custody and Control", "Correctional Operations", "Inmate Supervision", "Prisoner Supervision", "Incarcerated-Person Supervision", "Offender Supervision", "Housing Unit Supervision", "Direct Supervision", "Unit Security", "Institutional Operations", "Correctional Facility Operations", "Prison Operations"]), broader: Object.freeze(["corrections"]), related: Object.freeze(["institutional-security", "policy-enforcement"]) }),
   Object.freeze({ id: "first-response", label: "First Responder", aliases: Object.freeze(["First Responders", "First Response"]), broader: Object.freeze(["public-safety"]), related: Object.freeze(["incident-response"]) }),
   Object.freeze({ id: "uniformed-public-safety", label: "Uniformed Public Safety", aliases: Object.freeze(["Thin Blue Line"]), broader: Object.freeze(["public-safety"]) }),
@@ -1398,7 +1417,7 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "continuous-operations", label: "24/7 Operations", aliases: Object.freeze(["24-7 Operations", "24-Hour Operations", "Around-the-Clock Operations", "Round-the-Clock Operations", "Continuous Operations"]), related: Object.freeze(["shift-work", "resilience"]) }),
   Object.freeze({ id: "shift-work", label: "Shift Work", aliases: Object.freeze(["Shiftwork", "Shift-Based Work", "Shift Schedule", "Shift Worker", "Shift Workers", "Scheduled Shifts", "Nontraditional Hours", "Non-Traditional Hours", "Off-Hours Work", "24/7 Staffing", "Round-the-Clock Staffing"]), broader: Object.freeze(["work-experience"]) }),
   Object.freeze({ id: "night-shift", label: "Night Shift", aliases: Object.freeze(["Night Shifts", "Night Work", "Working Nights", "Nights", "Night Duty", "Night Schedule", "Night Crew", "Overnight Shift", "Overnight Shifts", "Overnight Work", "Overnight Duty", "Overnight Schedule", "Overnights", "Graveyard Shift", "Graveyard Shifts", "Graveyard", "Graveyard Crew", "Third Shift", "Third Shifts", "3rd Shift", "3rd Shifts", "Midnight Shift", "Midnight Shifts", "Night Watch", "Third Watch", "Red-Eye Shift"]), broader: Object.freeze(["shift-work"]) }),
-  Object.freeze({ id: "night-correctional-officer", label: "Night Correctional Officer", aliases: Object.freeze(["Night Corrections Officer", "Night Custody Officer", "Night CO", "Overnight Correctional Officer", "Overnight Corrections Officer", "Overnight CO", "Graveyard Correctional Officer", "Graveyard Corrections Officer", "Graveyard CO", "Third-Shift Correctional Officer", "Third Shift Correctional Officer", "3rd-Shift Correctional Officer", "3rd Shift Correctional Officer", "Night Guard", "Overnight Guard", "Night Watch Officer"]), abbreviations: Object.freeze(["NCO"]), broader: Object.freeze(["corrections", "night-shift"]) }),
+  Object.freeze({ id: "night-correctional-officer", label: "Night Correctional Officer", aliases: Object.freeze(["Night Corrections Officer", "Night Custody Officer", "Night CO", "Overnight Correctional Officer", "Overnight Corrections Officer", "Overnight CO", "Graveyard Correctional Officer", "Graveyard Corrections Officer", "Graveyard CO", "Third-Shift Correctional Officer", "Third Shift Correctional Officer", "3rd-Shift Correctional Officer", "3rd Shift Correctional Officer", "Night Guard", "Overnight Guard", "Night Watch Officer", "NCO (Night Correctional Officer)", "Corrections NCO", "NCO Corrections"]), broader: Object.freeze(["corrections", "night-shift"]) }),
   Object.freeze({ id: "long-shift", label: "Long Shift", aliases: Object.freeze(["Long Shifts", "Extended Shift", "Extended Shifts", "Extended Hours", "Extended Duty", "Long Hours", "Long Duty", "Long Tour", "Long Tours", "Marathon Shift", "Marathon Shifts"]), broader: Object.freeze(["shift-work"]) }),
   Object.freeze({ id: "twelve-hour-shift", label: "12-Hour Shift", aliases: Object.freeze(["12-Hour Shifts", "12 Hour Shift", "12 Hour Shifts", "12 Hr Shift", "12 Hr Shifts", "Twelve-Hour Shift", "Twelve-Hour Shifts", "Twelve Hour Shift", "Twelve Hour Shifts", "12-Plus-Hour Shift", "12-Plus-Hour Shifts", "12 Plus Hour Shift", "12 Plus Hour Shifts", "12+ Hour Shift", "12+ Hour Shifts", "12-Hour Tour", "12-Hour Tours", "Twelve-Hour Tour", "Twelve-Hour Tours", "12-Hour Schedule", "12.25-Hour Shift", "12.25-Hour Shifts", "Twelves"]), abbreviations: Object.freeze(["12s"]), broader: Object.freeze(["long-shift"]) }),
   Object.freeze({ id: "decision-under-uncertainty", label: "Decision-Making Under Uncertainty", aliases: Object.freeze(["Decision Making Under Uncertainty", "Decisions Under Uncertainty", "Decision Support Under Uncertainty", "Uncertain Decision Making", "Contingent Choice"]), related: Object.freeze(["strategy", "simulation", "situational-awareness"]) }),
@@ -1417,7 +1436,9 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "sierra-ils", label: "Sierra Integrated Library System", aliases: Object.freeze(["Sierra ILS", "Sierra"]), broader: Object.freeze(["library-technology"]) }),
   Object.freeze({ id: "google-bigquery", label: "Google BigQuery", aliases: Object.freeze(["BigQuery"]), broader: Object.freeze(["database-systems"]) }),
   Object.freeze({ id: "wireshark", label: "Wireshark", broader: Object.freeze(["systems"]) }),
-  Object.freeze({ id: "fabrication", label: "Fabrication", aliases: Object.freeze(["Digital Fabrication", "Digital Manufacturing", "Rapid Prototyping", "Additive Manufacturing", "Fab Lab", "Makerspace", "Fused Deposition Modeling", "Fused Deposition Modelling"]), abbreviations: Object.freeze(["FDM"]), broader: Object.freeze(["engineering"]) }),
+  Object.freeze({ id: "fabrication", label: "Fabrication", aliases: Object.freeze(["Digital Fabrication", "Digital Manufacturing", "Rapid Prototyping", "Fab Lab", "Makerspace"]), broader: Object.freeze(["engineering"]) }),
+  Object.freeze({ id: "additive-manufacturing", label: "Additive Manufacturing", aliases: Object.freeze(["3D Printing", "3-D Printing"]), broader: Object.freeze(["fabrication"]) }),
+  Object.freeze({ id: "fused-deposition-modeling", label: "Fused Deposition Modeling", aliases: Object.freeze(["Fused Deposition Modelling", "FDM Printing"]), abbreviations: Object.freeze(["FDM"]), broader: Object.freeze(["additive-manufacturing"]) }),
   Object.freeze({ id: "electronics", label: "Electronics", aliases: Object.freeze(["Soldering", "Bench Soldering", "Hardware Prototyping", "Electronics Assembly", "Electrostatic Discharge Controls"]), abbreviations: Object.freeze(["ESD"]), broader: Object.freeze(["engineering"]) }),
 ]);
 
@@ -1495,6 +1516,8 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "incident-response", pattern: /incident response|emergency|damage control|firefighting/iu },
   { id: "provenance", pattern: /provenance|custody|fixity|lineage/iu },
   { id: "documentation", pattern: /documentation|technical guide|manual|diagram/iu },
+  { id: "operational-runbook", pattern: /\brunbooks?\b/iu },
+  { id: "standard-operating-procedure", pattern: /\b(?:standard|routine) operating procedures?\b/iu },
   { id: "modeling", pattern: /modeling|model |model$|uml|bpmn|diagram|matrix/iu },
   { id: "software-modeling", pattern: /\bsoftware modeling\b/iu },
   { id: "simulation", pattern: /simulation|stochastic|deterministic|wargaming|procedural scenario/iu },
@@ -1514,6 +1537,8 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "vite", pattern: /\bvite(?:\.js)?\b/iu },
   { id: "npm", pattern: /\bnpm\b|\bnode package manager\b/iu },
   { id: "cloudflare-workers", pattern: /\bcloudflare workers?\b/iu },
+  { id: "durable-objects", pattern: /\bdurable objects?\b/iu },
+  { id: "ndjson", pattern: /\b(?:ndjson|newline[ -]delimited json)\b/iu },
   { id: "wrangler", pattern: /\b(?:cloudflare )?wrangler\b/iu },
   { id: "natural-language-processing", pattern: /\bnatural language processing\b|\blanguage processing\b|\bnlp\b/iu },
   { id: "large-language-models", pattern: /\blarge language models?\b|\bgenerative ai\b|\bllms?\b/iu },
@@ -1585,6 +1610,8 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "human-computer-interaction", pattern: /\bhuman.computer interaction\b|\bhci\b/iu },
   { id: "multi-agent-systems", pattern: /\bmulti.agent(?: systems?| simulation)?\b|\bmultiagent\b|\bagent.based simulation\b|\bagentic simulation\b/iu },
   { id: "fabrication", pattern: /fabrication|laser cutting|drilling|embroidery|3d printing|sublimation|makerspace/iu },
+  { id: "additive-manufacturing", pattern: /\b(?:additive manufacturing|3-?d printing)\b/iu },
+  { id: "fused-deposition-modeling", pattern: /\b(?:fused deposition modell?ing|fdm printing)\b/iu },
   { id: "electronics", pattern: /electronic|solder|electrostatic|esd|wrist strap|grounding/iu },
 ]);
 
@@ -1639,6 +1666,8 @@ function appendAttachmentSearchMetadata(target: SearchEvidence[], recordId: stri
 // unstructured bag of tags.
 const PROJECT_AUTHORED_SEARCH_METADATA: Readonly<Record<string, readonly AuthoredSearchMetadata[]>> = Object.freeze({
   lattice: Object.freeze([
+    Object.freeze({ text: "Text to Lattice API rate limiting and quota enforcement with Cloudflare Durable Objects", conceptIds: Object.freeze(["durable-objects"]) }),
+    Object.freeze({ text: "Text to Lattice API progress streaming over NDJSON", conceptIds: Object.freeze(["ndjson"]) }),
     Object.freeze({ text: "Transformation provenance", conceptIds: Object.freeze(["provenance"]) }),
     Object.freeze({ text: "Natural language processing", conceptIds: Object.freeze(["natural-language-processing"]) }),
     Object.freeze({ text: "Large language models", conceptIds: Object.freeze(["large-language-models"]) }),
@@ -1653,6 +1682,8 @@ const PROJECT_AUTHORED_SEARCH_METADATA: Readonly<Record<string, readonly Authore
     Object.freeze({ text: "Systems thinking", conceptIds: Object.freeze(["systems-thinking"]) }),
   ]),
   "in-keeping": Object.freeze([
+    // The operating runbook defines the routine procedure: github.com/howardhayden/inkeeping/blob/516cef048057b14b7ccf5b3569528e27e55141c5/docs/OPERATIONS.md#routine-operating-procedure
+    Object.freeze({ text: "Routine operating procedure for library continuity work", conceptIds: Object.freeze(["standard-operating-procedure"]) }),
     Object.freeze({ text: "Library technology", conceptIds: Object.freeze(["library-technology"]) }),
     Object.freeze({ text: "Digital preservation", conceptIds: Object.freeze(["digital-preservation"]) }),
     Object.freeze({ text: "Web services librarianship", conceptIds: Object.freeze(["web-services-librarianship"]) }),
