@@ -847,6 +847,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
   if (!initial && !reviewed && !boundaryIds?.length && !copyRepair) return null;
   const ids = initial || reviewed ? request.batch.passages.map(passage => passage.id)
     : boundaryIds ?? [...new Set(request.deterministicFindings.map(finding => finding.passageId))];
+  const priorReview = request.priorReviewedDraft?.verification ?? (request.regenerationFromReanalysis ? null : request.verification);
   const frames = [];
   for (const id of ids) {
     const source = request.batch.passages.find(passage => passage.id === id);
@@ -868,18 +869,26 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
       frames.push({ id, source, plan, slot: null, foreignWords: misplaced, boundaryDraft: { text: draft, ranges } });
       continue;
     }
-    frames.push({ id, source, plan, slot, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    const missing = reviewed && priorReview?.passages?.find(p => p.passageId === id)?.missingAtomIds;
+    // A complete source paragraph is a safe editing base when the earlier
+    // draft copied it or lost a commitment. Only the writer supplies wording.
+    const proseEdit = includeWholeDrafts && !retained && !slot
+      && (copyRepair || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))))
+      && group?.spans.length > 0 && group.spans.every(span => span.kind === "source")
+      && !group.literalAnnotations?.length && !group.directionFrames?.length
+      && group.spans.map(span => span.text).join("") === source.text && !/[\r\n\u2028\u2029]/u.test(source.text);
+    frames.push({ id, source, plan, slot, proseEdit, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       clauseEdit: Boolean(includeWholeDrafts && slot),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
   }
-  if (reviewed && !frames.some(frame => frame.slot)) return null;
+  if (reviewed && !frames.some(frame => frame.slot || frame.proseEdit)) return null;
   // Compact initial drafts and targeted copy repairs can afford two complete
   // renderings per passage in the same response.
   const compactAlternatives = (initial || reviewed || boundaryIds?.length || request.correctCopiedLongDraft === true) && includeWholeDrafts
     && frames.reduce((sum, frame) => sum + frame.source.text.length, 0) <= 600
     && frames.reduce((sum, frame) => sum + countLatticeWords(frame.source.text), 0) <= 100;
   for (const frame of frames) {
-    const alternatives = frame.slot || compactAlternatives || (frames.length === 1 && frame.source.text.length <= 600
+    const alternatives = frame.slot || frame.proseEdit || compactAlternatives || (frames.length === 1 && frame.source.text.length <= 600
       && countLatticeWords(frame.source.text) <= 100);
     frame.choiceCount = !frame.retained && !frame.boundaryDraft && alternatives ? 2 : 1;
   }
@@ -887,7 +896,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
 }
 
 function frameRepairSchema(frames) {
-  return closedWireObject(Object.fromEntries(frames.map(({ id, slot, plan, choiceCount, clauseEdit, retained, boundaryDraft }) => {
+  return closedWireObject(Object.fromEntries(frames.map(({ id, slot, plan, choiceCount, clauseEdit, proseEdit, retained, boundaryDraft }) => {
     const text = { type: "string", minLength: 1, maxLength: slot ? 240 : 2800 };
     const coverage = analysisWireBitMaskSchema(plan.atoms.length);
     if (boundaryDraft) return [id, closedWireObject({
@@ -897,28 +906,31 @@ function frameRepairSchema(frames) {
     })];
     if (retained) return [id, closedWireObject({ coverage })];
     const clause = closedWireObject({ wording: text, coverage });
-    if (clauseEdit) return [id, closedWireObject({
-      edit: closedWireObject({ from: text, to: text, coverage }), clause,
-    })];
+    if (clauseEdit || proseEdit) {
+      const phrase = { type: "string", minLength: 1, maxLength: 240 };
+      return [id, closedWireObject({
+        edit: closedWireObject({ from: phrase, to: phrase, coverage }), [proseEdit ? "passage" : "clause"]: clause,
+      })];
+    }
     return [id, { type: "array", minItems: choiceCount, maxItems: choiceCount, items: clause }];
   })));
 }
 
-function editableClauseChoices(value, slot, width) {
-  if (!exactKeys(value, ["edit", "clause"]) || !exactKeys(value.edit, ["from", "to", "coverage"])) return null;
+function wordingEditChoices(value, original, width, wholeKey, maximum) {
+  if (!exactKeys(value, ["edit", wholeKey]) || !exactKeys(value.edit, ["from", "to", "coverage"])) return null;
   const { from, to, coverage } = value.edit;
   if ([from, to].some(s => typeof s !== "string" || !s.trim() || s.length > 240
     || containsUnpairedSurrogate(s) || /[\r\n\u2028\u2029]/u.test(s))) return null;
   if (typeof coverage !== "string" || coverage.length !== width || /[^01]/u.test(coverage)) return null;
-  const at = slot.editable.indexOf(from);
-  if (at < 0 || slot.editable.indexOf(from, at + 1) >= 0) return [value.clause];
+  const at = original.indexOf(from);
+  if (at < 0 || original.indexOf(from, at + 1) >= 0) return [value[wholeKey]];
   const end = at + from.length;
   const choices = [];
-  if (isLatticeWholePhraseRange(slot.editable, at, end)) {
-    const wording = slot.editable.slice(0, at) + to + slot.editable.slice(end);
-    if (wording.length <= 240 && isLatticeWholePhraseRange(wording, at, at + to.length)) choices.push({ wording, coverage });
+  if (isLatticeWholePhraseRange(original, at, end)) {
+    const wording = original.slice(0, at) + to + original.slice(end);
+    if (wording.length <= maximum && isLatticeWholePhraseRange(wording, at, at + to.length)) choices.push({ wording, coverage });
   }
-  choices.push(value.clause);
+  choices.push(value[wholeKey]);
   return choices;
 }
 
@@ -954,7 +966,7 @@ function fitDraftPair(first, second) {
 function expandFrameRepair(result, frames, previous) {
   if (!exactKeys(result, frames.map(frame => frame.id))) return {};
   const replacements = new Map();
-  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, clauseEdit, retained, boundaryDraft } of frames) {
+  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, clauseEdit, proseEdit, retained, boundaryDraft } of frames) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
@@ -980,8 +992,10 @@ function expandFrameRepair(result, frames, previous) {
       replacements.set(id, { passageId: id, layer: plan.layer, text: source.text, preservedAtomIds: claims.map(atom => atom.id) });
       continue;
     }
-    const choices = clauseEdit ? editableClauseChoices(value, slot, plan.atoms.length) : value;
-    if (!Array.isArray(choices) || (!clauseEdit && choices.length !== choiceCount)) return {};
+    const choices = clauseEdit || proseEdit
+      ? wordingEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, proseEdit ? "passage" : "clause", proseEdit ? 2800 : 240)
+      : value;
+    if (!Array.isArray(choices) || (!clauseEdit && !proseEdit && choices.length !== choiceCount)) return {};
     let first;
     let bestCost = Infinity;
     for (const choice of choices) {

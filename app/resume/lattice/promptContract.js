@@ -405,6 +405,7 @@ function priorDraftFeedbackForModel(request) {
 function frameDraftPayload(frames, request) {
   const wholeIds = new Set(frames.filter(frame => !frame.slot && !frame.retained && !frame.boundaryDraft).map(frame => frame.id));
   const clauseEdits = frames.filter(frame => frame.clauseEdit).map(frame => frame.id);
+  const proseEdits = frames.filter(frame => frame.proseEdit).map(frame => frame.id);
   const retained = frames.filter(frame => frame.retained).map(frame => frame.id);
   const boundaryDrafts = frames.filter(frame => frame.boundaryDraft).map(({ id, boundaryDraft }) =>
     [id, boundaryDraft.text, boundaryDraft.ranges.map(range => range.text)]);
@@ -428,6 +429,7 @@ function frameDraftPayload(frames, request) {
     ]),
     wholePassages: [...wholeIds],
     ...(clauseEdits.length ? { clauseEdits } : {}),
+    ...(proseEdits.length ? { proseEdits } : {}),
     ...(retained.length ? { retainedPassages: retained } : {}),
     ...(boundaryDrafts.length ? { boundaryDrafts } : {}),
     ...(missingMeaningUnits.length ? { missingMeaningUnits } : {}),
@@ -450,6 +452,9 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
   const first = frameDraftPayload(frames, request);
   const payload = secondGroup ? { groups: [first, frameDraftPayload(secondGroup.frames, secondGroup.request)] } : first;
   let clauseGuide = frames.some(f => f.clauseEdit) || secondGroup?.frames.some(f => f.clauseEdit) ? CLAUSE_EDIT_GUIDE : "";
+  if (first.proseEdits?.length) {
+    clauseGuide += " For each proseEdits ID use the complete original in wholePassageSources as your starting text. Return an object with edit and passage. In edit.from quote one unique whole phrase expressing the main action or relationship. In edit.to reword it naturally for the assigned register, keeping its meaning, participants and modifiers. The host preserves every surrounding character. In passage.wording propose a second complete rendering using a different sentence structure. Include every source commitment, especially those listed in missingMeaningUnits for this passage. Give each proposal its own honest coverage mask.";
+  }
   if (frames.some(f => f.boundaryDraft)) {
     const wordGuide = "For each boundaryDrafts entry [ID, current draft, misplaced words], compare the draft with the same ID in wholePassageSources. Supply one natural replacement word or short phrase per marked occurrence in the supplied order. Keep the grammar, register and meaning of this passage. The host preserves every character outside those words. Return one object with replacements and coverage for that ID. Coverage is one bit per ordered meaning unit in its frame, counting only units genuinely present in the complete resulting passage.";
     if (frames.every(f => f.boundaryDraft)) return messages("Edit only the marked words in the existing draft.", payload,

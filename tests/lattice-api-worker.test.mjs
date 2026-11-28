@@ -2162,6 +2162,40 @@ test("quoted drafting fits each editable clause and repairs other copied passage
   }
 });
 
+test("a long prose repair can reword a phrase while carrying the remaining source commitments", async () => {
+  const words = Array.from({ length: 30 }, (_, i) => "unit" + String(i).padStart(5, "0"));
+  const source = words.join(" ");
+  const base = minimalVerificationRequest(source);
+  const id = base.batch.passages[0].id;
+  const atom = base.analysis.passages[0].atoms[0];
+  const replacement = "v0000";
+  const revised = source.replace(words[0], replacement);
+  for (const scenario of ["copy", "missing", "fallback", "partial-word", "incomplete"]) {
+    const missing = scenario === "missing";
+    const candidate = { passages: [{ ...base.candidate.passages[0], text: missing ? words[0] : source }] };
+    const request = { ...base, candidate,
+      ...(missing ? { verification: { available: true, decision: "repair", gates: {}, issues: [],
+        passages: [{ passageId: id, missingAtomIds: [atom.id], unsupportedClaims: [], unmodeledSpanIds: [],
+          conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] }] } }
+      : { verification: null, correctCopiedLongDraft: true, deterministicFindings: deterministicBatchReview(base.batch, base.analysis, candidate) }) };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      assert.deepEqual(payload.proseEdits, [id]);
+      assert.deepEqual(payload.missingMeaningUnits, missing ? [[id, [0]]] : undefined);
+      assert.deepEqual(body.response_format.json_schema.schema.properties[id].required, ["edit", "passage"]);
+      const from = scenario === "partial-word" ? words[0].slice(1) : scenario === "fallback" ? replacement : words[0];
+      return successfulProviderResponse({ [id]: {
+        edit: { from, to: replacement, coverage: scenario === "incomplete" ? "0" : "1" },
+        passage: { wording: scenario === "fallback" ? revised : source, coverage: "1" },
+      } });
+    } });
+    const result = await adapter.repair(request);
+    assert.equal(result.passages[0].text, ["partial-word", "incomplete"].includes(scenario) ? source : revised);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
 test("a qualifying first prose draft can select a complete rewrite in a single generator call", async () => {
   const base = minimalVerificationRequest();
   const source = base.batch.passages[0];
