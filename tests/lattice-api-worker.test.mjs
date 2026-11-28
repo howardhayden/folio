@@ -2526,12 +2526,16 @@ test("a localized omission receives its cited source and a changed proposal with
     { passageId: a.id, missingAtomIds: [plan.atoms[0].id], unsupportedClaims: [], unmodeledSpanIds: [],
       conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] },
   ] };
-  for (const valid of [true, false]) {
+  for (const mode of ["fresh", "repeated", "truncated-fresh", "truncated-repeated"]) {
+    const valid = mode.endsWith("fresh"), truncated = mode.startsWith("truncated");
+    let calls = 0;
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
       const body = JSON.parse(init.body), payload = inertModelPayload(body);
+      if (++calls === 2) return successfulProviderResponse({ wording: fixed + (valid ? fresh : prior), coverage: "1" });
       assert.deepEqual(body.response_format.json_schema.schema.required, [a.id]);
       assert.deepEqual(payload.meaningComparisons[0].slice(0, 2), [a.id, fixed + prior]);
       assert.deepEqual(payload.meaningComparisons[0][3].map(row => row[2]), sourceSpans[0].spans.map(span => span.text));
+      if (truncated) return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
       return successfulProviderResponse({ [a.id]: { edit: { from: first, to: prior, coverage: "1" },
         clause: { wording: valid ? fresh : prior, coverage: "1" } } });
     } });
@@ -2541,7 +2545,7 @@ test("a localized omission receives its cited source and a changed proposal with
       assert.equal(result.passages[0].text, fixed + fresh);
       assert.strictEqual(result.passages[1], neighbor);
     } else assert.deepEqual(result, {});
-    assert.equal(adapter.completionCapacity().used, 1);
+    assert.equal(adapter.completionCapacity().used, truncated ? 2 : 1);
   }
 });
 

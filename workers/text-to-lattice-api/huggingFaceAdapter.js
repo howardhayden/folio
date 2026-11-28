@@ -3586,6 +3586,10 @@ export function createHuggingFaceLatticeAdapter({
         || !result.wording.trim() || result.wording.length > 2_800) return null;
       const units = wireMaskSelections(result.coverage, outputPassage.atoms);
       if (units === null) return null;
+      if (stageName === "repair" && !request.regenerationFromReanalysis && request.localizedMeaningIds?.includes(outputPassage.passageId)) {
+        const previous = request.candidate?.passages.find(p => p.passageId === outputPassage.passageId);
+        if (!previous || !materiallyDifferent(previous.text, result.wording)) return null;
+      }
       return { passageId: outputPassage.passageId, layer: outputPassage.layer, text: result.wording,
         preservedAtomIds: units.map(atom => atom.id) };
     } else if (pair) {
