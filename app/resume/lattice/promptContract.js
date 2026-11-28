@@ -422,6 +422,7 @@ function frameDraftPayload(frames, request) {
     const positions = plan.atoms.flatMap((atom, i) => missing.includes(atom.id) ? [i] : []);
     return positions.length ? [[id, positions]] : [];
   });
+  const unaccountedMeaningUnits = frames.filter(frame => frame.unaccountedUnits?.length).map(frame => [frame.id, frame.unaccountedUnits]);
   return {
     frames: frames.map(({ id, source, plan, slot, choiceCount }) => [
       id, plan.layer, slot?.before ?? "", slot?.editable ?? source.text, slot?.after ?? "",
@@ -433,11 +434,12 @@ function frameDraftPayload(frames, request) {
     ...(retained.length ? { retainedPassages: retained } : {}),
     ...(boundaryDrafts.length ? { boundaryDrafts } : {}),
     ...(missingMeaningUnits.length ? { missingMeaningUnits } : {}),
+    ...(unaccountedMeaningUnits.length ? { unaccountedMeaningUnits } : {}),
     ...(regeneration ? { regenerationFeedback: regeneration } : {}),
     ...(reviewed && !request.regenerationFromReanalysis && !prior ? { previouslyReviewed: {
       candidate: rejectedCandidateForRepair(request.candidate), feedback: verificationFeedbackForModel(request.verification),
     } } : {}),
-    ...(!request.candidate && frames.some(frame => !frame.slot && frame.choiceCount === 2)
+    ...(!request.candidate && frames.some(frame => !frame.slot && !frame.proseEdit && frame.choiceCount === 2)
       ? { wholePassageAlternatives: "Write the same meaning in two distinct ways. First change the main verb or its grammatical framing. Then change the clause structure. Keep the exact names, quoted speech, viewpoint, chronology and commitments in both." } : {}),
     ...(request.documentBoundaryMoves?.length ? { documentBoundaryMoves: request.documentBoundaryMoves.slice(0, 12) } : {}),
     ...(sourceIds.size ? { wholePassageSources: repairSourcePassagesForModel(request).filter(([id]) => sourceIds.has(id)) } : {}),
@@ -459,8 +461,8 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
       guide + " Return exactly one option keyed by the passage ID. Include one coverage bit per ordered meaning unit, set only if the reconstructed passage preserves it.");
   }
   let clauseGuide = frames.some(f => f.clauseEdit) || secondGroup?.frames.some(f => f.clauseEdit) ? CLAUSE_EDIT_GUIDE : "";
-  if (first.proseEdits?.length) {
-    clauseGuide += " For each proseEdits ID use the complete original in wholePassageSources as your starting text. Return an object with edit and passage. In edit.from quote one unique whole phrase expressing the main action or relationship. In edit.to reword it naturally for the assigned register, keeping its meaning, participants and modifiers. The host preserves every surrounding character. In passage.wording propose a second complete rendering using a different sentence structure. Include every source commitment, especially those listed in missingMeaningUnits for this passage. Give each proposal its own honest coverage mask.";
+  if (first.proseEdits?.length || secondGroup?.frames.some(frame => frame.proseEdit)) {
+    clauseGuide += " For a proseEdits ID, use the complete original in its own group's wholePassageSources. Return edit and passage. In edit.from quote a unique whole phrase or clause carrying the main action or relationship. In edit.to recast that clause for the assigned register and discourse function. Keep the same viewpoint, participants, intensity and modifiers. The host keeps every surrounding character on its source line. In passage.wording give a complete alternative if the register calls for a broader change. Account for every source commitment in each proposal's own coverage mask, including any missingMeaningUnits. Use a zero for a commitment the proposal loses.";
   }
   if (frames.some(f => f.boundaryDraft)) {
     const wordGuide = "For each boundaryDrafts entry [ID, current draft, misplaced words], compare it with that same ID in wholePassageSources. Return two complete edit options. In each, provide one natural replacement word or short phrase per marked occurrence in order. For the first use equivalent phrasing from this original passage whenever possible. For the second use different, commonplace wording that fits this same meaning and register. Avoid the marked terms and distinctive words from other lines. The host preserves every other character. Each option has its own replacements array and coverage mask. Set a bit only for meaning actually present in that reconstructed passage.";
@@ -469,6 +471,7 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
     clauseGuide += " For IDs in boundaryDrafts the replacements contract overrides all alternative and complete-prose instructions. " + wordGuide;
   }
   if (frames.some(frame => frame.reviewed)) {
+    if (first.unaccountedMeaningUnits?.length) clauseGuide += " unaccountedMeaningUnits lists positions the reviewer could not trace on this same plan. Compare those units to their original passage and make their meaning clear in the revision. Uncertainty alone does not establish an omission.";
     clauseGuide += " This is a fresh draft of the complete group against the current writing plan. For a changed plan, regenerationFeedback locates earlier problems by source position. missingMeaningUnits lists a passage ID and the zero-based positions of commitments missing from its earlier draft. Restore those commitments from the source and reassess every current meaning unit. Give the editable attribution the assigned register while preserving the speaker and what happened. For retainedPassages, the host keeps the exact source. Return only your coverage mask for the meaning actually present. Independent review will assess the wording and retention.";
   }
   return messages(

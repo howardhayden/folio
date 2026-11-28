@@ -2077,7 +2077,7 @@ test("long-prose update keeps the active release on build, model or publication 
   const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "failure" } });
   context.github.event.head_commit.message = "Fit long prose [lattice-long-prose]";
-  for (const parent of ["c2db3959e9d226f90402efe6bc6a8255a3896861", "7a733f143d4d2b08af5a278fd4f677524b60a452"]) {
+  for (const parent of ["c2db3959e9d226f90402efe6bc6a8255a3896861", "5684c48d6107e89edafffa215d12a0818337c7d8"]) {
     context.github.event.before = parent;
     for (const outcome of ["success", "failure"]) {
       context.needs["publication-boundary"].result = outcome;

@@ -4,11 +4,9 @@ Text to Lattice is qualified for short, non-sensitive passages. Safari and Brave
 
 The November 23 production check accepted the original passage in 10.563 seconds. The protected Pages publication delivered that build. [Service check](https://github.com/howardhayden/folio/actions/runs/45255468630) · [Publication receipt](https://github.com/howardhayden/folio/actions/runs/45259201772) · [Evidence by claim](https://hah.dev/documentation/text-to-lattice/evidence.html)
 
-All nine groups in the preceding 697-word Firefox run passed independent meaning review. The service withheld the output because the assembled draft still placed a word on a different line. The corrected planner compares two targeted edits against the whole document before selecting one for independent review. The original Firefox result and the final certification remain the release decision. [Planner revision](https://github.com/howardhayden/folio/pull/287) · [Protected service check](https://github.com/howardhayden/folio/actions/runs/46156409368)
+The November 28 protected service check passed in 26.383 seconds, with HTTP 200 and zero findings. The release runner used its own signed smoke admission while the public daily allowance was full. The short service remains operational. [Deployment and admission receipt](https://github.com/howardhayden/folio/actions/runs/46163399950)
 
-The following full Firefox request reached a repair after 19 provider calls. The writer hit its output-token ceiling, and Firefox displayed an error. The revised planner can ask for one short edit at the affected passage when enough calls remain for independent review. If that edit also truncates, the previous wording and its unresolved finding go to review. [Firefox outcome and correction](https://github.com/howardhayden/folio/pull/289)
-
-The protected workflow reserves its short smoke for a single signed test session. When ordinary daily capacity fills, that session can use a 15-minute allowance tied to the exact release revision. The normal visitor limits stay in force, and the deployment receipt records how the successful smoke was admitted. [Last rollout and restoration](https://github.com/howardhayden/folio/actions/runs/46161392880)
+Long narrative remains under qualification. One full Firefox run cleared every group review and still moved a word across lines. The next substantive run recovered from a truncated repair, but only seven of nine groups passed. Four passages had commitments the reviewer could not trace, and one failed its register check. The previous Worker resumed all traffic. The revised writer starts multi-commitment prose from its own source line and can still propose a complete rewrite. Independent review and final document certification govern release. [Previous Firefox results](https://github.com/howardhayden/folio/pull/289) · [Current planner revision](https://github.com/howardhayden/folio/pull/290)
 
 A preceding regular Firefox run on the 50-call deployment consumed its last call during reverification. The reviewer returned four revised group acceptances before the next review stopped, and the stable Worker resumed all traffic. The corrected transport can carry two separately keyed group reviews in one request to the independent reviewer. Each group retains its complete evidence, verdict and correction path. Final certification still covers the assembled document. [Production check](https://github.com/howardhayden/folio/actions/runs/46132849054) · [Full Firefox outcome](https://github.com/howardhayden/folio/pull/280)
 
@@ -68,7 +66,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `12ce8d1dd2baa5dddd4225541fc65ff4b1a64f4de2fecae5dd863212a3a118f4`
+**Qualified source-set SHA-256:** `93cd60195aa50e4d1b76365a3bcb8d873a1e1165effd1616904b70b6e2a6b50d`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -102,7 +100,7 @@ These are the register’s current capability values, including the exact reques
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox decides long-job acceptance. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded.
 
-The current fingerprint is `12ce8d1dd2baa5dddd4225541fc65ff4b1a64f4de2fecae5dd863212a3a118f4`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-release-visitor-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
+The current fingerprint is `93cd60195aa50e4d1b76365a3bcb8d873a1e1165effd1616904b70b6e2a6b50d`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-grounded-first-draft-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
