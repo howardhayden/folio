@@ -2511,6 +2511,40 @@ test("a packed writer recasts one exact phrase per passage and carries only its 
   }
 });
 
+test("a localized omission receives its cited source and a changed proposal with neighboring claims intact", async () => {
+  const [first, prior, fresh] = [0, 1, 2].map(i => "w" + String(i).padStart(4, "0"));
+  const fixed = "“" + validPayload.text + "” ";
+  const base = minimalVerificationRequest(fixed + first);
+  const a = base.batch.passages[0], b = { ...a, id: "p002" };
+  const batch = { ...base.batch, passages: [a, b] };
+  const sourceSpans = latticeSourceSpansForBatch(batch);
+  const plan = base.analysis.passages[0];
+  const analysis = { ...base.analysis, passages: [plan, { ...plan, passageId: b.id }] };
+  const neighbor = { ...base.candidate.passages[0], passageId: b.id };
+  const candidate = { passages: [{ ...base.candidate.passages[0], text: fixed + prior }, neighbor] };
+  const verification = { available: true, decision: "repair", gates: {}, issues: [], passages: [
+    { passageId: a.id, missingAtomIds: [plan.atoms[0].id], unsupportedClaims: [], unmodeledSpanIds: [],
+      conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] },
+  ] };
+  for (const valid of [true, false]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body), payload = inertModelPayload(body);
+      assert.deepEqual(body.response_format.json_schema.schema.required, [a.id]);
+      assert.deepEqual(payload.meaningComparisons[0].slice(0, 2), [a.id, fixed + prior]);
+      assert.deepEqual(payload.meaningComparisons[0][3].map(row => row[2]), sourceSpans[0].spans.map(span => span.text));
+      return successfulProviderResponse({ [a.id]: { edit: { from: first, to: prior, coverage: "1" },
+        clause: { wording: valid ? fresh : prior, coverage: "1" } } });
+    } });
+    const result = await adapter.repair({ ...base, batch, analysis, candidate, verification, sourceSpans,
+      localizedMeaningIds: [a.id], finalDraftPassageIds: [a.id] });
+    if (valid) {
+      assert.equal(result.passages[0].text, fixed + fresh);
+      assert.strictEqual(result.passages[1], neighbor);
+    } else assert.deepEqual(result, {});
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
 test("a truncated long draft recovers whole passages with explicit coverage and no partial result", async () => {
   const base = minimalVerificationRequest();
   const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));

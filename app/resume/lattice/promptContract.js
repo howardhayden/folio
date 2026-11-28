@@ -402,6 +402,24 @@ function priorDraftFeedbackForModel(request) {
   return prior ? { candidate: rejectedCandidateForRepair(prior.candidate), feedback: verificationFeedbackForModel(prior.verification) } : null;
 }
 
+// Resolve a disputed position against this exact graph and passage. The
+// reviewer still decides what the source and the current wording mean.
+function meaningComparisons(request, positions) {
+  return positions.flatMap(([index, units]) => {
+    const plan = request.analysis.passages[index];
+    const candidate = request.candidate?.passages.find(p => p.passageId === plan?.passageId);
+    const group = request.sourceSpans?.find(g => g.passageId === plan?.passageId);
+    if (!candidate || !group || !units.length) return [];
+    const atoms = units.map(i => plan.atoms[i]);
+    if (atoms.some(atom => !atom || !Array.isArray(atom.evidenceSpanIds))) return [];
+    const ids = new Set(atoms.flatMap(atom => atom.evidenceSpanIds));
+    const spans = [...group.spans, ...(group.literalAnnotations ?? [])].filter(span => ids.has(span.id));
+    return [[plan.passageId, candidate.text,
+      atoms.map((atom, i) => [units[i], atom.kind, atom.value, atom.evidenceSpanIds]),
+      spans.map(span => [span.id, span.literalType ?? "source", span.text])]];
+  });
+}
+
 function frameDraftPayload(frames, request) {
   const wholeIds = new Set(frames.filter(frame => !frame.slot && !frame.retained && !frame.boundaryDraft && !frame.compactEdit).map(frame => frame.id));
   const clauseEdits = frames.filter(frame => frame.clauseEdit).map(frame => frame.id);
@@ -424,6 +442,8 @@ function frameDraftPayload(frames, request) {
     return positions.length ? [[id, positions]] : [];
   });
   const unaccountedMeaningUnits = frames.filter(frame => frame.unaccountedUnits?.length).map(frame => [frame.id, frame.unaccountedUnits]);
+  const comparisons = request.localizedMeaningIds?.length && !request.regenerationFromReanalysis
+    ? meaningComparisons(request, missingMeaningUnits.map(([id, units]) => [request.analysis.passages.findIndex(p => p.passageId === id), units])) : [];
   return {
     frames: frames.map(({ id, source, plan, slot, choiceCount }) => [
       id, plan.layer, slot?.before ?? "", slot?.editable ?? source.text, slot?.after ?? "",
@@ -436,6 +456,7 @@ function frameDraftPayload(frames, request) {
     ...(retained.length ? { retainedPassages: retained } : {}),
     ...(boundaryDrafts.length ? { boundaryDrafts } : {}),
     ...(missingMeaningUnits.length ? { missingMeaningUnits } : {}),
+    ...(comparisons.length ? { meaningComparisons: comparisons } : {}),
     ...(unaccountedMeaningUnits.length ? { unaccountedMeaningUnits } : {}),
     ...(regeneration ? { regenerationFeedback: regeneration } : {}),
     ...(reviewed && !request.regenerationFromReanalysis && !prior ? { previouslyReviewed: {
@@ -479,8 +500,10 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
     clauseGuide += " For IDs in boundaryDrafts the replacements contract overrides all alternative and complete-prose instructions. " + wordGuide;
   }
   if (frames.some(frame => frame.reviewed)) {
+    if (first.meaningComparisons) clauseGuide += " meaningComparisons pairs each affected ID with its rejected wording, disputed commitments [position, type, value, cited IDs], and their exact source spans. Pinpoint the lost fact or relationship. Rewrite the affected words to express it while preserving what was already right. For dialogue, distinguish what was said from who said it, how, and what happened alongside it. A fixed quotation can establish what was said without establishing the narration. Return only the requested passage IDs; their neighbors stay in place.";
     if (first.unaccountedMeaningUnits?.length) clauseGuide += " unaccountedMeaningUnits lists positions the reviewer could not trace on this same plan. Compare those units to their original passage and make their meaning clear in the revision. Uncertainty alone does not establish an omission.";
-    clauseGuide += " This is a fresh draft of the complete group against the current writing plan. For a changed plan, regenerationFeedback locates earlier problems by source position. missingMeaningUnits lists a passage ID and the zero-based positions of commitments missing from its earlier draft. Restore those commitments from the source and reassess every current meaning unit. Give the editable attribution the assigned register while preserving the speaker and what happened. For retainedPassages, the host keeps the exact source. Return only your coverage mask for the meaning actually present. Independent review will assess the wording and retention.";
+    clauseGuide += first.meaningComparisons ? " Reassess every meaning unit in each requested passage against the corrected wording." : " This is a fresh draft of the complete group against the current writing plan.";
+    clauseGuide += " For a changed plan, regenerationFeedback locates earlier problems by source position. missingMeaningUnits lists a passage ID and the zero-based positions of commitments missing from its earlier draft. Restore those commitments from the source and reassess every current meaning unit. Give the editable attribution the assigned register while preserving the speaker and what happened. For retainedPassages, the host keeps the exact source. Return only your coverage mask for the meaning actually present. Independent review will assess the wording and retention.";
   }
   return messages(
     "Write the editable language of each passage in its assigned register. The host keeps the fixed surrounding text.",
@@ -1107,6 +1130,7 @@ export function analysisMessages(request, { responseDialect = "host-schema", lon
     ? " For shortDialogue IDs, assess whether the existing words around the fixed quotation already serve the supported register. Retain unchanged wording only when the five conformance criteria have positive source evidence covering the entire passage, including its attribution. If any criterion is unproved, plan a rewrite. A short quotation alone proves no criterion." : "";
   const reanalysisFeedback = request.reanalysisFeedback ? verificationFeedbackForModel(request.reanalysisFeedback) : null;
   const reanalysisAtomEvidence = compactWire ? reanalysisAtomEvidenceForModel(request, reanalysisFeedback, sourceGroups) : [];
+  const retainedDispute = request.exactRetainedDisputes?.length ? " For exactRetainedDisputes, the prior candidate matched its source verbatim but a commitment in its plan was reported missing. Re-derive the graph from these same source spans. Distinguish a speaker’s actual words, attribution and narrator from inferences. Account for every source commitment and external relation. Change a disputed claim only if the source warrants it." : "";
   const clarificationInstruction = compactWire
     ? " Make a definitive best-supported classification while preserving unresolved ambiguity or uncertainty through its atom kind; never ask a public question."
     : request.allowClarification === false
@@ -1128,7 +1152,7 @@ export function analysisMessages(request, { responseDialect = "host-schema", lon
     ? ` ${COMPACT_ANALYSIS_RETRY_INSTRUCTION} Closed correction category: ${retryCategory}. ${COMPACT_ANALYSIS_RETRY_RULES[retryCategory] ?? "Recheck every fitted enum, identifier, evidence reference, and empty-placeholder constraint."}`
     : "";
   return messages(
-    `Atomize every supplied passage and plan its appropriate public Lattice layer.${longRegisterSelection ? " " + LATTICE_LONG_REGISTER_SELECTION : ""}${assessDialogue && request.requestedMode === "auto" && hasQuotedSource(request) ? " " + QUOTED_REGISTER_SELECTION : ""}${dialogueGuide}${relationCorrection}`,
+    `Atomize every supplied passage and plan its appropriate public Lattice layer.${longRegisterSelection ? " " + LATTICE_LONG_REGISTER_SELECTION : ""}${assessDialogue && request.requestedMode === "auto" && hasQuotedSource(request) ? " " + QUOTED_REGISTER_SELECTION : ""}${dialogueGuide}${relationCorrection}${retainedDispute}`,
     {
       version: PUBLIC_REGISTER_VERSION,
       ...(request.certificateId ? {
@@ -1146,6 +1170,7 @@ export function analysisMessages(request, { responseDialect = "host-schema", lon
       } : {}),
       ...(reanalysisFeedback ? { reanalysisFeedback } : {}),
       ...(reanalysisAtomEvidence.length ? { reanalysisAtomEvidence } : {}),
+      ...(retainedDispute ? { exactRetainedDisputes: request.exactRetainedDisputes } : {}),
       ...(request.protocolFeedback
         ? compactWire
           ? { retry: COMPACT_ANALYSIS_RETRY_CODE }
@@ -1234,11 +1259,15 @@ export function isVerificationAlignmentCorrection(correction) {
 }
 
 function verificationPayload(request, compactWire, wireLayout, wireCorrection, missingPositions) {
+  const positions = compactWire && ["atom-decision", "atom-verdict"].includes(wireCorrection) && missingPositions
+    ? missingPositions : [];
+  const comparisons = positions.length && Array.isArray(request.analysis?.passages) ? meaningComparisons(request, positions) : [];
   return {
     version: PUBLIC_REGISTER_VERSION,
     batchId: request.batch.id,
     ...(compactWire && wireLayout ? { wireLayout } : {}),
     ...(compactWire && ["atom-decision", "atom-verdict"].includes(wireCorrection) && missingPositions ? { disputedAtomPositions: missingPositions } : {}),
+    ...(comparisons.length ? { meaningComparisons: comparisons } : {}),
     sourcePassages: sourcePassagesForModel(request),
     sourceBoundaries: sourceBoundariesForModel(request),
     ...(!request.assembledContext && request.context ? { context: contextForModel(request.context) } : {}),
@@ -1315,7 +1344,7 @@ export function verificationMessages(request, { responseDialect = "host-schema",
     } : verificationPayload(request, compactWire, wireLayout, wireCorrection, missingPositions),
     `${compactWire
       ? `Supply one verification-result instance using only the private fitted ${fieldOrder} index-and-mask wire layout through the required response channel. Include exactly the four root fields ${fields}; keep i as [] when no additional issue is needed, never omit it. Return every fitted passage record completely for every decision, including repair and reject. Set d to accept only when every reported gate and passage condition passes. Repair or reject requires at least one actual failed condition represented by g or a passage record; never invent a failure to justify a negative decision. Never return or copy a schema definition, source identifiers, long-form host field names, or explanatory prose. Use the smallest complete result. ${LATTICE_VERIFICATION_ISSUE_WIRE_INSTRUCTION}${wireCorrection === "atom-verdict" ? " Supply a fresh complete adjudication on the unchanged candidate." : request.protocolFeedback ? " This is the one bounded correction attempt; replace the entire invalid wire result and follow every fitted width, index, mask, object, array, and enum constraint." : ""}`
-      : "Return the verification schema;"}${correctionInstruction} ${compactWire ? "Select supplied spans only through their fitted bit positions; never emit their IDs." : "Cite only supplied span IDs."} Source groups are [passage ID, lossless spans, nested literal annotations].${directionFrameInstruction(request) || (secondGroup ? directionFrameInstruction(secondGroup.request) : "")} Source boundaries are passage-order gaps [before first, between pairs, after last], encoded as exact [unit,count] runs or host-preserved repeat/summary; check line, paragraph, and stanza assignment. Analysis claims are [document kind, passage tuples]. Passage tuples contain [ID, function, layer, disposition, rationale, atoms, ambiguity IDs, conformance criteria/spans/assertions]; atoms contain [ID, kind, value, priority, preservation, evidence IDs, links]. Candidates contain [ID, layer, text, preserved atom IDs]. assembledContext separates source/candidate excerpts. Bounded protectedExact is full text; oversized adjacent text is hostAttestedExact [UTF-16 length, scalar count, fingerprint] with inert edges; distant text is attestation only. Attestations prove preservation, never meaning; do not infer omitted text. Independently re-derive meaning and layer before consulting claims. ${compactWire ? `${LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION} ${wireLayout ? "wireLayout records the exact required fields and widths for this call, issue collection/item types, plus any schema-fixed rewrite-conformance value; copy that value only to its c slot. Other layout metadata is never an answer or a schema to return. " : ""}` : ""}For each passage return the selected layer and ${compactWire ? "select source-grounded layer-support masks x and y, each containing at least one 1, even when a gate or check fails or the decision is repair or reject; x selects supplied atoms supporting the independent layer and y selects source spans grounded by those atoms. Never select unsupported evidence merely to make a mask nonempty" : "nonempty supporting atom/span IDs; cited atoms must ground the spans"}. Check identity, roles, coreference, attribution, order, cause, relationship, modality, polarity, ambiguity, exact annotations, and context. Include boundaryFidelity ${compactWire ? "in the fitted failed-check mask" : "in failedChecks"} when meaning or an unchanged item crosses a corresponding line, paragraph, or stanza boundary despite equal separator types/counts. A rewrite must materially serve its discourse function. ${compactWire ? "Each i object uses c for a failed gate/check index and p for a passage position, or -1 for document-wide" : "Each issue names its failed gate/check"}. Report unmodeled spans/annotations, missing atoms, unsupported meaning, layer mismatch, and deterministic findings ${compactWire ? "through their fitted digits, booleans, masks, and indices" : ""}. For unchanged retained text, separately verify every required universal/layer criterion and ${compactWire ? "select all supporting spans/annotations through the fitted conformance object" : "cite all spans/annotations across criterionChecks and conformanceEvidenceSpanIds"}. ${compactWire ? LATTICE_REWRITE_CONFORMANCE_WIRE_INSTRUCTION : "Rewrites leave those fields empty and conformanceConfirmed false."} ${compactWire ? "Unresolved ambiguity is rejection, never clarification" : "Return questions: []; unresolved ambiguity is rejection, never clarification"}. Accept only when every gate, check, atom, material rewrite, and boundary passes with no omission/addition.`,
+      : "Return the verification schema;"}${correctionInstruction}${missingPositions?.length ? " In meaningComparisons, read each cited source span beside the candidate passage. Judge the disputed relationship in context. A quotation can supply spoken words while its framing supplies attribution. Record each actual omission and choose the verdict from the completed evidence." : ""} ${compactWire ? "Select supplied spans only through their fitted bit positions; never emit their IDs." : "Cite only supplied span IDs."} Source groups are [passage ID, lossless spans, nested literal annotations].${directionFrameInstruction(request) || (secondGroup ? directionFrameInstruction(secondGroup.request) : "")} Source boundaries are passage-order gaps [before first, between pairs, after last], encoded as exact [unit,count] runs or host-preserved repeat/summary; check line, paragraph, and stanza assignment. Analysis claims are [document kind, passage tuples]. Passage tuples contain [ID, function, layer, disposition, rationale, atoms, ambiguity IDs, conformance criteria/spans/assertions]; atoms contain [ID, kind, value, priority, preservation, evidence IDs, links]. Candidates contain [ID, layer, text, preserved atom IDs]. assembledContext separates source/candidate excerpts. Bounded protectedExact is full text; oversized adjacent text is hostAttestedExact [UTF-16 length, scalar count, fingerprint] with inert edges; distant text is attestation only. Attestations prove preservation, never meaning; do not infer omitted text. Independently re-derive meaning and layer before consulting claims. ${compactWire ? `${LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION} ${wireLayout ? "wireLayout records the exact required fields and widths for this call, issue collection/item types, plus any schema-fixed rewrite-conformance value; copy that value only to its c slot. Other layout metadata is never an answer or a schema to return. " : ""}` : ""}For each passage return the selected layer and ${compactWire ? "select source-grounded layer-support masks x and y, each containing at least one 1, even when a gate or check fails or the decision is repair or reject; x selects supplied atoms supporting the independent layer and y selects source spans grounded by those atoms. Never select unsupported evidence merely to make a mask nonempty" : "nonempty supporting atom/span IDs; cited atoms must ground the spans"}. Check identity, roles, coreference, attribution, order, cause, relationship, modality, polarity, ambiguity, exact annotations, and context. Include boundaryFidelity ${compactWire ? "in the fitted failed-check mask" : "in failedChecks"} when meaning or an unchanged item crosses a corresponding line, paragraph, or stanza boundary despite equal separator types/counts. A rewrite must materially serve its discourse function. ${compactWire ? "Each i object uses c for a failed gate/check index and p for a passage position, or -1 for document-wide" : "Each issue names its failed gate/check"}. Report unmodeled spans/annotations, missing atoms, unsupported meaning, layer mismatch, and deterministic findings ${compactWire ? "through their fitted digits, booleans, masks, and indices" : ""}. For unchanged retained text, separately verify every required universal/layer criterion and ${compactWire ? "select all supporting spans/annotations through the fitted conformance object" : "cite all spans/annotations across criterionChecks and conformanceEvidenceSpanIds"}. ${compactWire ? LATTICE_REWRITE_CONFORMANCE_WIRE_INSTRUCTION : "Rewrites leave those fields empty and conformanceConfirmed false."} ${compactWire ? "Unresolved ambiguity is rejection, never clarification" : "Return questions: []; unresolved ambiguity is rejection, never clarification"}. Accept only when every gate, check, atom, material rewrite, and boundary passes with no omission/addition.`,
   );
 }
 

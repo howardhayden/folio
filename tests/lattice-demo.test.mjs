@@ -1274,6 +1274,7 @@ test("the extended planner repairs an explicit missing unit and still rechecks i
         if (request.batch !== plan.batches[0]) return;
         repairs++;
         assert.equal(request.verification.accepted, false);
+        assert.deepEqual(request.localizedMeaningIds, [request.batch.passages[0].id]);
         assert.deepEqual(request.verification.passages[0].missingAtomIds, [request.analysis.passages[0].atoms.at(-1).id]);
       },
       certify() { certificates++; },
@@ -1285,6 +1286,36 @@ test("the extended planner repairs an explicit missing unit and still rechecks i
     assert.equal(certificates, Number(scenario !== "repeated"));
     assert.equal(result.status, scenario === "repeated" ? "unable-to-attempt" : "translated", scenario);
   }
+});
+
+test("a missing commitment in verbatim retained wording reopens its source graph before a fresh review", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "n" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  let analyses = 0, reviews = 0, certificates = 0;
+  const target = plan.batches[0];
+  const adapter = scriptedAdapter({
+    analyze(request) {
+      if (request.batch !== target) return;
+      analyses++;
+      if (request.reanalysisFeedback) assert.deepEqual(request.exactRetainedDisputes, [target.passages[0].id]);
+      return rawAnalysis(request, { disposition: request.reanalysisFeedback ? "rewrite" : "retain-if-conformant" });
+    },
+    verify(request) {
+      if (request.batch !== target) return;
+      reviews++;
+      const result = rawVerification(request);
+      if (reviews === 1) {
+        assert.equal(request.candidate.passages[0].text, target.passages[0].text);
+        const row = result.passages[0];
+        row.missingAtomIds = [row.checkedAtomIds.pop()];
+      }
+      return result;
+    },
+    certify() { certificates++; },
+  });
+  const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+  assert.deepEqual([analyses, reviews, certificates], [2, 2, 1]);
+  assert.equal(result.status, "translated");
 });
 
 test("an unchanged short dialogue frame gets its existing first-draft correction", async () => {
