@@ -2173,12 +2173,13 @@ test("a long prose repair can reword a phrase while carrying the remaining sourc
   const atom = base.analysis.passages[0].atoms[0];
   const replacement = "v0000";
   const revised = source.replace(words[0], replacement);
-  for (const scenario of ["copy", "missing", "fallback", "partial-word", "incomplete"]) {
+  for (const scenario of ["copy", "missing", "register", "unaccounted", "fallback", "partial-word", "incomplete"]) {
     const missing = scenario === "missing";
     const candidate = { passages: [{ ...base.candidate.passages[0], text: missing ? words[0] : source }] };
     const request = { ...base, candidate,
-      ...(missing ? { verification: { available: true, decision: "repair", gates: {}, issues: [],
-        passages: [{ passageId: id, missingAtomIds: [atom.id], unsupportedClaims: [], unmodeledSpanIds: [],
+      ...(["missing", "register", "unaccounted"].includes(scenario) ? { verification: { available: true, decision: "repair", gates: {}, issues: [],
+        passages: [{ passageId: id, missingAtomIds: missing ? [atom.id] : [], checkedAtomIds: scenario === "register" ? [atom.id] : [],
+          registerFit: scenario !== "register", unsupportedClaims: [], unmodeledSpanIds: [],
           conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] }] } }
       : { verification: null, correctCopiedLongDraft: true, deterministicFindings: deterministicBatchReview(base.batch, base.analysis, candidate) }) };
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
@@ -2186,6 +2187,7 @@ test("a long prose repair can reword a phrase while carrying the remaining sourc
       const payload = inertModelPayload(body);
       assert.deepEqual(payload.proseEdits, [id]);
       assert.deepEqual(payload.missingMeaningUnits, missing ? [[id, [0]]] : undefined);
+      assert.deepEqual(payload.unaccountedMeaningUnits, scenario === "unaccounted" ? [[id, [0]]] : undefined);
       assert.deepEqual(body.response_format.json_schema.schema.properties[id].required, ["edit", "passage"]);
       const from = scenario === "partial-word" ? words[0].slice(1) : scenario === "fallback" ? replacement : words[0];
       return successfulProviderResponse({ [id]: {
@@ -2220,6 +2222,41 @@ test("a qualifying first prose draft can select a complete rewrite in a single g
     assert.equal(adapter.completionCapacity().used, 1);
     assert.equal(draft.passages[0].text, complete ? base.candidate.passages[0].text : source.text);
     assert.equal(deterministicBatchReview(base.batch, base.analysis, draft).length === 0, complete);
+  }
+});
+
+test("a paired first draft anchors multi-commitment prose to its own line and graph", async () => {
+  const words = Array.from({ length: 12 }, (_, i) => "w" + String(i).padStart(4, "0"));
+  const base = minimalVerificationRequest(words.join(" "));
+  const first = { ...base, candidate: undefined, sourceFingerprint: "same-document" };
+  const source = { ...base.batch.passages[0], id: "p002" };
+  const batch = { ...base.batch, passages: [source] };
+  const plan = base.analysis.passages[0];
+  const atoms = ["second-x", "second-y"].map(id => ({ ...plan.atoms[0], id }));
+  const second = { ...first, batch, sourceSpans: latticeSourceSpansForBatch(batch),
+    analysis: { ...base.analysis, passages: [{ ...plan, passageId: source.id, atoms }] } };
+  const replacement = words.slice(0, 2).reverse().join(" ");
+  const rewritten = source.text.replace(words.slice(0, 2).join(" "), replacement);
+  for (const mode of ["anchored", "unmatched", "unclaimed", "local-choice"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const [a, b] = inertModelPayload(body).groups;
+      assert.equal(a.proseEdits, undefined);
+      assert.deepEqual(b.proseEdits, [source.id]);
+      assert.equal(b.wholePassageAlternatives, undefined);
+      assert.match(body.messages[0].content, /unique whole phrase or clause/u);
+      const simple = { wording: base.candidate.passages[0].text, coverage: "1" };
+      return successfulProviderResponse({
+        [first.batch.passages[0].id]: [simple, simple],
+        [source.id]: { edit: { from: mode === "unmatched" ? "x9" : words.slice(0, 2).join(" "), to: replacement,
+          coverage: mode === "unclaimed" ? "10" : "11" }, passage: { wording: simple.wording, coverage: "11" } },
+      });
+    } });
+    const request = { ...second, boundaryChoiceCost: (_id, text) => Number(mode === "local-choice" && text === rewritten) };
+    const [, result] = await adapter.generatePair(first, request);
+    assert.equal(result.passages[0].text, mode === "anchored" ? rewritten : base.candidate.passages[0].text);
+    assert.deepEqual(result.passages[0].preservedAtomIds, atoms.map(a => a.id));
+    assert.equal(adapter.completionCapacity().used, 1);
   }
 });
 

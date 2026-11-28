@@ -870,15 +870,19 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
         boundaryDraft: { text: draft, ranges, score: request.scoreBoundaryEdit } });
       continue;
     }
-    const missing = reviewed && priorReview?.passages?.find(p => p.passageId === id)?.missingAtomIds;
-    // A complete source paragraph is a safe editing base when the earlier
-    // draft copied it or lost a commitment. Only the writer supplies wording.
+    const review = reviewed && priorReview?.passages?.find(p => p.passageId === id);
+    const missing = review?.missingAtomIds;
+    const unaccountedUnits = !request.regenerationFromReanalysis && Array.isArray(review?.checkedAtomIds) && Array.isArray(missing)
+      ? plan.atoms.flatMap((atom, i) => review.checkedAtomIds.includes(atom.id) || missing.includes(atom.id) ? [] : [i]) : [];
+    // Keep surrounding commitments on their original line while the writer
+    // recasts the governing clause. A full rendering can still win selection.
     const proseEdit = includeWholeDrafts && !retained && !slot
-      && (copyRepair || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))))
+      && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
+        || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))))
       && group?.spans.length > 0 && group.spans.every(span => span.kind === "source")
       && !group.literalAnnotations?.length && !group.directionFrames?.length
       && group.spans.map(span => span.text).join("") === source.text && !/[\r\n\u2028\u2029]/u.test(source.text);
-    frames.push({ id, source, plan, slot, proseEdit, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    frames.push({ id, source, plan, slot, proseEdit, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       clauseEdit: Boolean(includeWholeDrafts && slot),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
   }
