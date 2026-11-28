@@ -2225,6 +2225,33 @@ test("a qualifying first prose draft can select a complete rewrite in a single g
   }
 });
 
+test("a final group of plain passages receives one covered rendering per passage in one call", async () => {
+  const base = minimalVerificationRequest();
+  const first = base.batch.passages[0];
+  const batch = { ...base.batch, passages: [first, { ...first, id: "p002" }] };
+  const plans = batch.passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+    atoms: [{ ...base.analysis.passages[0].atoms[0], id: "group-" + i }] }));
+  const candidate = { passages: batch.passages.map(p => ({ ...base.candidate.passages[0], passageId: p.id })) };
+  const verification = { available: true, decision: "repair", gates: {}, issues: [], passages: plans.map(p => ({
+    passageId: p.passageId, checkedAtomIds: [p.atoms[0].id], missingAtomIds: [], unmodeledSpanIds: [], unsupportedClaims: [],
+    conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [],
+  })) };
+  for (const incomplete of [false, true]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const schema = body.response_format.json_schema.schema;
+      assert.deepEqual(schema.required, batch.passages.map(p => p.id));
+      for (const p of batch.passages) assert.equal(schema.properties[p.id].maxItems, 1);
+      return successfulProviderResponse(Object.fromEntries(candidate.passages.map((p, i) => [p.passageId,
+        [{ wording: p.text, coverage: incomplete && i === 1 ? "0" : "1" }]])));
+    } });
+    const reply = await adapter.repair({ ...base, batch, analysis: { ...base.analysis, passages: plans },
+      candidate, verification, sourceSpans: latticeSourceSpansForBatch(batch), finalGroupDraft: true });
+    assert.equal(adapter.completionCapacity().used, 1);
+    assert.deepEqual(reply.passages.map(p => p.preservedAtomIds), [["group-0"], incomplete ? [] : ["group-1"]]);
+  }
+});
+
 test("a paired first draft anchors multi-commitment prose to its own line and graph", async () => {
   const words = Array.from({ length: 12 }, (_, i) => "w" + String(i).padStart(4, "0"));
   const base = minimalVerificationRequest(words.join(" "));

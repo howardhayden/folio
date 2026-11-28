@@ -674,10 +674,10 @@ test("extended long jobs can resolve an isolated second-review failure and certi
   const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
   const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
   const group = plan.batches[0];
-  for (const mode of ["fixed", "rejected", "legacy", "reserve", "group-fixed", "group-rejected", "group-underfunded"]) {
+  for (const mode of ["fixed", "rejected", "legacy", "reserve", "group-fixed", "group-surplus", "group-rejected", "group-underfunded"]) {
     let checks = 0, finalRepairs = 0, groupDrafts = 0, certificates = 0;
     const grouped = mode.startsWith("group-");
-    const succeeds = ["fixed", "group-fixed"].includes(mode);
+    const succeeds = ["fixed", "group-fixed", "group-surplus"].includes(mode);
     const adapter = scriptedAdapter({
       verify(r) {
         if (r.batch !== group) return;
@@ -707,11 +707,11 @@ test("extended long jobs can resolve an isolated second-review failure and certi
       },
       certify() { certificates++; },
     });
-    adapter.completionCapacity = () => ({ remaining: mode === "reserve" ? 4 : mode === "group-underfunded" ? 5 : grouped ? 6 : 20 });
+    adapter.completionCapacity = () => ({ remaining: mode === "reserve" ? 4 : mode === "group-underfunded" ? 5 : grouped && mode !== "group-surplus" ? 6 : 20 });
     const result = await executeLatticePlan(plan, { adapter, providerCallLimit: mode === "legacy" ? 48 : 64, allowClarification: false });
-    assert.equal(checks, ["fixed","rejected","group-fixed","group-rejected"].includes(mode) ? 3 : 2);
+    assert.equal(checks, ["fixed","rejected","group-fixed","group-surplus","group-rejected"].includes(mode) ? 3 : 2);
     assert.equal(finalRepairs, ["fixed","rejected"].includes(mode) ? 1 : 0);
-    assert.equal(groupDrafts, ["group-fixed", "group-rejected"].includes(mode) ? 1 : 0);
+    assert.equal(groupDrafts, ["group-fixed", "group-surplus", "group-rejected"].includes(mode) ? 1 : 0);
     assert.equal(certificates, succeeds ? 1 : 0);
     assert.equal(result.status, succeeds ? "translated" : "unable-to-attempt");
     assert.equal(result.verificationPasses, succeeds ? 3 : 0);
@@ -740,6 +740,30 @@ test("a final group round at its exact minimum reserves separate reviews even wh
   const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
   assert.equal(result.status, "translated");
   assert.deepEqual([finalDrafts, finalReviews, finalPairAttempts, certificates], [2, 2, 0, 1]);
+});
+
+test("a final grouped review can correct invalid evidence only out of spare capacity", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "k" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const spare of [0, 1]) {
+    let drafts = 0, reviews = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      verify(request) {
+        if (request.batch !== plan.batches[0]) return;
+        const verdict = rawVerification(request);
+        if (request.finalGroupDraft) return ++reviews === 1 ? {} : verdict;
+        for (const row of verdict.passages.slice(0, 2)) row.missingAtomIds.push(row.checkedAtomIds.pop());
+        verdict.decision = "repair";
+        return verdict;
+      },
+      repair(request) { if (request.finalGroupDraft) drafts++; },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: 6 + spare - drafts - reviews });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    assert.deepEqual([drafts, reviews, certificates], [1, 1 + spare, spare]);
+    assert.equal(result.status, spare ? "translated" : "unable-to-attempt");
+  }
 });
 
 test("whole-document repair reaches a misplaced word even when a different group fails review", async () => {
