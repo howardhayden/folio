@@ -4008,9 +4008,14 @@ export async function executeLatticePlan(preflight, options) {
     && latticeProviderCallLimitForPlan(preflight) === LATTICE_LONG_JOB_POLICY.providerCallLimit;
   const extended = qualifyingLongJob && options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit;
   const boundaryChoiceCost = extended && /[\r\n\u2028\u2029]/u.test(source) ? latticeBoundaryChoiceCost(source, passages) : null;
+  const writingAlternatives = new WeakMap();
+  const rememberDraftAlternatives = (plan, selected, other) => {
+    if (record(plan) && record(selected) && Array.isArray(selected.preservedAtomIds) && Array.isArray(other)
+      && other.length > 0 && other.length <= 2) writingAlternatives.set(plan, { selected, other });
+  };
   analyses = analyses.map((entry) => Object.freeze({
     ...entry,
-    ...(boundaryChoiceCost ? { boundaryChoiceCost } : {}),
+    ...(boundaryChoiceCost ? { boundaryChoiceCost, rememberDraftAlternatives } : {}),
     ...bindRequiredLedgerTargets(entry.analysis, buildDocumentLedger(analyses, entry.batch.id)),
   }));
   const generateInitial = originalGroupAttempts(analyses, options.adapter, "generate", extended);
@@ -4142,9 +4147,54 @@ export async function executeLatticePlan(preflight, options) {
   // a strict reduction in authenticated moves can replace an existing group.
   const repairBoundaries = async (entries, assembly, reserveFor, onChange, beforeFirstReview = false) => {
     let updated = entries;
+    // Try alternate wording already supplied for this very draft before
+    // asking the writer to invent another replacement for the same line.
+    if (boundaryChoiceCost) {
+      let moves = relocatedLatticeBoundaryWords(source, assembly.text);
+      let targets = documentBoundaryRepairTargets(source, passages, assembly);
+      for (const [index, original] of entries.entries()) {
+        for (const [position, plan] of original.analysis.passages.entries()) {
+          if (!moves.length) return { entries: updated, assembly };
+          const current = updated[index];
+          const prior = current.candidate.passages[position];
+          const choices = writingAlternatives.get(plan);
+          if (!choices || choices.selected.text !== prior.text || choices.selected.layer !== prior.layer
+            || choices.selected.preservedAtomIds.length !== prior.preservedAtomIds.length
+            || !choices.selected.preservedAtomIds.every(id => prior.preservedAtomIds.includes(id))) continue;
+          const destinations = targets.get(prior.passageId)?.filter(([, , to]) => to === prior.passageId);
+          if (!destinations?.length) continue;
+          const before = new Set(moves.map(m => m.word));
+          for (const option of choices.other) {
+            if (option?.passageId !== prior.passageId || typeof option.text !== "string"
+              || destinations.some(([word]) => containsLatticeBoundaryWord(option.text, word))) continue;
+            let candidate;
+            try {
+              candidate = normalizeCandidate({ passages: current.candidate.passages.with(position, option) }, current.batch, current.analysis);
+            } catch (error) {
+              if (!(error instanceof LatticeProtocolError)) throw error;
+              continue;
+            }
+            const findings = deterministicBatchReview(current.batch, current.analysis, candidate, pipelineObservation !== null);
+            if (findings.length) continue;
+            const changed = Object.freeze({ ...current, candidate, deterministicFindings: findings });
+            const revised = updated.with(index, changed);
+            const next = assemble(revised);
+            if (next.documentFindings.some(f => deterministicFindingRule(f) !== "D27")) continue;
+            const remaining = relocatedLatticeBoundaryWords(source, next.text);
+            if (remaining.length >= before.size || remaining.some(f => !before.has(f.word))) continue;
+            onChange?.(changed);
+            updated = revised;
+            assembly = next;
+            moves = remaining;
+            targets = documentBoundaryRepairTargets(source, passages, assembly);
+            break;
+          }
+        }
+      }
+    }
     let attempts = 0;
     const attemptLimit = beforeFirstReview ? 2 : entries.length;
-    for (const [index, entry] of entries.entries()) {
+    for (const [index, entry] of updated.entries()) {
       if (attempts >= attemptLimit) break;
       const targets = documentBoundaryRepairTargets(source, passages, assembly);
       if (!targets.size) break;

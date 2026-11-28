@@ -851,16 +851,26 @@ test("the extended planner repairs an assembled boundary before review only with
   const plan = preflightLatticeInput(Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n"), { providerCallLimit: 32 });
   const [home, , destination] = plan.batches;
   const word = home.passages[0].text.split(" ")[0];
-  for (const mode of ["fixed", "compact", "both-truncated", "truncate-at-reserve", "persistent", "reserved", "http-error"]) {
+  for (const mode of ["fixed", "compact", "both-truncated", "truncate-at-reserve", "persistent", "reserved", "http-error",
+    "draft-alternative", "stale-alternative", "invalid-alternative"]) {
     let reviews = 0, early = 0, certificates = 0;
-    const fixed = mode === "fixed" || mode === "compact";
+    const fixed = mode === "fixed" || mode === "compact" || mode === "draft-alternative";
     const withMove = r => {
       const draft = rawCandidate(r);
       if (r.batch === destination) draft.passages[0].text += " " + word;
       return draft;
     };
     const adapter = scriptedAdapter({
-      generate: withMove,
+      generate(r) {
+        const draft = withMove(r);
+        if (r.batch === destination && mode.endsWith("alternative")) {
+          const option = rawCandidate(r).passages[0];
+          if (mode === "invalid-alternative") option.preservedAtomIds = [];
+          const selected = mode === "stale-alternative" ? option : draft.passages[0];
+          r.rememberDraftAlternatives(r.analysis.passages[0], selected, [option]);
+        }
+        return draft;
+      },
       repair(r) {
         if (r.documentBoundaryRepairPassageIds && !reviews) {
           early++;
@@ -894,7 +904,7 @@ test("the extended planner repairs an assembled boundary before review only with
       continue;
     }
     const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
-    assert.equal(early, mode === "reserved" ? 0 : ["compact", "both-truncated"].includes(mode) ? 2 : 1, mode);
+    assert.equal(early, ["reserved", "draft-alternative"].includes(mode) ? 0 : ["compact", "both-truncated"].includes(mode) ? 2 : 1, mode);
     assert.ok(reviews > 0);
     assert.equal(certificates, fixed ? 1 : 0, mode);
     assert.equal(result.status === "translated", fixed, mode);

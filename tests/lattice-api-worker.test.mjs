@@ -2391,6 +2391,51 @@ test("extended reviewers name the register explicitly and still reject missing e
   }
 });
 
+test("packed reviews require an explicit decision and one named judgment per original commitment", async () => {
+  const base = minimalVerificationRequest();
+  const make = offset => {
+    const passages = Array.from({ length: 3 }, (_, i) => ({ ...base.batch.passages[0], id: "p00" + (offset + i) }));
+    const batch = { ...base.batch, id: "b00" + offset, passages };
+    const sourceSpans = latticeSourceSpansForBatch(batch);
+    const analysis = { ...base.analysis, passages: passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+      atoms: [0, 1].map(j => ({ ...base.analysis.passages[0].atoms[0], id: p.id + "-" + j,
+        evidenceSpanIds: sourceSpans[i].spans.map(s => s.id) })) })) };
+    const candidate = { passages: passages.map((p, i) => ({ ...base.candidate.passages[0], passageId: p.id,
+      preservedAtomIds: analysis.passages[i].atoms.map(a => a.id) })) };
+    return { ...base, batch, analysis, candidate, sourceSpans, sourceFingerprint: "same-source", candidateFingerprint: "same-draft" };
+  };
+  const left = make(1), right = make(4);
+  for (const mode of ["pass", "missing", "unaccounted", "short", "unknown", "old-mask", "old-verdict", "paired"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body), paired = mode === "paired", spec = body.response_format.json_schema;
+      assert.equal(spec.name, paired ? "lattice_paired_named_atom_verification_v1" : "lattice_named_atom_verification_v1");
+      const schema = paired ? spec.schema.properties[left.batch.id] : spec.schema;
+      assert.deepEqual(schema.properties.d.enum, ["accept", "repair", "reject"]);
+      assert.equal(schema.properties.p.properties[0].properties.a.minItems, 2);
+      assert.equal(body.max_tokens, 2048);
+      const wire = req => {
+        const template = acceptingVerificationWire(req);
+        const a = mode === "short" ? ["preserved"] : mode === "old-mask" ? "11"
+          : ["preserved", { unknown: "yes", missing: "missing", unaccounted: "unaccounted" }[mode] ?? "preserved"];
+        return { ...template, d: mode === "old-verdict" ? 0 : mode === "missing" ? "repair" : "accept",
+          p: Object.fromEntries(req.batch.passages.map((_, i) => [i, { ...template.p[0], a, l: "operative" }])) };
+      };
+      return successfulProviderResponse(paired ? { [left.batch.id]: wire(left), [right.batch.id]: wire(right) } : wire(left));
+    } });
+    const result = mode === "paired" ? await adapter.verifyPair(left, right) : [await adapter.verify(left)];
+    if (["short", "unknown", "old-mask", "old-verdict"].includes(mode)) assert.deepEqual(result, [{}]);
+    else {
+      for (const [i, item] of result.entries()) {
+        const ids = [left, right][i].analysis.passages[0].atoms.map(a => a.id);
+        assert.equal(item.decision, mode === "missing" ? "repair" : "accept");
+        assert.deepEqual(item.passages[0].checkedAtomIds, ["missing", "unaccounted"].includes(mode) ? ids.slice(0, 1) : ids);
+        assert.deepEqual(item.passages[0].missingAtomIds, mode === "missing" ? ids.slice(1) : []);
+      }
+    }
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
 test("equally valid wording choices favor source-line ownership without accepting an invalid alternative", async () => {
   const [home, away, neutral] = [1, 2, 3].map(i => "z" + i);
   const base = minimalVerificationRequest(home + ".");
