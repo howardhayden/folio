@@ -2391,6 +2391,57 @@ test("extended reviewers name the register explicitly and still reject missing e
   }
 });
 
+test("packed reviews require an explicit decision and one named judgment per original commitment", async () => {
+  const base = minimalVerificationRequest();
+  const make = offset => {
+    const passages = Array.from({ length: 3 }, (_, i) => ({ ...base.batch.passages[0], id: "p00" + (offset + i) }));
+    const batch = { ...base.batch, id: "b00" + offset, passages };
+    const sourceSpans = latticeSourceSpansForBatch(batch);
+    const analysis = { ...base.analysis, passages: passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+      atoms: [0, 1].map(j => ({ ...base.analysis.passages[0].atoms[0], id: p.id + "-" + j,
+        evidenceSpanIds: sourceSpans[i].spans.map(s => s.id) })) })) };
+    const candidate = { passages: passages.map((p, i) => ({ ...base.candidate.passages[0], passageId: p.id,
+      preservedAtomIds: analysis.passages[i].atoms.map(a => a.id) })) };
+    return { ...base, batch, analysis, candidate, sourceSpans, sourceFingerprint: "same-source", candidateFingerprint: "same-draft" };
+  };
+  const left = make(1), right = make(4);
+  for (const mode of ["pass", "missing", "unaccounted", "short", "unknown", "old-mask", "old-verdict", "paired"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body), paired = mode === "paired", spec = body.response_format.json_schema;
+      assert.equal(spec.name, paired ? "lattice_paired_named_atom_verification_v1" : "lattice_named_atom_verification_v1");
+      const schema = paired ? spec.schema.properties[left.batch.id] : spec.schema;
+      assert.deepEqual(schema.properties.d.enum, ["accept", "repair", "reject"]);
+      assert.equal(schema.properties.p.properties[0].properties.a.minItems, 2);
+      const wireLayout = (paired ? inertModelPayload(body)[left.batch.id] : inertModelPayload(body)).wireLayout;
+      const corrected = verificationMessages({ ...left, protocolFeedback: { attempt: 3 } }, {
+        responseDialect: "compact-wire-v2", wireLayout, wireCorrection: "atom-verdict", missingPositions: [[0, [0]]],
+      });
+      assert.match(corrected[0].content, /Write d last as accept/u);
+      assert.doesNotMatch(corrected[0].content, /0 for accept/u);
+      assert.equal(body.max_tokens, 2048);
+      const wire = req => {
+        const template = acceptingVerificationWire(req);
+        const a = mode === "short" ? ["preserved"] : mode === "old-mask" ? "11"
+          : ["preserved", { unknown: "yes", missing: "missing", unaccounted: "unaccounted" }[mode] ?? "preserved"];
+        return { ...template, d: mode === "old-verdict" ? 0 : mode === "missing" ? "repair" : "accept",
+          p: Object.fromEntries(req.batch.passages.map((_, i) => [i, { ...template.p[0], a, l: "operative" }])) };
+      };
+      return successfulProviderResponse(paired ? { [left.batch.id]: wire(left), [right.batch.id]: wire(right) } : wire(left));
+    } });
+    const result = mode === "paired" ? await adapter.verifyPair(left, right) : [await adapter.verify(left)];
+    if (["short", "unknown", "old-mask", "old-verdict"].includes(mode)) assert.deepEqual(result, [{}]);
+    else {
+      for (const [i, item] of result.entries()) {
+        const ids = [left, right][i].analysis.passages[0].atoms.map(a => a.id);
+        assert.equal(item.decision, mode === "missing" ? "repair" : "accept");
+        assert.deepEqual(item.passages[0].checkedAtomIds, ["missing", "unaccounted"].includes(mode) ? ids.slice(0, 1) : ids);
+        assert.deepEqual(item.passages[0].missingAtomIds, mode === "missing" ? ids.slice(1) : []);
+      }
+    }
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
 test("equally valid wording choices favor source-line ownership without accepting an invalid alternative", async () => {
   const [home, away, neutral] = [1, 2, 3].map(i => "z" + i);
   const base = minimalVerificationRequest(home + ".");
@@ -2861,7 +2912,9 @@ test("688-word narrative fits the production Worker, strict provider adapters an
           passageId: plan[0], layer: "operative", text: byId.get(plan[0]), preservedAtomIds: plan[5].map(([id]) => id),
         })) });
       }
-      if (body.response_format?.json_schema?.name === "lattice_named_register_verification_v1") {
+      const verifierName = body.response_format?.json_schema?.name;
+      if (["lattice_named_atom_verification_v1", "lattice_named_register_verification_v1"].includes(verifierName)) {
+        const named = verifierName === "lattice_named_atom_verification_v1";
         counts.verification += 1;
         assert.deepEqual(body.response_format.json_schema.schema.required, ["g", "p", "i", "d"]);
         assert.deepEqual(payload.wireLayout.rootFields, ["g", "p", "i", "d"]);
@@ -2878,14 +2931,14 @@ test("688-word narrative fits the production Worker, strict provider adapters an
           assert.match(body.messages[0].content, /sourceAtomsByPosition/u);
           const atoms = "1".repeat(plan[5].length);
           const evidence = "1".repeat(count);
-          return [String(i), { a: atoms, u: false, s: "0".repeat(count), f: "000000000", l: "operative",
+          return [String(i), { a: named ? plan[5].map(() => "preserved") : atoms, u: false, s: "0".repeat(count), f: "000000000", l: "operative",
             x: atoms, y: evidence, c: { v: true, s: evidence, k: plan[7].map(() => ({ v: true, s: evidence })) } }];
         }));
         if (counts.verification === 1) {
           assert.ok(p["0"].x.length > 1 && p["0"].y.length > 1);
           p["0"].x = "1" + "0".repeat(p["0"].x.length - 1);
         }
-        return successfulProviderResponse({ d: 0, g: "00000000000", p, i: [] });
+        return successfulProviderResponse({ d: named ? "accept" : 0, g: "00000000000", p, i: [] });
       }
       assert.equal(body.response_format.json_schema.name, CERTIFICATION_TOOL_NAME);
       counts.certification += 1;

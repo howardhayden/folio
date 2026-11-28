@@ -16,6 +16,7 @@ import {
   LATTICE_FITTED_ANALYSIS_CONTEXT,
   LATTICE_STAGE_DIAGNOSTIC_CONTEXT,
   LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION,
+  LATTICE_NAMED_ATOM_LAYOUT_INSTRUCTION,
   LATTICE_VERIFICATION_ISSUE_WIRE_INSTRUCTION,
   REANALYSIS_SCHEMA,
   VERIFICATION_SCHEMA,
@@ -712,14 +713,16 @@ const VERIFICATION_WIRE_SCHEMA = Object.freeze({
   }),
   required: Object.freeze(["d", "g", "p", "i"]),
 });
-function verificationWireGuide(fields, namedLayer = false) {
+const ATOM_STATUS_NAMES = Object.freeze(["preserved", "missing", "unaccounted"]);
+
+function verificationWireGuide(fields, namedLayer = false, namedAccounting = false) {
   return [
-    LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION,
-    `Return one minified private verification instance with exactly the four root fields ${fields}; never echo the schema. Keep i as [] when no additional issue is needed, never omit it. Return every fitted passage record completely for every decision, including repair and reject.`,
-    `Root d is the zero-based decision index [${VERIFICATION_DECISIONS.join(",")}]. Root g is the ${VERIFICATION_GATES.length}-character failed-gate bit string in this order: [${VERIFICATION_GATES.join(",")}].`,
+    namedAccounting ? LATTICE_NAMED_ATOM_LAYOUT_INSTRUCTION : LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION,
+    namedAccounting ? "Return one complete minified object with exactly g, p, i and d. Include every passage on every verdict and keep an empty i as []." : `Return one minified private verification instance with exactly the four root fields ${fields}; never echo the schema. Keep i as [] when no additional issue is needed, never omit it. Return every fitted passage record completely for every decision, including repair and reject.`,
+    `Root d is ${namedAccounting ? "one of" : "the zero-based decision index"} [${VERIFICATION_DECISIONS.join(",")}]. Root g is the ${VERIFICATION_GATES.length}-character failed-gate bit string in this order: [${VERIFICATION_GATES.join(",")}].`,
     "Set d to accept only when every reported gate and passage condition passes. Repair or reject requires at least one actual failed condition represented by g or a passage record; never invent a failure to justify a negative decision.",
-    `Root p is the fitted object whose numeric keys are supplied passage positions. Each passage is {a,u,s,f,l,x,y,c}: atom-status digits, unsupported-meaning boolean, unmodeled-span bit string, failed-check bit string, independent-layer ${namedLayer ? "name" : "index"}, layer-evidence atom bit string, layer-evidence span bit string, and conformance object.`,
-    `Atom-status digits use supplied atom order: 1 checked, 2 missing, 0 unaccounted. Failed-check mask order: [${VERIFICATION_PASSAGE_CHECKS.join(",")}]. ${namedLayer ? "Write the independent register in l as one exact name" : "Layer indices are zero-based in this order"}: [${VERIFICATION_LAYERS.join(",")}].`,
+    `Root p is the fitted object whose numeric keys are supplied passage positions. Each passage is {a,u,s,f,l,x,y,c}: ${namedAccounting ? "ordered atom-status names" : "atom-status digits"}, unsupported-meaning boolean, unmodeled-span bit string, failed-check bit string, independent-layer ${namedLayer ? "name" : "index"}, layer-evidence atom bit string, layer-evidence span bit string, and conformance object.`,
+    `${namedAccounting ? "In a, mark each commitment preserved, missing or unaccounted, in order." : "Atom-status digits use supplied atom order: 1 checked, 2 missing, 0 unaccounted."} Failed-check mask order: [${VERIFICATION_PASSAGE_CHECKS.join(",")}]. ${namedLayer ? "Write the independent register in l as one exact name" : "Layer indices are zero-based in this order"}: [${VERIFICATION_LAYERS.join(",")}].`,
     "Every bit string uses supplied order and exact fitted width; 1 selects an item. Layer-support masks x and y each contain at least one 1, even for repair or reject. x selects supplied atoms supporting the independent layer; y selects source spans grounded by those atoms. Never select unsupported evidence merely to make a mask nonempty. Conformance c is {v,s,k}: unchanged-source retention confirmed, conformance-span bit string, and criterion checks in fitted order. It is not candidate quality or layer support. Each criterion check is {v,s}: passed and evidence-span bit string. Rewrites use {v:false,s:all-zero,k:[]}, matching wireLayout conformance.fixedProtocolValue; this emptiness applies only to c, never to x or y.",
     "The unmodeled-span mask selects at most 12 positions. Every passed criterion selects at least one evidence bit.",
     LATTICE_VERIFICATION_ISSUE_WIRE_INSTRUCTION,
@@ -730,7 +733,10 @@ function verificationWireGuide(fields, namedLayer = false) {
 const VERIFICATION_WIRE_GUIDE = verificationWireGuide("d, g, p, and i");
 const VERIFICATION_ALIGNMENT_GUIDE = verificationWireGuide("g, p, i, and d");
 const NAMED_REGISTER_GUIDE = verificationWireGuide("g, p, i, and d", true);
-const PAIRED_VERIFICATION_GUIDE = "Key the two results by batchId. Apply these rules separately inside each result.\n" + NAMED_REGISTER_GUIDE;
+const NAMED_ACCOUNTING_GUIDE = verificationWireGuide("g, p, i, and d", true, true);
+const PAIR_GUIDE_PREFIX = "Key the two results by batchId. Apply these rules separately inside each result.\n";
+const PAIRED_VERIFICATION_GUIDE = PAIR_GUIDE_PREFIX + NAMED_REGISTER_GUIDE;
+const PAIRED_ACCOUNTING_GUIDE = PAIR_GUIDE_PREFIX + NAMED_ACCOUNTING_GUIDE;
 
 function verificationWireMessages(request, wireLayout, wireCorrection, missingPositions, assessDialogue = false) {
   return verificationMessages(request, { responseDialect: "compact-wire-v2", wireLayout, wireCorrection, missingPositions, assessDialogue });
@@ -887,6 +893,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
     const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
     frames.push({ id, source, plan, slot, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+      rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
       clauseEdit: Boolean(includeWholeDrafts && slot && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
   }
@@ -1011,7 +1018,8 @@ function fitDraftPair(first, second) {
 function expandFrameRepair(result, frames, previous) {
   if (!exactKeys(result, frames.map(frame => frame.id))) return {};
   const replacements = new Map();
-  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
+  const availableAlternatives = [];
+  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
@@ -1051,6 +1059,7 @@ function expandFrameRepair(result, frames, previous) {
     if (!Array.isArray(choices) || (!compactEdit && !clauseEdit && !proseEdit && choices.length !== choiceCount)) return {};
     let first;
     let bestCost = Infinity;
+    const eligible = [];
     for (const choice of choices) {
       if (!exactKeys(choice, ["wording", "coverage"]) || typeof choice.wording !== "string"
         || !choice.wording.trim() || choice.wording.length > (slot ? 240 : 2800)
@@ -1062,9 +1071,10 @@ function expandFrameRepair(result, frames, previous) {
         preservedAtomIds: plan.atoms.filter((_, i) => choice.coverage[i] === "1").map(atom => atom.id) };
       if (rejectedWording !== undefined && !materiallyDifferent(rejectedWording, candidate.text)) continue;
       first ??= candidate;
-      if (bestCost > 0 && deterministicPassageReview(source, plan, candidate).length === 0
+      if ((bestCost > 0 || rememberAlternatives) && deterministicPassageReview(source, plan, candidate).length === 0
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
         const cost = boundaryChoiceCost?.(id, candidate.text) ?? 0;
+        if (rememberAlternatives) eligible.push(candidate);
         if (cost < bestCost) { replacements.set(id, candidate); bestCost = cost; }
       }
     }
@@ -1072,7 +1082,10 @@ function expandFrameRepair(result, frames, previous) {
     // for bounded correction. A correction with no valid choice keeps its D14.
     if (rejectedWording !== undefined && !replacements.has(id)) return {};
     if (!previous && !replacements.has(id)) replacements.set(id, first);
+    const selected = replacements.get(id);
+    if (selected && eligible.length > 1) availableAlternatives.push([rememberAlternatives, plan, selected, eligible.filter(p => p.text !== selected.text)]);
   }
+  for (const [remember, plan, selected, other] of availableAlternatives) remember(plan, selected, other);
   return { passages: previous ? previous.passages.map(p => replacements.get(p.passageId) ?? p) : [...replacements.values()] };
 }
 
@@ -1089,6 +1102,8 @@ function certificationWireMessages(request) {
 }
 
 const VERIFICATION_TOOL_NAME = "lattice_verification_wire_v2";
+const NAMED_ACCOUNTING_SCHEMA_NAME = "lattice_named_atom_verification_v1";
+const PAIRED_ACCOUNTING_SCHEMA_NAME = "lattice_paired_named_atom_verification_v1";
 const NAMED_REGISTER_SCHEMA_NAME = "lattice_named_register_verification_v1";
 const PAIRED_VERIFICATION_SCHEMA_NAME = "lattice_paired_named_register_v1";
 const CERTIFICATION_TOOL_NAME = "lattice_certification_wire_v2";
@@ -1796,7 +1811,7 @@ function fitVerificationRequest(request, namedLayer = false) {
     throw new TypeError("The Lattice provider received oversized verification evidence.");
   }
   const plans = verificationPlansForRequest(request, passages, evidenceByPassage);
-  return Object.freeze({ passages, evidenceByPassage, plans, namedLayer });
+  return Object.freeze({ passages, evidenceByPassage, plans, namedLayer, namedAccounting: namedLayer && passages.length >= 3 });
 }
 
 function verificationWireSchemaForFit(fit, evidenceFirst) {
@@ -1842,7 +1857,7 @@ function verificationWireSchemaForFit(fit, evidenceFirst) {
       }),
     });
     return closedWireObject({
-      a: Object.freeze({
+      a: fit.namedAccounting ? { type: "array", minItems: atomCount, maxItems: atomCount, items: { type: "string", enum: ATOM_STATUS_NAMES } } : Object.freeze({
         type: "string",
         minLength: atomCount,
         maxLength: atomCount,
@@ -1888,7 +1903,8 @@ function verificationWireSchemaForFit(fit, evidenceFirst) {
   const passageProperties = Object.fromEntries(
     passageSchemas.map((schema, index) => [String(index), schema]),
   );
-  const { d, g } = VERIFICATION_WIRE_SCHEMA.properties;
+  const { g } = VERIFICATION_WIRE_SCHEMA.properties;
+  const d = fit.namedAccounting ? { type: "string", enum: VERIFICATION_DECISIONS } : VERIFICATION_WIRE_SCHEMA.properties.d;
   const p = closedWireObject(passageProperties);
   const i = Object.freeze({ ...VERIFICATION_WIRE_SCHEMA.properties.i, items: issueSchema });
   // Both presentations require the same fields and enforce the same fitted constraints.
@@ -1900,6 +1916,7 @@ function verificationWireLayoutForSchema(schema, fit, analysis) {
   return Object.freeze({
     rootFields: Object.freeze([...schema.required]),
     ...(fit.namedLayer ? { independentRegisterNames: VERIFICATION_LAYERS } : {}),
+    ...(fit.namedAccounting ? { atomStatusNames: ATOM_STATUS_NAMES, decisionNames: VERIFICATION_DECISIONS } : {}),
     gateWidth: schema.properties.g.minLength,
     passagePositions: Object.freeze([...passages.required]),
     passages: Object.freeze(Object.fromEntries(passages.required.map((position) => {
@@ -1929,7 +1946,7 @@ function verificationWireLayoutForSchema(schema, fit, analysis) {
           ))),
         } : {}),
         widths: Object.freeze(Object.fromEntries(["a", "s", "f", "x", "y"].map((key) => (
-          [key, passage.properties[key].minLength]
+          [key, passage.properties[key].minLength ?? passage.properties[key].minItems]
         )))),
         conformance: Object.freeze({
           fields: Object.freeze([...conformance.required]),
@@ -1966,7 +1983,7 @@ function fitReviewPair(first, second) {
   // Both minified group results use the same 2,048-token response allowance.
   // Long retained-source criterion arrays can take up that room individually.
   const criteria = groups.flatMap(group => group.fit.plans).reduce((n, plan) => n + plan.conformanceCriteria.length, 0);
-  if (criteria > 20) return null;
+  if (criteria > 20 || groups[0].fit.namedAccounting !== groups[1].fit.namedAccounting) return null;
   return { groups, schema: closedWireObject(Object.fromEntries(groups.map(g => [g.request.batch.id, g.schema]))) };
 }
 
@@ -2365,6 +2382,11 @@ function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInv
   return result;
 }
 
+function namedAtomStatuses(statuses, atomIds) {
+  if (!Array.isArray(statuses) || statuses.length !== atomIds.length || !statuses.every(s => ATOM_STATUS_NAMES.includes(s))) return null;
+  return { checked: atomIds.filter((_, i) => statuses[i] === "preserved"), missing: atomIds.filter((_, i) => statuses[i] === "missing") };
+}
+
 function wireAtomStatuses(statuses, atomIds) {
   if (typeof statuses !== "string" || statuses.length !== atomIds.length
     || !/^[012]+$/u.test(statuses)) return null;
@@ -2433,9 +2455,12 @@ function decodeVerificationWire(value, fit) {
   if (!exactKeys(value.p, passageKeys)) return rejectedPrivateWire(rejectedFieldSetCategory(value.p), rejectedFieldSetRule(value.p, "V02"));
   if (!Array.isArray(value.i)) return rejectedPrivateWire("value-type", "V03");
   if (value.i.length > VERIFICATION_SCHEMA.properties.issues.maxItems) return rejectedPrivateWire("collection-bound", "V04");
-  const decision = wireEnumValue(value.d, VERIFICATION_DECISIONS);
+  const decision = fit.namedAccounting ? (VERIFICATION_DECISIONS.includes(value.d) ? value.d : null) : wireEnumValue(value.d, VERIFICATION_DECISIONS);
   const failedGates = wireMaskSelections(value.g, VERIFICATION_GATES);
-  if (decision === null) return rejectedPrivateWire(rejectedEnumCategory(value.d), rejectedEnumRule(value.d, "V05"));
+  if (decision === null) {
+    if (fit.namedAccounting) return typeof value.d === "string" ? rejectedPrivateWire("value-domain", "V05R") : rejectedPrivateWire("value-type", "V05T");
+    return rejectedPrivateWire(rejectedEnumCategory(value.d), rejectedEnumRule(value.d, "V05"));
+  }
   if (failedGates === null) return rejectedPrivateWire(rejectedMaskCategory(value.g, VERIFICATION_GATES), rejectedStringRule(value.g, VERIFICATION_GATES, "V06"));
   const passages = [];
   for (let index = 0; index < fit.passages.length; index += 1) {
@@ -2447,7 +2472,7 @@ function decodeVerificationWire(value, fit) {
     if (!exactKeys(passage.c, ["v", "s", "k"])) return rejectedPrivateWire(rejectedFieldSetCategory(passage.c), rejectedFieldSetRule(passage.c, "V09"));
     if (typeof passage.c.v !== "boolean") return rejectedPrivateWire("value-type", "V10");
     if (!Array.isArray(passage.c.k)) return rejectedPrivateWire("value-type", "V11");
-    const atomStatuses = wireAtomStatuses(passage.a, plan.atomIds);
+    const atomStatuses = fit.namedAccounting ? namedAtomStatuses(passage.a, plan.atomIds) : wireAtomStatuses(passage.a, plan.atomIds);
     const unmodeledSpanIds = wireMaskSelections(passage.s, evidenceIds, { maximum: 12 });
     const failedChecks = wireMaskSelections(passage.f, VERIFICATION_PASSAGE_CHECKS);
     const independentLayer = fit.namedLayer
@@ -2456,7 +2481,13 @@ function decodeVerificationWire(value, fit) {
     const layerEvidenceAtomIds = wireMaskSelections(passage.x, plan.atomIds, { minimum: 1 });
     const layerEvidenceSpanIds = wireMaskSelections(passage.y, evidenceIds, { minimum: 1 });
     const conformanceEvidenceSpanIds = wireMaskSelections(passage.c.s, evidenceIds);
-    if (atomStatuses === null) return rejectedPrivateWire(typeof passage.a === "string" ? "value-domain" : "value-type", rejectedStringRule(passage.a, plan.atomIds, "V12", { alphabet: /^[012]+$/u }));
+    if (atomStatuses === null) {
+      if (fit.namedAccounting) {
+        if (!Array.isArray(passage.a)) return rejectedPrivateWire("value-type", "V12T");
+        return rejectedPrivateWire("value-domain", passage.a.length === plan.atomIds.length ? "V12A" : "V12L");
+      }
+      return rejectedPrivateWire(typeof passage.a === "string" ? "value-domain" : "value-type", rejectedStringRule(passage.a, plan.atomIds, "V12", { alphabet: /^[012]+$/u }));
+    }
     if (unmodeledSpanIds === null) return rejectedPrivateWire(rejectedMaskCategory(passage.s, evidenceIds, { maximum: 12 }), rejectedStringRule(passage.s, evidenceIds, "V13", { maximum: 12 }));
     if (failedChecks === null) return rejectedPrivateWire(rejectedMaskCategory(passage.f, VERIFICATION_PASSAGE_CHECKS), rejectedStringRule(passage.f, VERIFICATION_PASSAGE_CHECKS, "V14"));
     if (independentLayer === null) {
@@ -3154,7 +3185,7 @@ export async function requestHuggingFaceJson({
     || (requireMinimalVerificationContent
       && (role !== "verifier"
         || !(schemaName === VERIFICATION_TOOL_NAME
-          || (stage === STAGES.verification && [PAIRED_VERIFICATION_SCHEMA_NAME, NAMED_REGISTER_SCHEMA_NAME].includes(schemaName)
+          || (stage === STAGES.verification && [PAIRED_VERIFICATION_SCHEMA_NAME, NAMED_REGISTER_SCHEMA_NAME, PAIRED_ACCOUNTING_SCHEMA_NAME, NAMED_ACCOUNTING_SCHEMA_NAME].includes(schemaName)
             && resolvedResponseFormat === "json_schema" && !allowNullStoppedVerificationMetadata
             && !allowNullJsonObjectVerificationToolCalls && !allowNullStoppedScalewayReviewMetadata)
           || (schemaName === CERTIFICATION_TOOL_NAME && resolvedResponseFormat === "json_schema"
@@ -3504,10 +3535,12 @@ export function createHuggingFaceLatticeAdapter({
         useParasailGenerator,
         messages: messagesWithMode(messageFactory, fittedRequest, requestedMode),
         schema: fittedSchema,
-        schemaName: reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
+        schemaName: verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
+          : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
-        responseGuide: reviewPair ? PAIRED_VERIFICATION_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
+        responseGuide: verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
+          : reviewPair ? PAIRED_VERIFICATION_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
           : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
           : evidenceFirst ? VERIFICATION_ALIGNMENT_GUIDE : stage.responseGuide,
         schemaDescription: stage.schemaDescription,
