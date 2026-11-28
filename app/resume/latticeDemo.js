@@ -4273,6 +4273,7 @@ export async function executeLatticePlan(preflight, options) {
 
   let retryNotes = [];
   let verificationPasses = 1;
+  let boundaryRechecks = null;
   const maximumPasses = qualifyingLongJob && options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit ? 3 : 2;
   for (let round = 2; round <= maximumPasses; round++) {
     // Observe only the first true predicate actually reached by this existing
@@ -4282,7 +4283,7 @@ export async function executeLatticePlan(preflight, options) {
       return matches;
     };
     if (pipelineObservation !== null) pipelineObservation.structuralSelectionReached = true;
-    const structurallyFailed = failures.filter((entry) => entry.verification.available !== false && entry.verification.gates.languageSupported && (
+    const structurallyFailed = boundaryRechecks ? [] : failures.filter((entry) => entry.verification.available !== false && entry.verification.gates.languageSupported && (
       observedStructuralMatch(hasOnlyBoundDowngradedRetentionFindings(entry), "downgraded-retention")
       || observedStructuralMatch(!entry.verification.gates.sourceCoverage, "source-coverage")
       || observedStructuralMatch(!entry.verification.gates.atomCoverage, "atom-coverage")
@@ -4301,13 +4302,13 @@ export async function executeLatticePlan(preflight, options) {
     const unverifiedMaterialityRepairs = new Set(failures
       .filter(canRepairAfterEmptyLayerSupport)
       .map((entry) => entry.batch.id));
-    const retryableFailures = failures.filter((entry) => (
+    const retryableFailures = boundaryRechecks ? [] : failures.filter((entry) => (
       entry.verification.available !== false && entry.verification.gates.languageSupported
       || unverifiedMaterialityRepairs.has(entry.batch.id)
     ));
     const finalWork = new Map();
-    let finalGroupDraft = false;
-    if (round === 3) {
+    let finalGroupDraft = boundaryRechecks !== null;
+    if (round === 3 && !boundaryRechecks) {
       let required = FLAT_CERTIFICATION_RESERVATION;
       let groupMinimum = FLAT_CERTIFICATION_RESERVATION;
       for (const entry of failures) {
@@ -4539,13 +4540,25 @@ export async function executeLatticePlan(preflight, options) {
     let tentativeCandidates = candidates.map((entry) => retryCandidateByBatch.get(entry.batch.id) ?? entry);
     assembly = assemble(tentativeCandidates);
     if (qualifyingLongJob && assembly.documentFindings.some(f => deterministicFindingRule(f) === "D27")) {
-      const reserveFor = entry => 2 * (retryCandidateByBatch.size + Number(!retryCandidateByBatch.has(entry.batch.id)))
-        + FLAT_CERTIFICATION_RESERVATION;
+      const reserveFor = entry => FLAT_CERTIFICATION_RESERVATION + (boundaryRechecks
+        ? new Set([...boundaryRechecks, ...retryCandidateByBatch.keys(), entry.batch.id]).size
+        : 2 * (retryCandidateByBatch.size + Number(!retryCandidateByBatch.has(entry.batch.id))));
       ({ entries: tentativeCandidates, assembly } = await repairBoundaries(tentativeCandidates, assembly, reserveFor, changed => {
         const pos = retriedCandidates.findIndex(e => e.batch.id === changed.batch.id);
         if (pos < 0) retriedCandidates.push(changed); else retriedCandidates[pos] = changed;
         retryCandidateByBatch.set(changed.batch.id, changed);
       }));
+    }
+    if (boundaryRechecks) {
+      // Only a genuinely corrected assembly earns a fresh review. Include
+      // each changed group and each group that lacks a usable earlier verdict.
+      if (!retryCandidateByBatch.size || assembly.documentFindings.length) {
+        assembly = assemble(candidates);
+        break;
+      }
+      for (const entry of tentativeCandidates) {
+        if (boundaryRechecks.has(entry.batch.id) && !retryCandidateByBatch.has(entry.batch.id)) retriedCandidates.push(entry);
+      }
     }
     provenanceProgress(onProgress, "binding-result-integrity", "Binding revised result integrity");
     candidateFingerprint = await provenanceFingerprint(
@@ -4599,6 +4612,10 @@ export async function executeLatticePlan(preflight, options) {
       progress(onProgress, "reverifying", index + 1, retriedCandidates.length, request.batch.id);
     }
 
+    if (boundaryRechecks && secondReviews.length !== retriedCandidates.length) {
+      assembly = assemble(candidates);
+      break;
+    }
     tentativeCandidates = candidates.map((entry) => retryCandidateByBatch.get(entry.batch.id) ?? entry);
     const secondByBatch = new Map(secondReviews.map((entry) => [entry.batch.id, entry]));
     const finalReviews = reviews.map((entry) => secondByBatch.get(entry.batch.id) ?? entry);
@@ -4623,7 +4640,11 @@ export async function executeLatticePlan(preflight, options) {
     if (retriedCandidates.length) verificationPasses = round;
     if (round === maximumPasses) break;
     ({ targets: boundaryTargets, failed: failures } = failedGroups());
-    if (!failures.length || failures.some(entry => !entry.verification.available || !entry.verification.gates.languageSupported)) break;
+    if (!failures.length) break;
+    if (boundaryTargets.size && assembly.documentFindings.every(f => deterministicFindingRule(f) === "D27")
+      && reviews.every(entry => !entry.deterministicFindings.length && (entry.verification.accepted || !entry.verification.available))) {
+      boundaryRechecks = new Set(reviews.filter(entry => !entry.verification.available).map(entry => entry.batch.id));
+    } else if (failures.some(entry => !entry.verification.available || !entry.verification.gates.languageSupported)) break;
   }
   const tentativeCandidates = candidates;
   const finalReviews = reviews;

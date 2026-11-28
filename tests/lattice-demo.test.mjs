@@ -782,6 +782,47 @@ test("whole-document repair reaches a misplaced word even when a different group
   }
 });
 
+test("a corrected final assembly receives a real verdict for every changed or previously unverified group", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const [home, unverified, destination] = plan.batches;
+  const word = home.passages[0].text.split(" ")[0];
+  for (const scenario of ["fixed", "still-moved", "invalid-review", "negative-review", "reserved"]) {
+    let earlierRechecks = 0, certificates = 0;
+    const finalGroups = [];
+    const misplaced = r => {
+      const candidate = rawCandidate(r);
+      if (r.batch === destination) candidate.passages[0].text += " " + word;
+      return candidate;
+    };
+    const adapter = scriptedAdapter({
+      generate: misplaced,
+      repair(r) {
+        if (earlierRechecks && r.documentBoundaryRepairPassageIds && scenario !== "still-moved") return rawCandidate(r);
+        return misplaced(r);
+      },
+      verify(r) {
+        if (r.documentFindings.length) {
+          if (r.batch === unverified) return {};
+          if (r.verification) earlierRechecks++;
+          return rawVerification(r);
+        }
+        finalGroups.push(r.batch.id);
+        if (r.batch === unverified && scenario === "invalid-review") return {};
+        if (r.batch === unverified && scenario === "negative-review") return rawVerification(r, { gates: { safety: false } });
+        return rawVerification(r);
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: earlierRechecks && scenario === "reserved" ? 6 : 35 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
+    const fresh = !["still-moved", "reserved"].includes(scenario);
+    assert.deepEqual(finalGroups.sort(), fresh ? [destination.id, unverified.id].sort() : [], scenario);
+    assert.equal(certificates, scenario === "fixed" ? 1 : 0, scenario);
+    assert.equal(result.status, scenario === "fixed" ? "translated" : "unable-to-attempt", scenario);
+  }
+});
+
 test("the extended planner repairs an assembled boundary before review only with room for every review", async () => {
   const plan = preflightLatticeInput(Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n"), { providerCallLimit: 32 });
   const [home, , destination] = plan.batches;
