@@ -4,9 +4,9 @@ Text to Lattice is qualified for short, non-sensitive passages. Safari and Brave
 
 The November 23 production check accepted the original passage in 10.563 seconds. The protected Pages publication delivered that build. [Service check](https://github.com/howardhayden/folio/actions/runs/45255468630) · [Publication receipt](https://github.com/howardhayden/folio/actions/runs/45259201772) · [Evidence by claim](https://hah.dev/documentation/text-to-lattice/evidence.html)
 
-The November 28 protected service check passed in 29.381 seconds. The complete 697-word submission in regular Firefox ran for 7 minutes 58 seconds. Eight of nine groups passed independent review. Three passages in the remaining group lost meaning, and the document check found a distinctive word on a different source line. The service withheld the output and restored the prior Worker. [Service check](https://github.com/howardhayden/folio/actions/runs/46168700992) · [Firefox outcome](https://github.com/howardhayden/folio/pull/291)
+The November 28 production smoke passed in 12.305 seconds. The 697-word regular Firefox request cleared every document-structure check and eight of nine independent group reviews. One dialogue passage still had missing meaning. The service withheld the output after 6 minutes 25 seconds and restored the previous Worker. The request used 33 calls, down from 45 in the preceding run. [Service check](https://github.com/howardhayden/folio/actions/runs/46171293258) · [Firefox outcome](https://github.com/howardhayden/folio/pull/292)
 
-The long-passage revision asks the writer to recast one phrase in place for crowded groups. The host carries the surrounding facts and compares two short alternatives. A truncated group can request one complete wording per passage in a single call. Independent meaning checks and document certification still decide what visitors see.
+The next revision gives the writer the cited source and rejected wording for an isolated omission. It keeps checked neighbors intact. If the disputed wording already matches the source verbatim, the planner revisits the underlying meaning claim. Independent review and document certification still govern release.
 
 A preceding regular Firefox run on the 50-call deployment consumed its last call during reverification. The reviewer returned four revised group acceptances before the next review stopped, and the stable Worker resumed all traffic. The corrected transport can carry two separately keyed group reviews in one request to the independent reviewer. Each group retains its complete evidence, verdict and correction path. Final certification still covers the assembled document. [Production check](https://github.com/howardhayden/folio/actions/runs/46132849054) · [Full Firefox outcome](https://github.com/howardhayden/folio/pull/280)
 
@@ -66,7 +66,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `a9258256dc1ab214062c5cdbbabb22b747b5f65b699dfb1876ca023384f832c3`
+**Qualified source-set SHA-256:** `a6dfef56f8926bd95cc273cd26579948791305e9617bb2115c80b57d2715328c`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -100,7 +100,7 @@ These are the register’s current capability values, including the exact reques
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox decides long-job acceptance. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded.
 
-The current fingerprint is `a9258256dc1ab214062c5cdbbabb22b747b5f65b699dfb1876ca023384f832c3`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-compact-writer-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
+The current fingerprint is `a6dfef56f8926bd95cc273cd26579948791305e9617bb2115c80b57d2715328c`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-local-meaning-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

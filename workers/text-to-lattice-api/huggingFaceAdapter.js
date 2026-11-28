@@ -1,4 +1,4 @@
-import { containsLatticeBoundaryWord, deterministicPassageReview, latticeBoundaryWordRanges } from "../../app/resume/lattice/validators.js";
+import { containsLatticeBoundaryWord, deterministicPassageReview, latticeBoundaryWordRanges, materiallyDifferent } from "../../app/resume/lattice/validators.js";
 import { containsUnpairedSurrogate, countLatticeWords } from "../../app/resume/lattice/inputPolicy.js";
 import { beginLatticeAdmissionProviderFetch, endLatticeAdmissionProviderFetch } from "./admissionObservation.js";
 import { carryLatticeRegenerationRetentionContext } from "../../app/resume/lattice/regenerationContext.js";
@@ -845,7 +845,8 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     && !boundaryIds?.length && !request.correctCopiedLongDraft
     && (stageName === "repair" || (stageName === "candidate" && request.regenerationFromReanalysis === true));
   if (!initial && !reviewed && !boundaryIds?.length && !copyRepair) return null;
-  const ids = initial || reviewed ? request.batch.passages.map(passage => passage.id)
+  const localized = reviewed && stageName === "repair" && !request.regenerationFromReanalysis && request.localizedMeaningIds?.length > 0;
+  const ids = localized ? request.localizedMeaningIds : initial || reviewed ? request.batch.passages.map(passage => passage.id)
     : boundaryIds ?? [...new Set(request.deterministicFindings.map(finding => finding.passageId))];
   const priorReview = request.priorReviewedDraft?.verification ?? (request.regenerationFromReanalysis ? null : request.verification);
   const frames = [];
@@ -884,11 +885,12 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     const proseEdit = includeWholeDrafts && !retained && !slot && plain && !compactEdit
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
-    frames.push({ id, source, plan, slot, compactEdit, proseEdit, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
+    frames.push({ id, source, plan, slot, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       clauseEdit: Boolean(includeWholeDrafts && slot && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
   }
-  if (reviewed && !request.finalGroupDraft && !request.singleGroupWording && !frames.some(frame => frame.slot || frame.proseEdit || frame.compactEdit)) return null;
+  if (reviewed && !localized && !request.finalGroupDraft && !request.singleGroupWording && !frames.some(frame => frame.slot || frame.proseEdit || frame.compactEdit)) return null;
   // Compact initial drafts and targeted copy repairs can afford two complete
   // renderings per passage in the same response.
   const compactAlternatives = (initial || reviewed || boundaryIds?.length || request.correctCopiedLongDraft === true) && includeWholeDrafts
@@ -1009,7 +1011,7 @@ function fitDraftPair(first, second) {
 function expandFrameRepair(result, frames, previous) {
   if (!exactKeys(result, frames.map(frame => frame.id))) return {};
   const replacements = new Map();
-  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, clauseEdit, proseEdit, compactEdit, retained, boundaryDraft } of frames) {
+  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
@@ -1058,6 +1060,7 @@ function expandFrameRepair(result, frames, previous) {
       const candidate = { passageId: id, layer: plan.layer,
         text: slot ? realizeClause(slot, choice.wording, clauseEdit) : choice.wording,
         preservedAtomIds: plan.atoms.filter((_, i) => choice.coverage[i] === "1").map(atom => atom.id) };
+      if (rejectedWording !== undefined && !materiallyDifferent(rejectedWording, candidate.text)) continue;
       first ??= candidate;
       if (bestCost > 0 && deterministicPassageReview(source, plan, candidate).length === 0
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
@@ -1067,6 +1070,7 @@ function expandFrameRepair(result, frames, previous) {
     }
     // During initial drafting, surface the writer's actual failed proposal
     // for bounded correction. A correction with no valid choice keeps its D14.
+    if (rejectedWording !== undefined && !replacements.has(id)) return {};
     if (!previous && !replacements.has(id)) replacements.set(id, first);
   }
   return { passages: previous ? previous.passages.map(p => replacements.get(p.passageId) ?? p) : [...replacements.values()] };
@@ -3582,6 +3586,10 @@ export function createHuggingFaceLatticeAdapter({
         || !result.wording.trim() || result.wording.length > 2_800) return null;
       const units = wireMaskSelections(result.coverage, outputPassage.atoms);
       if (units === null) return null;
+      if (stageName === "repair" && !request.regenerationFromReanalysis && request.localizedMeaningIds?.includes(outputPassage.passageId)) {
+        const previous = request.candidate?.passages.find(p => p.passageId === outputPassage.passageId);
+        if (!previous || !materiallyDifferent(previous.text, result.wording)) return null;
+      }
       return { passageId: outputPassage.passageId, layer: outputPassage.layer, text: result.wording,
         preservedAtomIds: units.map(atom => atom.id) };
     } else if (pair) {
@@ -3592,7 +3600,8 @@ export function createHuggingFaceLatticeAdapter({
     } else if (repairFrames) {
       // A fresh revision must carry its current graph and writer's claims on
       // every passage. Only a targeted patch can reuse its original candidate.
-      result = expandFrameRepair(result, repairFrames, repairFrames[0].reviewed ? undefined : request.candidate);
+      const prior = repairFrames[0].reviewed && repairFrames[0].rejectedWording === undefined ? undefined : request.candidate;
+      result = expandFrameRepair(result, repairFrames, prior);
     } else if (draftClaims) {
       result = expandLongDraftClaims(result, draftClaims);
     }

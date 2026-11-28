@@ -3443,6 +3443,27 @@ async function repairResidualCopies(entry, adapter, reserve, signal, groupTarget
   return candidate;
 }
 
+// A localized omission can be repaired against its existing graph. When the
+// reviewer found it in a verbatim retained passage, revisit the graph itself.
+function isolatedMissingMeaning(entry) {
+  const review = entry.verification;
+  if (!review.available || review.accepted || review.questions.length || review.issues.length
+    || entry.deterministicFindings.length || entry.documentFindings.length
+    || LATTICE_VERIFICATION_GATES.some(gate => !review.gates[gate])) return [];
+  const ids = [];
+  for (const [i, passage] of review.passages.entries()) {
+    if (passage.complete) continue;
+    const plan = entry.analysis.passages[i];
+    if (passage.passageId !== plan.passageId || !passage.missingAtomIds.length
+      || passage.checkedAtomIds.length + passage.missingAtomIds.length !== plan.atoms.length
+      || passage.unsupportedClaims.length || passage.unmodeledSpanIds.length || !passage.layerEvidenceGrounded
+      || passage.independentLayer !== plan.layer || (passage.requiresPositiveConformance && !passage.conformanceConfirmed)
+      || LATTICE_PASSAGE_VERIFICATION_CHECKS.some(check => !passage[check])) return [];
+    ids.push(passage.passageId);
+  }
+  return ids;
+}
+
 function finalDraftTargets(entry, nextAnalysis, boundaryTargets) {
   const all = entry.batch.passages.map(passage => passage.id);
   if (nextAnalysis !== entry.analysis || !entry.verification.available
@@ -4306,10 +4327,14 @@ export async function executeLatticePlan(preflight, options) {
       return matches;
     };
     if (pipelineObservation !== null) pipelineObservation.structuralSelectionReached = true;
+    const missingByGroup = new Map(extended ? failures.map(entry => [entry.batch.id, isolatedMissingMeaning(entry)]) : []);
+    const retainedOmission = entry => entry.analysis.passages.some((plan, i) =>
+      plan.disposition === "retain-if-conformant" && missingByGroup.get(entry.batch.id)?.includes(plan.passageId)
+      && entry.candidate.passages[i].text === entry.batch.passages[i].text);
     const structurallyFailed = boundaryRechecks ? [] : failures.filter((entry) => entry.verification.available !== false && entry.verification.gates.languageSupported && (
       observedStructuralMatch(hasOnlyBoundDowngradedRetentionFindings(entry), "downgraded-retention")
       || observedStructuralMatch(!entry.verification.gates.sourceCoverage, "source-coverage")
-      || observedStructuralMatch(!entry.verification.gates.atomCoverage, "atom-coverage")
+      || observedStructuralMatch(!entry.verification.gates.atomCoverage || retainedOmission(entry), "atom-coverage")
       || observedStructuralMatch(!entry.verification.gates.registerFit, "register-fit")
       || entry.verification.passages.some((passage) => (
         observedStructuralMatch(passage.unmodeledEvidence.length > 0, "unmodeled-evidence")
@@ -4368,6 +4393,9 @@ export async function executeLatticePlan(preflight, options) {
         documentLedger: reanalysisLedger,
         clarificationDocumentProvenance,
         reanalysisFeedback: closedReanalysisFeedback(entry.verification),
+        ...(retainedOmission(entry) ? { exactRetainedDisputes: entry.analysis.passages.flatMap((plan, i) =>
+          plan.disposition === "retain-if-conformant" && entry.candidate.passages[i].text === entry.batch.passages[i].text
+          && entry.verification.passages[i].missingAtomIds.length ? [plan.passageId] : []) } : {}),
         reanalysisPriorAnalysis: entry.analysis,
         requestedMode,
         allowClarification: false,
@@ -4476,6 +4504,7 @@ export async function executeLatticePlan(preflight, options) {
           && replacementAnalysis.passages.every((p, i) => p.atoms === original.analysis.passages[i].atoms);
         const retryRequest = Object.freeze({
           ...original,
+          localizedMeaningIds: !replacementEntry ? missingByGroup.get(original.batch.id) : undefined,
           ...(round === 3 ? {
             ...(finalGroupDraft ? { finalGroupDraft: true } : { finalDraftPassageIds: finalWork.get(original.batch.id) }),
             priorReviewedDraft: replacementEntry || !original.verification.available ? undefined
