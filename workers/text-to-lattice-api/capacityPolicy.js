@@ -5,6 +5,45 @@ export const LATTICE_TRANSFORMATION_CAPACITY_DAY_MS = 24 * 60 * 60 * 1_000;
 export const LATTICE_QUALIFICATION_MODE_BINDING = "LATTICE_QUALIFICATION_MODE";
 export const LATTICE_OPERATOR_ENDED_MODE = "operator-ended";
 
+export const LATTICE_RELEASE_SMOKE_LEASE_MS = 15 * 60 * 1_000;
+export const LATTICE_RELEASE_SMOKE_LIMIT = 2;
+export const LATTICE_RELEASE_SMOKE_CONTROL_URL = "https://lattice-release.internal/enroll-smoke";
+const RELEASE_SMOKE_ACTIVE_KEY = "release-smoke-active-v1";
+
+export async function enrollLatticeReleaseSmoke(storage, visitorId, revision, runId, now) {
+  if (!isLatticeCapacityVisitorId(visitorId) || !/^[a-f0-9]{40}$/u.test(revision)
+    || !Number.isSafeInteger(runId) || runId < 1 || !Number.isSafeInteger(now) || now < 0) return false;
+  return storage.transaction(async tx => {
+    const active = await tx.get(RELEASE_SMOKE_ACTIVE_KEY);
+    if (active && (active.runId > runId || (active.runId === runId && active.revision !== revision))) return false;
+    const spent = (await tx.get("release-smoke-used:" + revision)) ?? 0;
+    if (!Number.isSafeInteger(spent) || spent < 0 || spent >= LATTICE_RELEASE_SMOKE_LIMIT) return false;
+    if (active?.runId === runId && active.expiresAt > now) {
+      return active.revision === revision && active.visitorId === visitorId;
+    }
+    if (active?.runId === runId) return false;
+    await tx.put(RELEASE_SMOKE_ACTIVE_KEY, { visitorId, revision, runId, expiresAt: now + LATTICE_RELEASE_SMOKE_LEASE_MS });
+    return true;
+  });
+}
+
+// Called inside the ordinary admission transaction only at its global-day denial.
+export async function claimEnrolledLatticeReleaseSmoke(tx, visitorId, now) {
+  const active = await tx.get(RELEASE_SMOKE_ACTIVE_KEY);
+  if (!active || active.visitorId !== visitorId || !Number.isSafeInteger(active.expiresAt)
+    || now >= active.expiresAt || now < active.expiresAt - LATTICE_RELEASE_SMOKE_LEASE_MS
+    || !/^[a-f0-9]{40}$/u.test(active.revision)) return false;
+  const key = "release-smoke-used:" + active.revision;
+  const spent = (await tx.get(key)) ?? 0;
+  if (!Number.isSafeInteger(spent) || spent < 0 || spent >= LATTICE_RELEASE_SMOKE_LIMIT) return false;
+  await tx.put(key, spent + 1);
+  return true;
+}
+
+export function clearLatticeReleaseSmokeVisitor(tx) {
+  return tx.delete(RELEASE_SMOKE_ACTIVE_KEY);
+}
+
 const VISITOR_ID_PATTERN = /^[A-Za-z0-9_-]{24}$/u;
 const STATE_FIELDS = Object.freeze([
   "version",

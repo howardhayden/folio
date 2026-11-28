@@ -866,7 +866,8 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
       && !misplaced.some(word => literals.some(span => containsLatticeBoundaryWord(span.text, word)))
       ? latticeBoundaryWordRanges(draft, misplaced) : null;
     if (ranges) {
-      frames.push({ id, source, plan, slot: null, foreignWords: misplaced, boundaryDraft: { text: draft, ranges } });
+      frames.push({ id, source, plan, slot: null, foreignWords: misplaced,
+        boundaryDraft: { text: draft, ranges, score: request.scoreBoundaryEdit } });
       continue;
     }
     const missing = reviewed && priorReview?.passages?.find(p => p.passageId === id)?.missingAtomIds;
@@ -899,11 +900,14 @@ function frameRepairSchema(frames) {
   return closedWireObject(Object.fromEntries(frames.map(({ id, slot, plan, choiceCount, clauseEdit, proseEdit, retained, boundaryDraft }) => {
     const text = { type: "string", minLength: 1, maxLength: slot ? 240 : 2800 };
     const coverage = analysisWireBitMaskSchema(plan.atoms.length);
-    if (boundaryDraft) return [id, closedWireObject({
-      replacements: { type: "array", minItems: boundaryDraft.ranges.length, maxItems: boundaryDraft.ranges.length,
-        items: { type: "string", minLength: 1, maxLength: 100 } },
-      coverage,
-    })];
+    if (boundaryDraft) {
+      const option = closedWireObject({
+        replacements: { type: "array", minItems: boundaryDraft.ranges.length, maxItems: boundaryDraft.ranges.length,
+          items: { type: "string", minLength: 1, maxLength: 100 } },
+        coverage,
+      });
+      return [id, { type: "array", minItems: 2, maxItems: 2, items: option }];
+    }
     if (retained) return [id, closedWireObject({ coverage })];
     const clause = closedWireObject({ wording: text, coverage });
     if (clauseEdit || proseEdit) {
@@ -970,19 +974,27 @@ function expandFrameRepair(result, frames, previous) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
-      if (!exactKeys(value, ["replacements", "coverage"]) || !Array.isArray(value.replacements)
-        || value.replacements.length !== ranges.length || !value.replacements.every(word =>
-          typeof word === "string" && word.trim() === word && word.length > 0 && word.length <= 100
-          && !containsUnpairedSurrogate(word) && !/[\r\n\u2028\u2029]/u.test(word))) return {};
-      const claims = wireMaskSelections(value.coverage, plan.atoms);
-      if (claims === null) return {};
-      let text = boundaryDraft.text;
-      for (let i = ranges.length - 1; i >= 0; i--) {
-        text = text.slice(0, ranges[i].start) + value.replacements[i] + text.slice(ranges[i].end);
+      if (!Array.isArray(value) || value.length !== 2) return {};
+      let bestScore = Infinity;
+      for (const option of value) {
+        if (!exactKeys(option, ["replacements", "coverage"]) || !Array.isArray(option.replacements)
+          || option.replacements.length !== ranges.length || !option.replacements.every(word =>
+            typeof word === "string" && word.trim() === word && word.length > 0 && word.length <= 100
+            && !containsUnpairedSurrogate(word) && !/[\r\n\u2028\u2029]/u.test(word))) return {};
+        const claims = wireMaskSelections(option.coverage, plan.atoms);
+        if (claims === null) return {};
+        let text = boundaryDraft.text;
+        for (let i = ranges.length - 1; i >= 0; i--) {
+          text = text.slice(0, ranges[i].start) + option.replacements[i] + text.slice(ranges[i].end);
+        }
+        const edited = { passageId: id, layer: plan.layer, text, preservedAtomIds: claims.map(atom => atom.id) };
+        if (foreignWords.some(word => containsLatticeBoundaryWord(text, word)) || deterministicPassageReview(source, plan, edited).length) continue;
+        const score = boundaryDraft.score?.(id, text) ?? 0;
+        if (score < bestScore) {
+          bestScore = score;
+          replacements.set(id, edited);
+        }
       }
-      const edited = { passageId: id, layer: plan.layer, text, preservedAtomIds: claims.map(atom => atom.id) };
-      if (!foreignWords.some(word => containsLatticeBoundaryWord(text, word))
-        && !deterministicPassageReview(source, plan, edited).length) replacements.set(id, edited);
       continue;
     }
     if (retained) {
