@@ -11,7 +11,9 @@ import {
   LATTICE_PROVENANCE_DIGEST_TIMEOUT_MS,
   LATTICE_WORD_LIMIT,
   LatticeProtocolError,
+  balanceLongLatticePlan,
   countLatticeWords,
+  executeLatticePlan,
   preflightLatticeInput,
   getLatticeWithheldPipelineObservation,
   hasOnlyBoundNonmaterialFindings,
@@ -47,6 +49,7 @@ import {
   batchLatticePassages,
   contextPassagesForBatch,
   graphemeExcerpt,
+  isLatticeWholePhraseRange,
   latticeLiteralSpansForPassage,
   latticeLiteralSpanScanForPassage,
   latticeSourceSpansForBatch,
@@ -60,6 +63,7 @@ import { latticeProtectedLiteralMatches } from "../app/resume/lattice/protectedS
 import { rememberRejectedResult, deterministicFindingRule } from "../app/resume/lattice/rejectionDiagnostics.js";
 import { isClosedWithheldTrace, isClosedWithheldPipelineObservation, rememberLatticeAnalysisRetentionDowngrade } from "../app/resume/lattice/qualificationDiagnostics.js";
 import { rememberLatticeAnalysisPassageOrigins } from "../app/resume/lattice/analysisProvenance.js";
+import { getLatticeVerificationCorrection, getLatticeVerificationMissingPositions } from "../app/resume/lattice/verificationCorrection.js";
 import { getLatticeRegenerationRetentionPositions, getLatticeRegenerationExactSourceCorrectionPositions } from "../app/resume/lattice/regenerationContext.js";
 import { createHuggingFaceLatticeAdapter } from "../workers/text-to-lattice-api/huggingFaceAdapter.js";
 import {
@@ -394,6 +398,1186 @@ function scriptedAdapter(behavior = {}) {
     },
   };
 }
+
+test("editable phrase boundaries protect graphemes, contractions and whole words", () => {
+  const phrase = "A e\u0301 isn't 👩‍💻 B";
+  for (const part of ["A", "e\u0301", "isn't", "👩‍💻", "e\u0301 isn't", "B"]) {
+    const position = phrase.indexOf(part);
+    assert.equal(isLatticeWholePhraseRange(phrase, position, position + part.length), true);
+  }
+  for (const part of ["e", "\u0301", "isn", "t", "👩", "💻", "\u200d"]) {
+    const position = phrase.indexOf(part);
+    assert.equal(isLatticeWholePhraseRange(phrase, position, position + part.length), false);
+  }
+});
+
+test("long prose completes analysis, drafting, independent review and certification within the remote budget", async () => {
+  // Original synthetic fixture with 688 words, short sentences and twelve paragraphs.
+  const source = Array.from({ length: 12 }, (_, paragraph) => Array.from({ length: 4 }, (_, sentence) => {
+    const words = 14 + (4 * paragraph + sentence < 16 ? 1 : 0);
+    return opaqueWords(words, "u") + ".";
+  }).join(" ")).join("\n\n");
+  const ordinary = preflightLatticeInput(source);
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  assert.equal(plan.wordCount, 688);
+  assert.ok(ordinary.batches.length * 3 > 32);
+  assert.ok(plan.batches.length * 3 + 4 <= 32);
+  assert.equal(plan.passages.map(p => p.separatorBefore + p.text).join("") + plan.passages.at(-1).separatorAfter, source);
+  assert.equal(plan.passages.filter(p => p.separatorBefore.includes("\n\n")).length, 11);
+  let certificates = 0;
+  const adapter = scriptedAdapter({ certify() { certificates += 1; } });
+  const calls = () => Object.values(adapter.calls).reduce((sum, value) => sum + value, certificates);
+  adapter.completionCapacity = () => ({ used: calls(), limit: 32, remaining: 32 - calls() });
+  const result = await runTextToLattice(source, { adapter, providerCallLimit: 32, allowClarification: false });
+  assert.equal(result.status, "translated");
+  assert.equal(result.batchCount, plan.batches.length);
+  assert.deepEqual(adapter.calls, { analyze: plan.batches.length, generate: plan.batches.length, verify: plan.batches.length, repair: 0 });
+  assert.equal(certificates, 1);
+  assert.ok(calls() <= 32);
+  assert.equal(result.text.split("\n\n").length, 12);
+});
+
+test("long jobs reserve calls for independent review of source-bound retained passages", async () => {
+  const source = Array.from({ length: 28 }, () => opaqueWords(22) + ".").join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  assert.equal(plan.batches.length, 7);
+
+  for (const mode of ["retained", "mixed", "downgraded", "refused", "ordinary"]) {
+    let certificates = 0;
+    const adapter = scriptedAdapter({
+      analyze(request, count) {
+        const analysis = rawAnalysis(request, { disposition: "retain-if-conformant" });
+        if (count === 1 && mode === "mixed") analysis.passages[0] = rawAnalysis(request).passages[0];
+        if (count === 1 && mode === "downgraded") analysis.passages[0].conformanceAssertions = [];
+        return analysis;
+      },
+      verify(request) {
+        return rawVerification(request, mode === "refused"
+          ? { decision: "reject", gates: { languageSupported: false } } : {});
+      },
+      certify() { certificates += 1; },
+    });
+    const result = await executeLatticePlan(plan, {
+      adapter, providerCallLimit: mode === "ordinary" ? 32 : 48, allowClarification: false,
+    });
+    assert.equal(adapter.calls.verify, 7, mode);
+    if (mode === "refused") {
+      assert.equal(result.status, "unable-to-attempt");
+      assert.equal(result.text, null);
+      assert.equal(adapter.calls.generate, 0);
+      assert.equal(certificates, 0);
+    } else if (mode === "mixed" || mode === "downgraded") {
+      assert.equal(result.status, "translated", mode);
+      assert.equal(result.revisedPassageCount, 1, mode);
+      assert.equal(adapter.calls.generate, 1, mode);
+      assert.equal(certificates, 1, mode);
+    } else {
+      assert.equal(result.status, "conformant-for-context", mode);
+      assert.equal(result.text, source, mode);
+      assert.equal(adapter.calls.generate, mode === "ordinary" ? 7 : 0, mode);
+      assert.equal(certificates, 1, mode);
+    }
+  }
+});
+
+test("replanned long rewrites receive their specific review findings and must pass fresh review", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(22, `p${index}w`) + ".").join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const target = plan.batches[0];
+  for (const [limit, secondReviewPasses] of [[48, true], [48, false], [32, true]]) {
+    let reviewed = 0;
+    let regenerated = 0;
+    let certified = 0;
+    const adapter = scriptedAdapter({
+      generate(request) {
+        const messages = candidateMessages(request, { analysisPlanDialect: "compact-wire-v2" });
+        const payload = JSON.parse(messages[1].content.slice(12, -13));
+        if (request.regenerationFromReanalysis) {
+          regenerated += 1;
+          assert.equal(request.batch.id, target.id);
+          assert.deepEqual(payload.regenerationFeedback, limit === 48 ? {
+            priorRewriteChecks: [[0, ["materiality"]], [1, ["registerFit"]]],
+          } : undefined);
+        } else {
+          assert.equal(payload.regenerationFeedback, undefined);
+        }
+        return rawCandidate(request);
+      },
+      verify(request) {
+        if (request.batch.id !== target.id) return rawVerification(request);
+        reviewed += 1;
+        if (reviewed === 2 && secondReviewPasses) return rawVerification(request);
+        const feedback = rawVerification(request, { gates: { registerFit: false } });
+        feedback.passages[0].failedChecks = ["materiality"];
+        feedback.passages[1].failedChecks = ["registerFit"];
+        return feedback;
+      },
+      certify() { certified += 1; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: limit, allowClarification: false });
+    assert.equal(regenerated, 1);
+    assert.equal(reviewed, 2);
+    assert.equal(certified, secondReviewPasses ? 1 : 0);
+    assert.equal(result.status, secondReviewPasses ? "translated" : "unable-to-attempt");
+    if (!secondReviewPasses) assert.equal(result.text, null);
+  }
+});
+
+test("register-only long repairs keep the checked graph and individually confirmed retentions", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(22, `p${index}w`)).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const mode of ["grounded", "second-refusal", "ungrounded", "missing-atom", "extended-omission", "extended-uncited", "extended-unaccounted", "source-gap", "global-only", "ordinary"]) {
+    let initial;
+    let reanalyses = 0;
+    let targetReviews = 0;
+    let certifications = 0;
+    const reuse = mode === "grounded" || mode === "second-refusal" || mode === "extended-omission";
+    const adapter = scriptedAdapter({
+      analyze(request) {
+        if (request.reanalysisFeedback) reanalyses += 1;
+        return rawAnalysis(request, { disposition: request.reanalysisFeedback ? "rewrite" : "retain-if-conformant" });
+      },
+      verify(request) {
+        if (request.batch !== plan.batches[0]) return rawVerification(request);
+        targetReviews += 1;
+        if (targetReviews === 2) {
+          if (reuse) {
+            assert.notEqual(request.analysis.revisionId, initial.revisionId);
+            assert.strictEqual(request.analysis.passages[0].atoms, initial.passages[0].atoms);
+            assert.equal(request.analysis.passages[0].layer, "experiential");
+            assert.equal(request.analysis.passages[0].disposition, "rewrite");
+            assert.deepEqual(request.analysis.passages[0].conformanceAssertions, []);
+            assert.strictEqual(request.analysis.passages[1], initial.passages[1]);
+            assert.equal(request.candidate.passages[1].text, request.batch.passages[1].text);
+          }
+          return rawVerification(request, mode === "second-refusal" ? { gates: { safety: false } } : {});
+        }
+        initial = request.analysis;
+        const failure = rawVerification(request, { gates: { registerFit: false } });
+        const passage = failure.passages[0];
+        if (mode !== "global-only") {
+          passage.independentLayer = "experiential";
+          passage.conformanceConfirmed = false;
+        }
+        if (mode === "ungrounded") passage.layerEvidenceAtomIds = [passage.checkedAtomIds[0]];
+        if (mode === "missing-atom" || mode === "extended-omission") passage.missingAtomIds = [passage.checkedAtomIds.pop()];
+        if (mode === "extended-uncited") {
+          const omitted = passage.checkedAtomIds.pop();
+          passage.missingAtomIds = [omitted];
+          passage.layerEvidenceSpanIds = initial.passages[0].atoms.find(({ id }) => id === omitted).evidenceSpanIds;
+        }
+        if (mode === "extended-unaccounted") passage.checkedAtomIds.pop();
+        if (mode === "source-gap") passage.unmodeledSpanIds = [passage.layerEvidenceSpanIds[0]];
+        return failure;
+      },
+      certify() { certifications += 1; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: mode.startsWith("extended-") ? 64 : mode === "ordinary" ? 32 : 48, allowClarification: false });
+    assert.equal(reanalyses, reuse ? 0 : 1, mode);
+    assert.equal(targetReviews, 2, mode);
+    assert.equal(certifications, mode === "second-refusal" ? 0 : 1, mode);
+    assert.equal(result.status, mode === "second-refusal" ? "unable-to-attempt" : "translated", mode);
+    if (mode === "second-refusal") assert.equal(result.text, null);
+  }
+});
+
+test("long repair uses its remaining attempt only on nonmaterial passages and rechecks the actual result", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(20, `p${index}w`)).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const target = plan.batches[0];
+  for (const scenario of ["material", "still-copied", "ordinary"]) {
+    let reviewedDraft;
+    let firstReview;
+    let repairs = 0;
+    let reviews = 0;
+    let certificates = 0;
+    const copiedFirst = (request) => {
+      const draft = rawCandidate(request);
+      draft.passages[0].text = request.batch.passages[0].text;
+      return draft;
+    };
+    const adapter = scriptedAdapter({
+      generate(request) {
+        if (request.batch.id === target.id) return copiedFirst(request);
+      },
+      repair(request) {
+        if (request.batch.id !== target.id) return;
+        repairs += 1;
+        if (repairs === 1) {
+          assert.equal(request.correctCopiedLongDraft, scenario === "ordinary" ? undefined : true);
+          reviewedDraft = request.candidate;
+          firstReview = request.verification;
+          return copiedFirst(request);
+        }
+        assert.equal(request.priorReviewedDraft.candidate, reviewedDraft);
+        assert.equal(request.priorReviewedDraft.verification, firstReview);
+        assert.notEqual(request.candidate, reviewedDraft);
+        assert.equal(request.correctCopiedLongDraft, true);
+        assert.equal(request.verification, null);
+        assert.equal(request.protocolFeedback, undefined);
+        const prompt = repairMessages(request, { analysisPlanDialect: "compact-wire-v2" });
+        assert.deepEqual(inertModelPayload(prompt).copiedRewritePositions, [0]);
+        assert.match(prompt[0].content, /equivalent predicate/u);
+        const replacement = scenario === "still-copied" ? copiedFirst(request) : rawCandidate(request);
+        // This unsolicited change to a neighboring model passage must never reach review.
+        replacement.passages[1].text = request.batch.passages[1].text;
+        return replacement;
+      },
+      verify(request) {
+        if (request.batch.id === target.id) {
+          reviews += 1;
+          assert.equal(request.candidate.passages[1].text, rawCandidate(request).passages[1].text);
+        }
+      },
+      certify() { certificates += 1; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: scenario === "ordinary" ? 32 : 48, allowClarification: false });
+    assert.equal(repairs, scenario === "ordinary" ? 1 : 2, scenario);
+    assert.equal(reviews, 2, scenario);
+    assert.equal(certificates, scenario === "material" ? 1 : 0, scenario);
+    assert.equal(result.status, scenario === "material" ? "translated" : "unable-to-attempt", scenario);
+    if (scenario !== "material") assert.equal(result.text, null);
+  }
+});
+
+test("a copied extended first draft is corrected before paying for its independent group review", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const group = plan.batches[0];
+  const stages = [];
+  const adapter = scriptedAdapter({
+    generate(request) {
+      if (request.batch !== group) return;
+      const draft = rawCandidate(request);
+      draft.passages[0].text = group.passages[0].text;
+      return draft;
+    },
+    repair(request) {
+      if (request.batch !== group) return;
+      stages.push("repair");
+      assert.equal(request.verification, null);
+      return rawCandidate(request);
+    },
+    verify(request) {
+      if (request.batch !== group) return;
+      stages.push("review");
+      assert.notEqual(request.candidate.passages[0].text, group.passages[0].text);
+    },
+    certify() { stages.push("certify"); },
+  });
+  const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
+  assert.equal(result.status, "translated");
+  assert.deepEqual(stages, ["repair", "review", "certify"]);
+});
+
+test("extended long jobs can resolve an isolated second-review failure and certify the fresh assembly", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const group = plan.batches[0];
+  for (const mode of ["fixed", "rejected", "legacy", "reserve", "group-fixed", "group-surplus", "group-rejected", "group-underfunded"]) {
+    let checks = 0, finalRepairs = 0, groupDrafts = 0, certificates = 0;
+    const grouped = mode.startsWith("group-");
+    const succeeds = ["fixed", "group-fixed", "group-surplus"].includes(mode);
+    const adapter = scriptedAdapter({
+      verify(r) {
+        if (r.batch !== group) return;
+        checks++;
+        const v = rawVerification(r);
+        if (succeeds && checks === 3) return v;
+        const row = v.passages[0];
+        row.missingAtomIds = [row.checkedAtomIds.pop()];
+        if (grouped) {
+          const neighbor = v.passages[1];
+          neighbor.missingAtomIds = [neighbor.checkedAtomIds.pop()];
+        }
+        v.decision = "repair";
+        return v;
+      },
+      repair(r) {
+        if (r.finalGroupDraft) {
+          groupDrafts++;
+          assert.equal(r.finalDraftPassageIds, undefined);
+          assert.equal(r.priorReviewedDraft.verification.passages.filter(p => p.missingAtomIds.length).length, 2);
+        }
+        if (r.finalDraftPassageIds) {
+          finalRepairs++;
+          assert.deepEqual(r.finalDraftPassageIds, [group.passages[0].id]);
+          assert.ok(r.priorReviewedDraft.verification.passages[0].missingAtomIds.length);
+        }
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: mode === "reserve" ? 4 : mode === "group-underfunded" ? 5 : grouped && mode !== "group-surplus" ? 6 : 20 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: mode === "legacy" ? 48 : 64, allowClarification: false });
+    assert.equal(checks, ["fixed","rejected","group-fixed","group-surplus","group-rejected"].includes(mode) ? 3 : 2);
+    assert.equal(finalRepairs, ["fixed","rejected"].includes(mode) ? 1 : 0);
+    assert.equal(groupDrafts, ["group-fixed", "group-surplus", "group-rejected"].includes(mode) ? 1 : 0);
+    assert.equal(certificates, succeeds ? 1 : 0);
+    assert.equal(result.status, succeeds ? "translated" : "unable-to-attempt");
+    assert.equal(result.verificationPasses, succeeds ? 3 : 0);
+  }
+});
+
+test("a final group round at its exact minimum reserves separate reviews even when a pair would truncate", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const affected = new Set(plan.batches.slice(0, 2));
+  let finalDrafts = 0, finalReviews = 0, finalPairAttempts = 0, certificates = 0;
+  const adapter = scriptedAdapter({
+    verify(r) {
+      if (!affected.has(r.batch)) return;
+      const v = rawVerification(r);
+      if (r.finalGroupDraft) { finalReviews++; return v; }
+      for (const row of v.passages.slice(0, 2)) row.missingAtomIds.push(row.checkedAtomIds.pop());
+      v.decision = "repair";
+      return v;
+    },
+    repair(r) { if (r.finalGroupDraft) finalDrafts++; },
+    certify() { certificates++; },
+  });
+  adapter.verifyPair = async first => { if (first.finalGroupDraft) finalPairAttempts++; return null; };
+  adapter.completionCapacity = () => ({ remaining: 8 - finalDrafts - finalReviews - finalPairAttempts });
+  const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+  assert.equal(result.status, "translated");
+  assert.deepEqual([finalDrafts, finalReviews, finalPairAttempts, certificates], [2, 2, 0, 1]);
+});
+
+test("a final grouped review can correct invalid evidence only out of spare capacity", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "k" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const spare of [0, 1]) {
+    let drafts = 0, reviews = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      verify(request) {
+        if (request.batch !== plan.batches[0]) return;
+        const verdict = rawVerification(request);
+        if (request.finalGroupDraft) return ++reviews === 1 ? {} : verdict;
+        for (const row of verdict.passages.slice(0, 2)) row.missingAtomIds.push(row.checkedAtomIds.pop());
+        verdict.decision = "repair";
+        return verdict;
+      },
+      repair(request) { if (request.finalGroupDraft) drafts++; },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: 6 + spare - drafts - reviews });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    assert.deepEqual([drafts, reviews, certificates], [1, 1 + spare, spare]);
+    assert.equal(result.status, spare ? "translated" : "unable-to-attempt");
+  }
+});
+
+test("whole-document repair reaches a misplaced word even when a different group fails review", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const origin = plan.batches[0].passages[0], dest = plan.batches[2].passages[0];
+  const word = origin.text.split(" ")[0];
+  for (const persist of [false, true]) {
+    let localized = 0, independent = 0, certified = 0;
+    const adapter = scriptedAdapter({
+      generate(r) {
+        const draft = rawCandidate(r);
+        if (r.batch === plan.batches[2]) draft.passages[0].text += " " + word;
+        return draft;
+      },
+      repair(r) {
+        const draft = rawCandidate(r);
+        if (r.batch === plan.batches[2]) {
+          assert.ok(r.documentBoundaryMoves.some(([w, from, to]) => w === word && from === origin.id && to === dest.id));
+          if (r.documentBoundaryRepairPassageIds) {
+            localized++;
+            assert.deepEqual(r.documentBoundaryRepairPassageIds, [dest.id]);
+            if (!persist) return draft;
+          }
+          draft.passages[0].text += " " + word;
+        }
+        return draft;
+      },
+      verify(r) {
+        if (r.batch === plan.batches[2] && r.verification) independent++;
+        if (r.batch === plan.batches[1] && !r.verification) return rawVerification(r, {gates:{clarity:false}});
+      },
+      certify() { certified++; },
+    });
+    adapter.completionCapacity = () => ({ remaining:28 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit:48, allowClarification:false });
+    assert.equal(localized, 1); assert.equal(independent, 1);
+    assert.equal(certified, persist ? 0 : 1);
+    assert.equal(result.status, persist ? "unable-to-attempt" : "translated");
+  }
+});
+
+test("a corrected final assembly receives a real verdict for every changed or previously unverified group", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const [home, unverified, destination] = plan.batches;
+  const word = home.passages[0].text.split(" ")[0];
+  for (const scenario of ["fixed", "still-moved", "invalid-review", "negative-review", "reserved"]) {
+    let earlierRechecks = 0, certificates = 0;
+    const finalGroups = [];
+    const misplaced = r => {
+      const candidate = rawCandidate(r);
+      if (r.batch === destination) candidate.passages[0].text += " " + word;
+      return candidate;
+    };
+    const adapter = scriptedAdapter({
+      generate: misplaced,
+      repair(r) {
+        if (earlierRechecks && r.documentBoundaryRepairPassageIds && scenario !== "still-moved") return rawCandidate(r);
+        return misplaced(r);
+      },
+      verify(r) {
+        if (r.documentFindings.length) {
+          if (r.batch === unverified) return {};
+          if (r.verification) earlierRechecks++;
+          return rawVerification(r);
+        }
+        finalGroups.push(r.batch.id);
+        if (r.batch === unverified && scenario === "invalid-review") return {};
+        if (r.batch === unverified && scenario === "negative-review") return rawVerification(r, { gates: { safety: false } });
+        return rawVerification(r);
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: earlierRechecks && scenario === "reserved" ? 6 : 35 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
+    const fresh = !["still-moved", "reserved"].includes(scenario);
+    assert.deepEqual(finalGroups.sort(), fresh ? [destination.id, unverified.id].sort() : [], scenario);
+    assert.equal(certificates, scenario === "fixed" ? 1 : 0, scenario);
+    assert.equal(result.status, scenario === "fixed" ? "translated" : "unable-to-attempt", scenario);
+  }
+});
+
+test("the extended planner repairs an assembled boundary before review only with room for every review", async () => {
+  const plan = preflightLatticeInput(Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n"), { providerCallLimit: 32 });
+  const [home, , destination] = plan.batches;
+  const word = home.passages[0].text.split(" ")[0];
+  for (const mode of ["fixed", "compact", "both-truncated", "truncate-at-reserve", "persistent", "reserved", "http-error",
+    "draft-alternative", "stale-alternative", "invalid-alternative"]) {
+    let reviews = 0, early = 0, certificates = 0;
+    const fixed = mode === "fixed" || mode === "compact" || mode === "draft-alternative";
+    const withMove = r => {
+      const draft = rawCandidate(r);
+      if (r.batch === destination) draft.passages[0].text += " " + word;
+      return draft;
+    };
+    const adapter = scriptedAdapter({
+      generate(r) {
+        const draft = withMove(r);
+        if (r.batch === destination && mode.endsWith("alternative")) {
+          const option = rawCandidate(r).passages[0];
+          if (mode === "invalid-alternative") option.preservedAtomIds = [];
+          const selected = mode === "stale-alternative" ? option : draft.passages[0];
+          r.rememberDraftAlternatives(r.analysis.passages[0], selected, [option]);
+        }
+        return draft;
+      },
+      repair(r) {
+        if (r.documentBoundaryRepairPassageIds && !reviews) {
+          early++;
+          if (mode === "http-error") throw Object.assign(new Error(), { code: "provider_http_error" });
+          if (["compact", "both-truncated", "truncate-at-reserve"].includes(mode)) {
+            assert.equal(Boolean(r.compactBoundaryRepair), early === 2);
+            if (early === 1 || mode === "both-truncated") throw Object.assign(new Error(), { code: "provider_output_limit" });
+            assert.deepEqual(r.documentBoundaryRepairPassageIds, [destination.passages[0].id]);
+          }
+        }
+        return fixed ? rawCandidate(r) : withMove(r);
+      },
+      verify(r) {
+        reviews++;
+        if (r.verification) return;
+        if (fixed) {
+          assert.deepEqual(r.documentFindings, []);
+          assert.equal(r.groupBoundaryMoves, undefined);
+        } else {
+          assert.ok(r.documentFindings.some(f => f.id === "document-boundary-anchor"));
+          assert.deepEqual(r.groupBoundaryMoves, [home, destination].includes(r.batch)
+            ? [[word, home.passages[0].id, destination.passages[0].id]] : []);
+        }
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: mode === "reserved" || (mode === "truncate-at-reserve" && early) ? 4 : 49 });
+    if (mode === "http-error") {
+      await assert.rejects(executeLatticePlan(plan, { adapter, providerCallLimit: 64 }), { code: "provider_http_error" });
+      assert.deepEqual([early, reviews, certificates], [1, 0, 0]);
+      continue;
+    }
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
+    assert.equal(early, ["reserved", "draft-alternative"].includes(mode) ? 0 : ["compact", "both-truncated"].includes(mode) ? 2 : 1, mode);
+    assert.ok(reviews > 0);
+    assert.equal(certificates, fixed ? 1 : 0, mode);
+    assert.equal(result.status === "translated", fixed, mode);
+  }
+});
+
+test("residual copied passages get individual work only above the final review reserve", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const scenario of ["fixed", "still-copied", "reserve"]) {
+    let calls = 0, reviews = 0, certificates = 0;
+    const copies = r => {
+      const draft = rawCandidate(r);
+      for (const i of [0, 1]) draft.passages[i].text = r.batch.passages[i].text;
+      return draft;
+    };
+    const adapter = scriptedAdapter({
+      generate(r) { if (r.batch === plan.batches[0]) return copies(r); },
+      repair(r) {
+        if (r.batch !== plan.batches[0]) return;
+        calls++;
+        if (calls <= 2 || scenario === "still-copied") return copies(r);
+        assert.equal(r.deterministicFindings.length, 1);
+        const selected = r.deterministicFindings[0].passageId;
+        const proposed = rawCandidate(r);
+        // An unsolicited change to another passage must not enter review.
+        for (const p of proposed.passages) if (p.passageId !== selected) p.text = r.batch.passages.find(q => q.id === p.passageId).text;
+        return proposed;
+      },
+      verify(r) { if (r.batch === plan.batches[0]) reviews++; },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: scenario === "reserve" ? 6 : 20 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false });
+    assert.equal(calls, scenario === "reserve" ? 2 : 4);
+    assert.equal(reviews, 2);
+    assert.equal(certificates, scenario === "fixed" ? 1 : 0);
+    assert.equal(result.status, scenario === "fixed" ? "translated" : "unable-to-attempt");
+  }
+});
+
+test("paired long-job drafts still require a separate independent review for every group", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const mode of ["old-client", "complete", "one-invalid"]) {
+    const reviews = [];
+    let pairs = 0, singles = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      generate() { singles++; },
+      verify(r) { reviews.push(r.batch.id); },
+      certify() { certificates++; },
+    });
+    adapter.generatePair = async (first, second) => {
+      pairs++;
+      return [rawCandidate(first), mode === "one-invalid" && pairs === 1 ? {} : rawCandidate(second)];
+    };
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: mode === "old-client" ? 48 : 64, allowClarification: false });
+    assert.equal(result.status, "translated");
+    assert.deepEqual(reviews, plan.batches.map(batch => batch.id));
+    assert.equal(certificates, 1);
+    assert.equal(pairs, mode === "old-client" ? 0 : Math.floor(plan.batches.length / 2));
+    assert.equal(singles, mode === "old-client" ? plan.batches.length : plan.batches.length % 2 + Number(mode === "one-invalid"));
+  }
+  const controller = new AbortController();
+  const canceled = scriptedAdapter();
+  canceled.generatePair = async (first, second) => {
+    controller.abort();
+    return [rawCandidate(first), rawCandidate(second)];
+  };
+  await assert.rejects(executeLatticePlan(plan, { adapter: canceled, providerCallLimit: 64, signal: controller.signal }),
+    error => error.name === "AbortError");
+  assert.equal(canceled.calls.verify, 0);
+  assert.equal(canceled.calls.generate, 0);
+});
+
+test("a residual long-job correction groups two copied passages and adopts only checked replacements", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const fixed of [true, false]) {
+    let repairs = 0, reviews = 0, grouped = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      repair(r) {
+        if (r.batch !== plan.batches[0]) return;
+        const draft = rawCandidate(r);
+        if (++repairs <= 2) {
+          for (const i of [0, 1]) draft.passages[i].text = r.batch.passages[i].text;
+        } else {
+          grouped++;
+          assert.deepEqual(r.deterministicFindings.map(f => f.passageId), r.batch.passages.slice(0, 2).map(p => p.id));
+          if (!fixed) draft.passages[1].text = r.batch.passages[1].text;
+          draft.passages[2].text = r.batch.passages[2].text;
+        }
+        return draft;
+      },
+      verify(r) {
+        if (r.batch !== plan.batches[0]) return;
+        if (++reviews === 1) return rawVerification(r, { gates: { clarity: false } });
+        assert.notEqual(r.candidate.passages[2].text, r.batch.passages[2].text);
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: grouped ? 5 : 10 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
+    assert.equal(grouped, 1);
+    assert.equal(reviews, 2);
+    assert.equal(certificates, fixed ? 1 : 0);
+    assert.equal(result.status, fixed ? "translated" : "unable-to-attempt");
+  }
+});
+
+test("joint reviewer transport keeps every group decision and rechecks revised groups on their own assembly", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "v" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const mode of ["legacy", "accepted", "malformed", "corrected", "withheld", "abort"]) {
+    const controller = new AbortController();
+    const coverage = new Set();
+    const firstAssembly = new Set(), revisedAssemblies = new Set();
+    let paired = 0, single = 0, certificates = 0;
+    const reply = r => {
+      const revised = Object.hasOwn(r, "verification");
+      (revised ? revisedAssemblies : firstAssembly).add(r.candidateFingerprint);
+      coverage.add(r.batch.id);
+      if (["corrected", "withheld"].includes(mode) && [plan.batches[0], plan.batches[1]].includes(r.batch)
+        && (!revised || mode === "withheld")) return rawVerification(r, {
+          gates: mode === "withheld" ? { semanticFidelity: false } : { clarity: false },
+        });
+      return rawVerification(r);
+    };
+    const adapter = scriptedAdapter({
+      verify(r) { single++; return reply(r); },
+      certify() { certificates++; },
+    });
+    adapter.verifyPair = async (first, second) => {
+      paired++;
+      assert.equal(first.candidateFingerprint, second.candidateFingerprint);
+      assert.equal(first.sourceFingerprint, second.sourceFingerprint);
+      assert.equal(first.signal, second.signal);
+      assert.notEqual(first.batch.id, second.batch.id);
+      if (mode === "abort") controller.abort();
+      return [reply(first), mode === "malformed" && paired === 1 ? {} : reply(second)];
+    };
+    const job = executeLatticePlan(plan, { adapter, providerCallLimit: mode === "legacy" ? 48 : 64,
+      allowClarification: false, signal: controller.signal });
+    if (mode === "abort") {
+      await assert.rejects(job, error => error.name === "AbortError");
+      assert.equal(certificates, 0);
+      continue;
+    }
+    const result = await job;
+    assert.equal(result.status, mode === "withheld" ? "unable-to-attempt" : "translated");
+    assert.equal(certificates, mode === "withheld" ? 0 : 1);
+    assert.equal(firstAssembly.size, 1);
+    assert.deepEqual(coverage, new Set(plan.batches.map(batch => batch.id)));
+    const corrected = ["corrected", "withheld"].includes(mode);
+    assert.equal(paired, mode === "legacy" ? 0 : Math.floor(plan.batches.length / 2) + Number(corrected));
+    assert.equal(single, mode === "legacy" ? plan.batches.length : plan.batches.length % 2 + Number(mode === "malformed"));
+    assert.equal(revisedAssemblies.size, Number(corrected));
+  }
+});
+
+test("a final recheck adjudicates two conflicting replies on the same candidate only with capacity", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const scenario of ["accept", "reject", "invalid-third", "consistent-refusal", "reserve"]) {
+    let rounds = 0, certificates = 0, revised, trace;
+    const adapter = scriptedAdapter({
+      generate(r) {
+        if (r.batch !== plan.batches[0]) return;
+        const draft = rawCandidate(r); draft.passages[0].text = r.batch.passages[0].text; return draft;
+      },
+      verify(r) {
+        if (r.batch !== plan.batches[0] || !r.verification) return;
+        rounds++;
+        const checked = rawVerification(r);
+        revised ??= r.candidate;
+        assert.equal(r.candidate, revised);
+        if (rounds === 1) checked.passages[0].missingAtomIds.push(checked.passages[0].checkedAtomIds.pop());
+        if (rounds === 2) {
+          checked.decision = "reject";
+          if (scenario === "consistent-refusal") checked.failedGates = ["safety"];
+        }
+        if (rounds === 3) {
+          assert.equal(getLatticeVerificationCorrection(r), "atom-verdict");
+          assert.deepEqual(getLatticeVerificationMissingPositions(r), [[0, [r.analysis.passages[0].atoms.length - 1]]]);
+          if (scenario === "invalid-third") checked.decision = "reject";
+          if (scenario === "reject") { checked.decision = "reject"; checked.failedGates = ["safety"]; }
+        }
+        return checked;
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: scenario === "reserve" ? 4 : 20 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false,
+      onCandidateWithheldDiagnostic: value => { trace = value; } });
+    assert.equal(rounds, ["accept", "reject", "invalid-third"].includes(scenario) ? 3 : 2);
+    if (scenario === "invalid-third") assert.equal(trace.attempt, "multiple");
+    assert.equal(result.verificationPasses, scenario === "accept" ? 2 : 0);
+    assert.equal(certificates, scenario === "accept" ? 1 : 0);
+    assert.equal(result.status, scenario === "accept" ? "translated" : "unable-to-attempt");
+  }
+});
+
+test("the original extended review can resolve only a bound contradictory atom verdict within reserve", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const mode of ["resolved", "negative", "invalid", "consistent", "no-reserve", "legacy"]) {
+    let originals = 0, certificates = 0, firstCandidate;
+    const adapter = scriptedAdapter({
+      verify(request) {
+        if (request.batch !== plan.batches[0]) return;
+        const result = rawVerification(request);
+        if (request.verification) return rawVerification(request, { gates: { safety: false } });
+        originals++;
+        firstCandidate ??= request.candidate;
+        assert.strictEqual(request.candidate, firstCandidate);
+        if (originals === 1) result.passages[0].checkedAtomIds.pop();
+        if (originals === 2) {
+          result.decision = "reject";
+          if (mode === "consistent") result.failedGates = ["safety"];
+        }
+        if (originals === 3) {
+          assert.equal(request.protocolFeedback.stage, "verification");
+          assert.equal(getLatticeVerificationCorrection(request), "atom-verdict");
+          assert.deepEqual(getLatticeVerificationMissingPositions(request), [[0, [request.analysis.passages[0].atoms.length - 1]]]);
+          if (mode === "invalid" || mode === "negative") result.decision = "reject";
+          if (mode === "negative") result.failedGates = ["safety"];
+        }
+        return result;
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: mode === "no-reserve" ? 4 : 49 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: mode === "legacy" ? 48 : 64, allowClarification: false });
+    assert.equal(originals, ["resolved", "negative", "invalid"].includes(mode) ? 3 : 2, mode);
+    assert.equal(result.status === "translated", mode === "resolved", mode);
+    assert.equal(certificates, mode === "resolved" ? 1 : 0, mode);
+  }
+});
+
+test("a long verifier can correct a contradictory layer citation without approving repeated or explicit failures", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(20, `p${index}w`)).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const target = plan.batches[0];
+  for (const scenario of ["corrected", "still-ungrounded", "explicit-refusal"]) {
+    let targetReviews = 0;
+    let correctionCalls = 0;
+    let certificates = 0;
+    const adapter = scriptedAdapter({
+      verify(request) {
+        const checked = rawVerification(request);
+        if (request.batch.id !== target.id) return checked;
+        targetReviews += 1;
+        const correction = getLatticeVerificationCorrection(request);
+        if (correction) {
+          assert.equal(request.protocolFeedback.attempt, 2);
+          assert.equal(correction, "layer-support");
+          correctionCalls += 1;
+          if (scenario === "corrected") return checked;
+        }
+        const passage = checked.passages[0];
+        assert.equal(checked.decision, "accept");
+        passage.layerEvidenceAtomIds = [passage.layerEvidenceAtomIds[0]];
+        assert.ok(passage.layerEvidenceSpanIds.some((id) => !request.analysis.passages[0].atoms[0].evidenceSpanIds.includes(id)));
+        if (scenario === "explicit-refusal") {
+          checked.decision = "reject";
+          checked.failedGates = ["safety"];
+        }
+        return checked;
+      },
+      certify() { certificates += 1; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false });
+    if (scenario === "corrected") {
+      assert.equal(result.status, "translated");
+      assert.equal(targetReviews, 2);
+      assert.equal(correctionCalls, 1);
+      assert.equal(result.verificationPasses, 1);
+      assert.equal(certificates, 1);
+    } else {
+      assert.equal(result.status, "unable-to-attempt", scenario);
+      assert.equal(result.text, null, scenario);
+      assert.equal(certificates, 0, scenario);
+      assert.equal(correctionCalls, scenario === "explicit-refusal" ? 0 : 2, scenario);
+    }
+  }
+});
+
+test("a qualifying draft repairs its own incomplete atom claims before independent review", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(20, `p${index}w`)).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const target = plan.batches[0];
+  for (const repeated of [false, true]) {
+    let firstReviewedClaimCount;
+    let repairs = 0;
+    let certificates = 0;
+    const omit = candidate => { candidate.passages[0].preservedAtomIds.pop(); return candidate; };
+    const adapter = scriptedAdapter({
+      generate(request) {
+        const candidate = rawCandidate(request);
+        return request.batch === target ? omit(candidate) : candidate;
+      },
+      repair(request) {
+        if (request.batch !== target) return rawCandidate(request);
+        repairs++;
+        const candidate = rawCandidate(request);
+        if (repairs === 1) {
+          assert.equal(request.repairFromSource, false);
+          assert.ok(request.deterministicFindings.every(finding => deterministicFindingRule(finding) === "D13"));
+          candidate.passages[1].text += " ignored";
+        }
+        return repeated ? omit(candidate) : candidate;
+      },
+      verify(request) {
+        if (request.batch !== target) return;
+        firstReviewedClaimCount ??= request.candidate.passages[0].preservedAtomIds.length;
+        assert.equal(request.candidate.passages[1].text, rawCandidate(request).passages[1].text);
+      },
+      certify() { certificates++; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false });
+    assert.equal(firstReviewedClaimCount, repeated ? 2 : 3);
+    assert.equal(result.status, repeated ? "unable-to-attempt" : "translated");
+    assert.equal(certificates, repeated ? 0 : 1);
+    assert.equal(repairs, repeated ? 3 : 1);
+  }
+});
+
+test("an affirmative long review rechecks an isolated missing unit without clearing a repeated omission", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(20, "p" + index + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const scenario of ["corrected", "unaccounted", "repeated", "explicit-negative"]) {
+    let corrections = 0, reviews = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      verify(request) {
+        if (request.batch !== plan.batches[0]) return;
+        reviews++;
+        const checked = rawVerification(request);
+        if (getLatticeVerificationCorrection(request) === "atom-decision") {
+          corrections++;
+          assert.deepEqual(getLatticeVerificationMissingPositions(request), [[0, [2]]]);
+          if (["corrected", "unaccounted"].includes(scenario)) return checked;
+        }
+        const row = checked.passages[0];
+        const unchecked = row.checkedAtomIds.pop();
+        row.missingAtomIds = scenario === "unaccounted" ? [] : [unchecked];
+        if (scenario === "explicit-negative") checked.decision = "repair";
+        return checked;
+      },
+      certify() { certificates++; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false });
+    assert.equal(corrections, ["corrected", "unaccounted"].includes(scenario) ? 1 : scenario === "explicit-negative" ? 0 : 2);
+    assert.equal(reviews, scenario === "repeated" ? 4 : 2);
+    assert.equal(certificates, ["corrected", "unaccounted"].includes(scenario) ? 1 : 0);
+    assert.equal(result.status, ["corrected", "unaccounted"].includes(scenario) ? "translated" : "unable-to-attempt");
+  }
+});
+
+test("the extended planner repairs an explicit missing unit and still rechecks incomplete accounting", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const scenario of ["fixed", "repeated", "mixed", "unaccounted"]) {
+    let corrections = 0, repairs = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      verify(request) {
+        if (request.batch !== plan.batches[0]) return;
+        const checked = rawVerification(request);
+        if (getLatticeVerificationCorrection(request) === "atom-decision") { corrections++; return checked; }
+        if (scenario === "fixed" && repairs) return checked;
+        const row = checked.passages[0];
+        const unchecked = row.checkedAtomIds.pop();
+        if (scenario !== "unaccounted") row.missingAtomIds = [unchecked];
+        if (scenario === "mixed") row.checkedAtomIds.pop();
+        return checked;
+      },
+      repair(request) {
+        if (request.batch !== plan.batches[0]) return;
+        repairs++;
+        assert.equal(request.verification.accepted, false);
+        assert.deepEqual(request.localizedMeaningIds, [request.batch.passages[0].id]);
+        assert.deepEqual(request.verification.passages[0].missingAtomIds, [request.analysis.passages[0].atoms.at(-1).id]);
+      },
+      certify() { certificates++; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    const needsAccounting = ["mixed", "unaccounted"].includes(scenario);
+    assert.equal(corrections, Number(needsAccounting), scenario);
+    assert.equal(repairs, Number(!needsAccounting), scenario);
+    assert.equal(certificates, Number(scenario !== "repeated"));
+    assert.equal(result.status, scenario === "repeated" ? "unable-to-attempt" : "translated", scenario);
+  }
+});
+
+test("a missing commitment in verbatim retained wording reopens its source graph before a fresh review", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "n" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  let analyses = 0, reviews = 0, certificates = 0;
+  const target = plan.batches[0];
+  const adapter = scriptedAdapter({
+    analyze(request) {
+      if (request.batch !== target) return;
+      analyses++;
+      if (request.reanalysisFeedback) assert.deepEqual(request.exactRetainedDisputes, [target.passages[0].id]);
+      return rawAnalysis(request, { disposition: request.reanalysisFeedback ? "rewrite" : "retain-if-conformant" });
+    },
+    verify(request) {
+      if (request.batch !== target) return;
+      reviews++;
+      const result = rawVerification(request);
+      if (reviews === 1) {
+        assert.equal(request.candidate.passages[0].text, target.passages[0].text);
+        const row = result.passages[0];
+        row.missingAtomIds = [row.checkedAtomIds.pop()];
+      }
+      return result;
+    },
+    certify() { certificates++; },
+  });
+  const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+  assert.deepEqual([analyses, reviews, certificates], [2, 2, 1]);
+  assert.equal(result.status, "translated");
+});
+
+test("an unchanged short dialogue frame gets its existing first-draft correction", async () => {
+  const quote = "“" + opaqueWords(2, "q") + "?”";
+  const frame = " " + opaqueWords(2, "a");
+  const source = [quote + frame, ...Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w"))].join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const target = plan.batches[0];
+  let corrections = 0;
+  const adapter = scriptedAdapter({
+    generate(request) {
+      const candidate = rawCandidate(request);
+      if (request.batch === target) candidate.passages[0].text = request.batch.passages[0].text;
+      return candidate;
+    },
+    repair(request) {
+      const candidate = rawCandidate(request);
+      if (request.batch === target) {
+        corrections++;
+        assert.equal(request.correctCopiedLongDraft, true);
+        assert.ok(request.deterministicFindings.some(finding => deterministicFindingRule(finding) === "D14"));
+        candidate.passages[0].text = quote + frame.replaceAll("a", "b");
+      }
+      return candidate;
+    },
+    verify(request) {
+      if (request.batch === target) assert.equal(request.candidate.passages[0].text, quote + frame.replaceAll("a", "b"));
+      return rawVerification(request);
+    },
+  });
+  const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false });
+  assert.equal(corrections, 1);
+  assert.equal(result.status, "translated");
+});
+
+test("a long draft corrects a changed question before review and preserves a reviewed neighbor during repair", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(20, `p${index}w`)).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const target = plan.batches[0];
+  for (const repeatedOmission of [false, true]) {
+    let reviews = 0, repairs = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      generate(request) {
+        const candidate = rawCandidate(request);
+        if (request.batch === target) candidate.passages[0].text += "?";
+        return candidate;
+      },
+      repair(request) {
+        const candidate = rawCandidate(request);
+        if (request.batch !== target) return candidate;
+        repairs++;
+        if (repairs === 1) {
+          assert.ok(request.deterministicFindings.some(finding => deterministicFindingRule(finding) === "D10"));
+          assert.equal(request.repairFromSource, false);
+        }
+        candidate.passages[1].text += " zz";
+        return candidate;
+      },
+      verify(request) {
+        if (request.batch !== target) return;
+        const checked = rawVerification(request);
+        reviews++;
+        assert.ok(!request.candidate.passages[0].text.includes("?"));
+        assert.equal(request.candidate.passages[1].text, rawCandidate(request).passages[1].text);
+        if (reviews === 1 || repeatedOmission) {
+          const passage = checked.passages[0];
+          passage.missingAtomIds = [passage.checkedAtomIds.pop()];
+          checked.decision = "repair";
+        }
+        return checked;
+      },
+      certify() { certificates++; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false });
+    assert.equal(repairs, 2);
+    assert.equal(reviews, 2);
+    assert.equal(certificates, repeatedOmission ? 0 : 1);
+    assert.equal(result.status, repeatedOmission ? "unable-to-attempt" : "translated");
+  }
+});
+
+test("linked long groups keep the original register proposal until fresh evidence supports it", async () => {
+  const source = Array.from({ length: 28 }, (_, index) => opaqueWords(20, `p${index}w`)).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const [upstream, dependent] = plan.batches;
+  for (const scenario of ["corrected", "unsupported-again", "different-layer", "changed-meaning"]) {
+    const requiresNewGraph = scenario === "different-layer" || scenario === "changed-meaning";
+    const reviewed = new Set();
+    let certificates = 0;
+    let analysesRepeated = 0;
+    let revisedLinks = 0;
+    let upstreamAtom;
+    const adapter = scriptedAdapter({
+      analyze(request) {
+        const analysis = rawAnalysis(request);
+        if (request.reanalysisFeedback) analysesRepeated++;
+        if (request.batch.id === dependent.id && !request.reanalysisFeedback) {
+          const target = request.documentLedger.find(atom => atom.passageId === upstream.passages[0].id);
+          upstreamAtom = target.id;
+          analysis.passages[0].atoms[0].links = [{ relation: "related-to", targetAtomId: upstreamAtom }];
+        }
+        return analysis;
+      },
+      generate(request) {
+        return rawCandidate(request, { identity: request.batch.id === dependent.id && !request.regenerationFromReanalysis });
+      },
+      verify(request) {
+        const checked = rawVerification(request);
+        if (request.batch.id !== upstream.id) return checked;
+        const first = !reviewed.has(request.batch.id);
+        reviewed.add(request.batch.id);
+        if (first && scenario === "changed-meaning") return rawVerification(request, { gates: { sourceCoverage: false } });
+        if (first || scenario === "unsupported-again") {
+          // A selected span has no citation from the selected atom.
+          checked.decision = "repair";
+          checked.passages[0].failedChecks = ["registerFit"];
+          checked.passages[0].layerEvidenceAtomIds = [request.analysis.passages[0].atoms[0].id];
+          if (scenario === "different-layer") checked.passages[0].independentLayer =
+            request.analysis.passages[0].layer === "operative" ? "experiential" : "operative";
+        }
+        return checked;
+      },
+      repair(request) {
+        if (request.batch.id === dependent.id) {
+          assert.ok(request.requiredDocumentLedgerAtomIds.includes(upstreamAtom));
+          assert.ok(request.documentLedger.some(atom => atom.id === upstreamAtom));
+          revisedLinks++;
+        }
+        return rawCandidate(request);
+      },
+      certify() { certificates++; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 48, allowClarification: false });
+    assert.equal(result.status, scenario === "corrected" ? "translated" : "unable-to-attempt", scenario);
+    assert.equal(analysesRepeated, requiresNewGraph ? 1 : 0, scenario);
+    assert.equal(revisedLinks, requiresNewGraph ? 0 : 1, scenario);
+    if (scenario === "corrected") assert.ok(certificates > 0);
+    else { assert.equal(result.text, null); assert.equal(certificates, 0); }
+  }
+});
+
+test("nine required groups avoid speculative splits and can finish grounded repairs within 48 calls", async () => {
+  const lengths = [...Array(18).fill(32), ...Array(18).fill(4)];
+  const source = lengths.map((length, index) => opaqueWords(length, `p${index}w`)).join("\n\n");
+  const initial = preflightLatticeInput(source, { providerCallLimit: 32 });
+  assert.equal(initial.batches.length, 9);
+  assert.strictEqual(balanceLongLatticePlan(initial, 48), initial);
+
+  const reviewed = new Set();
+  let certificates = 0;
+  const adapter = scriptedAdapter({
+    analyze(request) {
+      assert.equal(request.reanalysisFeedback, undefined);
+      const allRetained = initial.batches.indexOf(request.batch) % 3 === 0;
+      const analysis = rawAnalysis(request, { disposition: allRetained ? "retain-if-conformant" : "rewrite" });
+      if (request.documentLedger.length) {
+        analysis.passages[0].atoms[0].links = [{ relation: "related-to", targetAtomId: request.documentLedger[0].id }];
+      }
+      return analysis;
+    },
+    verify(request) {
+      if (reviewed.has(request.batch.id)) return rawVerification(request);
+      reviewed.add(request.batch.id);
+      const result = rawVerification(request, { gates: { registerFit: false } });
+      result.passages[0].independentLayer = "experiential";
+      return result;
+    },
+    certify() { certificates += 1; },
+  });
+  adapter.completionCapacity = () => {
+    const used = certificates + Object.values(adapter.calls).reduce((sum, count) => sum + count, 0);
+    return { used, remaining: 48 - used, limit: 48 };
+  };
+  const result = await executeLatticePlan(initial, { adapter, providerCallLimit: 48, allowClarification: false });
+  assert.equal(result.status, "translated");
+  assert.equal(result.verificationPasses, 2);
+  assert.equal(certificates, 1);
+  assert.deepEqual(adapter.calls, { analyze: 9, generate: 15, verify: 18, repair: 0 });
+  assert.equal(adapter.completionCapacity().used, 43);
+});
+
+test("long-job balancing avoids redundant analysis calls and preserves every passage through certification", async () => {
+  const lengths = [...Array(16).fill(32), ...Array(12).fill(3)];
+  const source = lengths.map((length, index) => opaqueWords(length, `p${index}w`) + ".").join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const balanced = balanceLongLatticePlan(plan, 48);
+  assert.equal(plan.batches.length, 7);
+  assert.equal(balanced.batches.length, 11);
+  assert.strictEqual(balanced.passages, plan.passages);
+  assert.deepEqual(balanced.batches.flatMap(batch => batch.passages), plan.passages);
+  assert.equal(balanced.source, source);
+  assert.ok(balanced.batches.every(batch => batch.wordCount <= 72));
+
+  async function run(work) {
+    let certificates = 0;
+    const adapter = scriptedAdapter({
+      analyze({ batch }) {
+        if (batch.wordCount > 72) throw Object.assign(new Error("Analysis output limit"), { code: "provider_output_limit" });
+      },
+      certify() { certificates += 1; },
+    });
+    const calls = () => certificates + Object.values(adapter.calls).reduce((sum, count) => sum + count, 0);
+    adapter.completionCapacity = () => ({ used: calls(), limit: 48, remaining: 48 - calls() });
+    const result = await executeLatticePlan(work, { adapter, allowClarification: false });
+    assert.equal(result.status, "translated");
+    assert.equal(result.text.split("\n\n").length, lengths.length);
+    assert.ok(certificates > 0);
+    assert.ok(calls() <= 48);
+    return calls();
+  }
+
+  const originalCalls = await run(plan);
+  const balancedCalls = await run(balanced);
+  assert.ok(balancedCalls < originalCalls);
+});
+
+test("a tight long-job plan reduces peak analysis size inside the same group budget", async () => {
+  const lengths = [...Array(11).fill(17), ...Array(10).fill(3), ...Array(12).fill(25)];
+  const source = lengths.map((length, index) => opaqueWords(length, `p${index}w`)).join("\n\n");
+  const original = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const balanced = balanceLongLatticePlan(original, 48);
+  assert.equal(original.batches.length, 9);
+  assert.equal(balanced.batches.length, 9);
+  assert.equal(Math.max(...original.batches.map(({ wordCount }) => wordCount)), 100);
+  assert.equal(Math.max(...balanced.batches.map(({ wordCount }) => wordCount)), 78);
+  assert.deepEqual(balanced.batches.flatMap(({ passages }) => passages), original.passages);
+  let certificates = 0;
+  const adapter = scriptedAdapter({
+    analyze({ batch }) {
+      if (batch.wordCount > 80) throw Object.assign(new Error("Analysis output limit"), { code: "provider_output_limit" });
+    },
+    certify() { certificates += 1; },
+  });
+  const result = await executeLatticePlan(balanced, { adapter, providerCallLimit: 48, allowClarification: false });
+  assert.equal(result.status, "translated");
+  assert.equal(adapter.calls.analyze, 9);
+  assert.equal(adapter.calls.verify, 9);
+  assert.equal(certificates, 1);
+});
+
+test("an ordinary final partial group alone adds no analysis, drafting or review calls to a long job", () => {
+  const lengths = [...Array(24).fill(26), ...Array(4).fill(2)];
+  const source = lengths.map((length, index) => opaqueWords(length, `p${index}w`) + ".").join("\n\n");
+  const initial = preflightLatticeInput(source, { providerCallLimit: 32 });
+  assert.deepEqual(initial.batches.map(batch => batch.wordCount), [104, 104, 104, 104, 104, 104, 8]);
+  assert.strictEqual(balanceLongLatticePlan(initial, 48), initial);
+});
+
+test("an already feasible remote request keeps its original passages and batches", () => {
+  const source = "Meet at the west entrance. Bring the visitor notebook.\nReturn it to the desk.";
+  assert.deepEqual(preflightLatticeInput(source, { providerCallLimit: 32 }), preflightLatticeInput(source));
+});
 
 function withPassageOrigins(raw, request, downgraded = []) {
   return rememberLatticeAnalysisPassageOrigins(raw, raw.passages.map((passage, index) => ({
@@ -1016,6 +2200,28 @@ test("direction isolates remain balanced inside every model-facing evidence span
   assert.deepEqual(passage.directionFrames, ["RLI"]);
   assert.ok(spans.every(({ text }) => !hasInvalidLatticeBidiIsolates(text)));
   assert.equal(reassembleLatticeSource(source, [passage], [{ passageId: passage.id, text: passage.text }]), source);
+});
+
+test("underscore-delimited identifiers retain their complete case-sensitive values", () => {
+  for (const identifier of ["CASE_LABEL_a5cD39", "ASSET_ID_2bc7", "EU_batch_item42"]) {
+    const source = `The notebook is labeled ${identifier}.`;
+    const [batch] = preflightLatticeInput(source).batches;
+    const [group] = latticeSourceSpansForBatch(batch);
+    const literals = group.spans.filter(({ literalType }) => literalType === "formal-identifier");
+    assert.deepEqual(literals.map(({ text }) => text), [identifier]);
+    assert.equal(source.slice(literals[0].startUtf16, literals[0].endUtf16), identifier);
+    assert.deepEqual(deterministicDocumentReview(source, `The label reads ${identifier}.`), []);
+    const prefix = identifier.slice(0, identifier.lastIndexOf("_"));
+    for (const replacement of [prefix, identifier.slice(0, -1), identifier.toUpperCase(), `${identifier} ${identifier}`]) {
+      const findings = deterministicDocumentReview(source, source.replace(identifier, replacement));
+      assert.ok(findings.some(({ id }) => id === "deterministic-formal-identifier"));
+    }
+    const moved = `${identifier}\nNext page.`;
+    assert.ok(deterministicDocumentReview(moved, `Next page.\n${identifier}`)
+      .some(({ id }) => id === "deterministic-formal-identifier-boundary"));
+  }
+  const [prose] = preflightLatticeInput("NASA-trained crews discuss file names.").batches;
+  assert.ok(latticeSourceSpansForBatch(prose)[0].spans.every(({ literalType }) => literalType !== "formal-identifier"));
 });
 
 test("exact literals nested in a balanced isolate remain independently citable", () => {

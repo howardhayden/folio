@@ -7,13 +7,23 @@ import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 import { projectBySlug } from "../app/resume/projects.js";
 import {
   qualifiedFilesBelow,
   verifyBrowserEvidenceAuthority,
+  verifyBrowserEvidenceSourceCarry,
+  verifyQualificationHistory,
   verifyEnabledPublicationCopy,
   verifyHeldBuiltBoundary,
+  verifyHistoricalOvhProviderEvidence,
+  verifyHistoricalDeepInfraProviderEvidence,
+  verifyCoreWeaveReviewSelection,
+  verifyParasailGenerationSelection,
+  verifyVeniceGenerationSelection,
+  verifyStandardGenerationResumption,
+  verifyHistoricalCoreWeaveEnvelopeEvidence,
   verifyLifecycleGateContract,
   verifyReleaseStatusState,
 } from "../scripts/verify-text-to-lattice-release.mjs";
@@ -50,8 +60,8 @@ const browserEvidenceIdentityFields = [
 ];
 
 const publishedDossierPath = "documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md";
-const datedHistoryBoundary = Buffer.from("The complete pre-run430 held dossier follows verbatim as dated history.");
-const datedHistorySeparator = Buffer.from("The complete pre-run430 held dossier follows verbatim as dated history.\n\n---\n\n");
+const datedHistoryBoundary = Buffer.from("The complete held-parent dossier after the Safari result in run #510 follows as dated history.");
+const datedHistorySeparator = Buffer.from("The complete held-parent dossier after the Safari result in run #510 follows as dated history.\n\n---\n\n");
 const staleEnabledClaims = [
   "release gates remain open",
   "must agree before the converter can open",
@@ -65,12 +75,42 @@ const staleEnabledClaims = [
 ];
 
 async function canonicalPublicationDossier() {
+  if ((await releaseRegister()).authority.browserEvidenceSourceCarry) {
+    const history = await readFile(join(root, "docs/release-evidence/text-to-lattice/qualification-history-2026-11-23.md"));
+    assert.equal(history.length, 708796);
+    assert.equal(sha256(history), "097d59a7779e108788e7d489a6f8123ae03dd92f3909792dc79ae4818a9e7593");
+    return history;
+  }
   return readFile(join(root, "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"));
+}
+
+async function historicalReleaseRegister(register) {
+  if (!register.authority.browserEvidenceSourceCarry) return register;
+  const bytes = gunzipSync(await readFile(join(root, "docs/release-evidence/text-to-lattice/register-history-2026-11-23.json.gz")), { maxOutputLength: 30300968 });
+  assert.equal(bytes.length, 30300968);
+  assert.equal(sha256(bytes), "031425b388f1448473c09129690c25de89c7c1337bae3ee54d9dc6ad796cc0da");
+  return JSON.parse(bytes);
 }
 
 function verifyEqualDossierCopies(bytes) {
   verifyEnabledPublicationCopy(publishedDossierPath, bytes, Buffer.from(bytes));
 }
+
+test("enabled register authenticates the archived decision and still checks current text", async () => {
+  const path = "documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json";
+  const canonical = await readFile(registerPath);
+  const verify = (bytes, source = bytes) => verifyEnabledPublicationCopy(path, bytes, undefined, source);
+  assert.doesNotThrow(() => verify(canonical));
+  const stale = Buffer.concat([Buffer.from('{"currentNote":"Hold the interactive client",'), canonical.subarray(1)]);
+  assert.throws(() => verify(stale), /stale held-gate copy/u);
+  assert.throws(() => verify(stale, canonical), /not byte-identical/u);
+  const text = canonical.toString("utf8");
+  const moved = text.replace('"priorCoreWeaveObservedEnvelopeHeldValuesBeforeCombinedQualificationPhase":', '"unrelatedHistory":');
+  assert.throws(() => verify(Buffer.from(moved)), /pinned prior owner decision/u);
+  const changed = text.replace("Hold the interactive client", "Changed archived instruction");
+  assert.throws(() => verify(Buffer.from(changed)), /pinned prior owner decision/u);
+  assert.throws(() => verifyEnabledPublicationCopy("other.json", canonical, undefined, canonical), /stale held-gate copy/u);
+});
 
 function enabledPublicationDossierFixture(dossier) {
   const boundary = dossier.indexOf(datedHistorySeparator);
@@ -86,8 +126,8 @@ test("enabled publication history permits only the exact bound canonical held do
   const boundary = dossier.indexOf(datedHistorySeparator);
   assert.ok(boundary > 0);
   const history = dossier.subarray(boundary + datedHistorySeparator.length);
-  assert.equal(history.length, 593731);
-  assert.equal(sha256(history), "ad9455232d946a3f317913a0d6696b9b944cd261ceb7b560b58ea2b9820c6394");
+  assert.equal(history.length, 673885);
+  assert.equal(sha256(history), "9e4ee1874e2e4e3f57e8bdde60ad2d5257f622ec7fc6b07589cd7840c3d9a540");
   assert.match(history.toString("utf8"), /hold the interactive client/iu);
   const phase = verifyReleaseStatusState(await releaseRegister());
   if (phase.enabled) assert.doesNotThrow(() => verifyEqualDossierCopies(dossier));
@@ -243,6 +283,7 @@ function browserEvidenceFixture(qualifiedSourceSetSha256) {
 }
 
 function clearBrowserEvidence(register) {
+  delete register.authority.browserEvidenceSourceCarry;
   register.authority.browserEvidence = Object.fromEntries(
     Object.keys(register.authority.browserEvidence).map((key) => [key, key === "status" ? "not-collected" : null]),
   );
@@ -323,6 +364,7 @@ test("the release register enforces its exact current phase and preserves histor
     readFile(join(root, "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"), "utf8"),
   ]);
   const phase = verifyReleaseStatusState(register);
+  const historical = await historicalReleaseRegister(register);
   const heldBoundary = register.publicClient.heldBoundary ?? register.publicClient.priorHeldDisposition?.heldBoundary;
   assert.ok(heldBoundary, "held rollback boundary remains explicit in current or typed predecessor evidence");
   assert.equal(register.overallStatus, phase.releasePhase);
@@ -336,40 +378,40 @@ test("the release register enforces its exact current phase and preserves histor
   assert.ok(dossier.includes(`**Qualification date:** ${register.revision}`));
   if (phase.enabled) assert.equal(register.publicClient.heldBoundary, undefined);
   assert.match(register.qualificationScope, /last pulled hah\.dev deployment and ancestry baseline/u);
-  assert.match(register.publicClient.reason, /run #162[\s\S]{0,140}diagnostic revision 5 merged by PR #51/iu);
-  assert.match(register.publicClient.reason, /terminal_failure=host-validation, stage=verification, attempt=2, validation=response-shape, prior_validation=response-shape, calls_used=5, batch_count=1, verification_passes=0, and finding_count=1/u);
-  assert.match(register.publicClient.reason, /aggregate calls_used=5 is not a failure-call ordinal/u);
-  assert.match(register.publicClient.reason, /No exact invalid private structure or decoding-versus-host-normalization rejection origin was retained/u);
-  assert.match(register.publicClient.reason, /diagnostic extension, revision 7/iu);
-  assert.match(register.publicClient.reason, /Qualification run #166[\s\S]{0,250}diagnostic revision 7 merged by PR #53/iu);
-  assert.match(register.publicClient.reason, /provider-envelope rejection at initial verification before private-wire decoding/iu);
-  assert.match(register.publicClient.reason, /retained no revision-7 host predicate code or first deterministic finding/iu);
-  assert.match(register.publicClient.reason, /diagnostic extension, revision 8/iu);
-  assert.match(register.publicClient.reason, /Qualification run #168[\s\S]{0,250}diagnostic revision 8 merged by PR #54/iu);
-  assert.match(register.publicClient.reason, /rejection_rule=V01F, prior_rejection_boundary=wire-decoder, prior_rejection_category=coverage, prior_rejection_rule=V16M/u);
-  assert.match(register.publicClient.reason, /first_deterministic_rule=D14/u);
-  assert.match(register.publicClient.reason, /four readiness probes observed one active response followed by three consecutive held responses/iu);
-  assert.match(register.publicClient.reason, /no retrospective exact-predicate or deterministic-finding evidence for run #164/iu);
-  assert.match(register.publicClient.reason, /source-only until separately deployed and observed/iu);
-  assert.match(register.publicClient.reason, /run #160 exercised the merged correction/iu);
-  assert.match(register.publicClient.reason, /run #158 supplied earlier partial, non-qualifying production failure/iu);
-  assert.match(register.publicClient.reason, /verification under the 2,048-token ceiling[\s\S]*finish_reason=length[\s\S]*call_ordinal=3/iu);
-  assert.match(register.publicClient.reason, /correction merged by PR #50 changes the private verifier and certifier representation/iu);
+  assert.match(historical.publicClient.reason, /run #162[\s\S]{0,140}diagnostic revision 5 merged by PR #51/iu);
+  assert.match(historical.publicClient.reason, /terminal_failure=host-validation, stage=verification, attempt=2, validation=response-shape, prior_validation=response-shape, calls_used=5, batch_count=1, verification_passes=0, and finding_count=1/u);
+  assert.match(historical.publicClient.reason, /aggregate calls_used=5 is not a failure-call ordinal/u);
+  assert.match(historical.publicClient.reason, /No exact invalid private structure or decoding-versus-host-normalization rejection origin was retained/u);
+  assert.match(historical.publicClient.reason, /diagnostic extension, revision 7/iu);
+  assert.match(historical.publicClient.reason, /Qualification run #166[\s\S]{0,250}diagnostic revision 7 merged by PR #53/iu);
+  assert.match(historical.publicClient.reason, /provider-envelope rejection at initial verification before private-wire decoding/iu);
+  assert.match(historical.publicClient.reason, /retained no revision-7 host predicate code or first deterministic finding/iu);
+  assert.match(historical.publicClient.reason, /diagnostic extension, revision 8/iu);
+  assert.match(historical.publicClient.reason, /Qualification run #168[\s\S]{0,250}diagnostic revision 8 merged by PR #54/iu);
+  assert.match(historical.publicClient.reason, /rejection_rule=V01F, prior_rejection_boundary=wire-decoder, prior_rejection_category=coverage, prior_rejection_rule=V16M/u);
+  assert.match(historical.publicClient.reason, /first_deterministic_rule=D14/u);
+  assert.match(historical.publicClient.reason, /four readiness probes observed one active response followed by three consecutive held responses/iu);
+  assert.match(historical.publicClient.reason, /no retrospective exact-predicate or deterministic-finding evidence for run #164/iu);
+  assert.match(historical.publicClient.reason, /source-only until separately deployed and observed/iu);
+  assert.match(historical.publicClient.reason, /run #160 exercised the merged correction/iu);
+  assert.match(historical.publicClient.reason, /run #158 supplied earlier partial, non-qualifying production failure/iu);
+  assert.match(historical.publicClient.reason, /verification under the 2,048-token ceiling[\s\S]*finish_reason=length[\s\S]*call_ordinal=3/iu);
+  assert.match(historical.publicClient.reason, /correction merged by PR #50 changes the private verifier and certifier representation/iu);
   const reviewedBaseline = dossier.match(/^\*\*Reviewed baseline:\*\* `([a-f0-9]{40})`$/mu)?.[1];
   assert.equal(reviewedBaseline, register.implementationBaselineRevision, "the dossier binds the current register baseline");
-  assert.match(register.publicClient.reason, /merged by PR #50 was deployed for bounded qualification by run #160 but remains unqualified/iu);
-  assert.match(register.publicClient.reason, /The current qualification-only diagnostic extension, revision 8/iu);
+  assert.match(historical.publicClient.reason, /merged by PR #50 was deployed for bounded qualification by run #160 but remains unqualified/iu);
+  assert.match(historical.publicClient.reason, /The current qualification-only diagnostic extension, revision 8/iu);
   assert.ok(heldBoundary.deny.some((item) => /production-verified or qualified/iu.test(item)));
   assert.ok(heldBoundary.deny.some((item) => /public client is activated/iu.test(item)));
   assert.ok(heldBoundary.deny.every((item) => !/candidate is deployed/iu.test(item)));
-  assert.match(register.publicClient.reason, /2,048-token verifier cap, 520-token certifier cap[\s\S]*remain unchanged/iu);
-  assert.match(register.publicClient.reason, /complete legal verifier output at 1,326 tokens[\s\S]*722 tokens or 54\.45 percent/iu);
-  assert.match(register.publicClient.reason, /conservative accepted legal maximum is 440 tokens[\s\S]*80 under its 520-token cap/iu);
-  assert.match(register.publicClient.reason, /correction remains unqualified and has no successful remote transformation or canonical-browser trace/iu);
-  assert.match(register.publicClient.reason, /do not prove prior-call outcomes, the size or validity of a discarded object, or provider-managed token accounting/iu);
-  assert.match(register.publicClient.reason, /Attempt 1 did not reach the live request boundary or provider canary and remains inconclusive transport evidence/iu);
-  assert.doesNotMatch(register.publicClient.reason, /run #158[^.]{0,200}(?:proves|establishes)[^.]{0,100}(?:insufficient|budget is too small)/iu);
-  assert.doesNotMatch(register.publicClient.reason, /run #150 supplied the newest/iu);
+  assert.match(historical.publicClient.reason, /2,048-token verifier cap, 520-token certifier cap[\s\S]*remain unchanged/iu);
+  assert.match(historical.publicClient.reason, /complete legal verifier output at 1,326 tokens[\s\S]*722 tokens or 54\.45 percent/iu);
+  assert.match(historical.publicClient.reason, /conservative accepted legal maximum is 440 tokens[\s\S]*80 under its 520-token cap/iu);
+  assert.match(historical.publicClient.reason, /correction remains unqualified and has no successful remote transformation or canonical-browser trace/iu);
+  assert.match(historical.publicClient.reason, /do not prove prior-call outcomes, the size or validity of a discarded object, or provider-managed token accounting/iu);
+  assert.match(historical.publicClient.reason, /Attempt 1 did not reach the live request boundary or provider canary and remains inconclusive transport evidence/iu);
+  assert.doesNotMatch(historical.publicClient.reason, /run #158[^.]{0,200}(?:proves|establishes)[^.]{0,100}(?:insufficient|budget is too small)/iu);
+  assert.doesNotMatch(historical.publicClient.reason, /run #150 supplied the newest/iu);
   assert.equal(register.ownerDisposition.status, phase.held ? "hold-directed" : "release-directed");
   assert.deepEqual(register.gates.map(({ id }) => id), expectedGateIds);
   assert.deepEqual(
@@ -385,16 +427,17 @@ test("the release register enforces its exact current phase and preserves histor
       "GATE-06": phase.qualified ? "satisfied-in-production" : phase.qualificationPending ? "post-deployment-verification" : "open-release-blocker",
     },
   );
-  const workflowGate = register.gates.find(({ id }) => id === "GATE-01");
+  const workflowGate = historical.gates.find(({ id }) => id === "GATE-01");
   assert.match(
     workflowGate.currentEvidence,
     /run #158 built merged main commit 66c34fd4775efa8de6cf35110f8d623f4418210f[\s\S]*verification call ordinal 3[\s\S]*predecessor private representation[\s\S]*does not establish a complete legal verifier object, successful transformation, or qualification of the later private-representation correction/iu,
   );
   assert.match(workflowGate.currentEvidence, /Runs #156, #154, #152, #150, #147[^.]*remain earlier held-publication history/iu);
 
-  const activeRemoteEvidence = [
-    register.publicClient.reason,
-    ...register.gates.flatMap((gate) => [gate.activeCurrentEvidence, ...(gate.activeEvidence ?? [])]),
+  const retainedRemoteEvidence = [
+    historical.publicClient.reason,
+    ...[...historical.gates, ...historical.priorOVHReviewRolesBeforeDeepInfraMigration.gates]
+      .flatMap((gate) => [gate.activeCurrentEvidence, ...(gate.activeEvidence ?? [])]),
   ].join(" ");
   for (const exactEvidence of [
     "https://github.com/howardhayden/folio/actions/runs/36725067719",
@@ -450,9 +493,9 @@ test("the release register enforces its exact current phase and preserves histor
     "SHA-256 65983a6970b8ad8993ad4e47c3bf4b9c8b61adcaf7860655f87abedbaf0da6a2",
     "https://github.com/howardhayden/folio/actions/runs/36589409202",
     "run #156 is retained as predecessor-representation bounded failure and fail-closed rollback history",
-  ]) assert.ok(activeRemoteEvidence.includes(exactEvidence), `active evidence includes ${exactEvidence}`);
+  ]) assert.ok(retainedRemoteEvidence.includes(exactEvidence), `retained evidence includes ${exactEvidence}`);
   assert.match(
-    activeRemoteEvidence,
+    retainedRemoteEvidence,
     /run #158 attempt 2 canary[^\n]*outer HTTP 502[^\n]*malformed_upstream_response[^\n]*failure_class=provider_output_limit[^\n]*stage=verification[^\n]*call_ordinal=3[^\n]*finish_reason=length[^\n]*completion_tokens=2048-3071/iu,
   );
 
@@ -465,10 +508,10 @@ test("the release register enforces its exact current phase and preserves histor
     "responseCachePolicy", "phaseEvents",
   ].sort(), "the public capability cannot carry undeclared private wire fields");
   assert.deepEqual(Object.keys(capability.provider).sort(), [
-    "endpoint", "verificationEndpoint", "verificationRequestModel", "generatorModel", "verifierModel", "stageCallTimeoutsMs",
+    "endpoint", "verificationEndpoint", "verificationRequestModel", "generatorModel", "earlierDisclosureGenerator", "verifierModel", "stageCallTimeoutsMs",
     "certificationEndpoint", "certificationRequestModel", "verificationResponseFormat",
     "verificationSchemaStrict", "certificationResponseFormat", "certificationSchemaStrict",
-    "maximumCallTimeoutMs", "callLimit", "stageMaximumOutputTokens",
+    "maximumCallTimeoutMs", "callLimit", "defaultCallLimit", "longJobPolicy", "stageMaximumOutputTokens",
     "maximumRequestedOutputTokensPerCall", "maximumRequestedOutputTokensPerAdmittedRequest",
     "maximumRequestedOutputTokensFromAdmittedRequestsPerUtcDay",
     "maximumRequestedOutputTokensFromOneCooperatingBrowserCookieJarPerUtcDay",
@@ -514,6 +557,7 @@ test("the release register enforces its exact current phase and preserves histor
         contactsProvider: false,
       },
       contentRequest: {
+        processingNotice: {header: "X-Lattice-Processing-Notice", value: "qwen-deepinfra-coreweave-v1", earlierBackupValue: "qwen-parasail-coreweave-v1", absent: "standard generator only", unknown: "reject before admission"},
         route: "/api/lattice",
         method: "POST",
         accept: "application/json",
@@ -546,6 +590,7 @@ test("the release register enforces its exact current phase and preserves histor
         containsAccountIdentity: false,
         containsBrowserFingerprint: false,
         containsProviderCredential: false,
+        discardedEdgeCookie: "cf_clearance",
       },
       admission: {
         globalPerUtcDay: 30,
@@ -560,8 +605,10 @@ test("the release register enforces its exact current phase and preserves histor
         usesIpAddress: false,
         usesBrowserFingerprint: false,
         storesSubmittedContentOrResult: false,
-        maximumProviderCallsPerAdmittedRequest: 32,
-        maximumProviderCallsFromAdmittedRequestsPerUtcDay: 960,
+        maximumProviderCallsPerAdmittedRequest: 64,
+        maximumProviderCallsFromAdmittedRequestsPerUtcDay: 1920,
+        deployedEdgeExternalCallsPerRequest: 50,
+        maximumExternalCallsFromThirtyOrdinaryAdmissions: 1500,
       },
       retry: false,
       fallback: false,
@@ -569,23 +616,27 @@ test("the release register enforces its exact current phase and preserves histor
   );
   assert.equal(capability.provider.endpoint, "https://router.huggingface.co/v1/chat/completions");
   assert.equal(capability.provider.verificationEndpoint, "https://router.huggingface.co/v1/chat/completions");
-  assert.equal(capability.provider.verificationRequestModel, "meta-llama/Llama-3.3-70B-Instruct:ovhcloud");
+  assert.equal(capability.provider.verificationRequestModel, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
   assert.equal(capability.provider.generatorModel, "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra");
-  assert.equal(capability.provider.verifierModel, "meta-llama/Llama-3.3-70B-Instruct:ovhcloud");
+  assert.equal(capability.provider.earlierDisclosureGenerator, "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail");
+  assert.equal(capability.provider.verifierModel, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
   assert.equal(capability.provider.certificationEndpoint, "https://router.huggingface.co/v1/chat/completions");
-  assert.equal(capability.provider.certificationRequestModel, "meta-llama/Llama-3.3-70B-Instruct:ovhcloud");
+  assert.equal(capability.provider.certificationRequestModel, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
   assert.equal(capability.provider.verificationResponseFormat, "json_schema");
   assert.equal(capability.provider.verificationSchemaStrict, true);
   assert.equal(capability.provider.certificationResponseFormat, "json_schema");
   assert.equal(capability.provider.certificationSchemaStrict, true);
   assert.deepEqual(capability.provider.stageCallTimeoutsMs, {
-    analysis: 120_000,
+    analysis: 300_000,
     candidate: 120_000,
     verification: 180_000,
     certification: 120_000,
     repair: 120_000,
   });
-  assert.equal(capability.provider.maximumCallTimeoutMs, 180_000);
+  assert.equal(capability.provider.maximumCallTimeoutMs, 300_000);
+  assert.equal(capability.provider.defaultCallLimit, 32);
+  assert.equal(capability.provider.callLimit, 64);
+  assert.deepEqual(capability.provider.longJobPolicy, { minimumWords: 500, minimumBatches: 7, providerCallLimit: 64 });
   assert.deepEqual(capability.provider.stageMaximumOutputTokens, {
     analysis: 2_048,
     candidate: 800,
@@ -594,21 +645,21 @@ test("the release register enforces its exact current phase and preserves histor
     repair: 800,
   });
   assert.equal(capability.provider.maximumRequestedOutputTokensPerCall, 2_048);
-  assert.equal(capability.provider.maximumRequestedOutputTokensPerAdmittedRequest, 65_536);
+  assert.equal(capability.provider.maximumRequestedOutputTokensPerAdmittedRequest, 131_072);
   assert.equal(
     capability.provider.maximumRequestedOutputTokensFromAdmittedRequestsPerUtcDay,
-    1_966_080,
+    3_932_160,
   );
   assert.equal(
     capability.provider.maximumRequestedOutputTokensFromOneCooperatingBrowserCookieJarPerUtcDay,
-    196_608,
+    393_216,
   );
   assert.equal(capability.provider.historicalByteEquivalenceEstablished, false);
   assert.equal(register.artifactSet.historicalBrowserLocalArtifacts.status, "historical-inactive");
   assert.deepEqual(register.artifactSet.llamaTerms.active, {
   "status": "active",
   "version": "Llama 3.3",
-  "model": "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+  "model": "meta-llama/Llama-3.3-70B-Instruct:coreweave",
   "modelRepository": "https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct",
   "modelRepositoryRevision": "6f6073b423013f6a7d4d9f39144961bfbfbc386b",
   "modelRepositoryRevisionUrl": "https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct/tree/6f6073b423013f6a7d4d9f39144961bfbfbc386b",
@@ -672,7 +723,7 @@ test("the release register enforces its exact current phase and preserves histor
     register.artifactSet.llamaBehaviorEvaluation.targetVerifier.modelRepositoryRevision,
     register.artifactSet.llamaTerms.active.modelRepositoryRevision,
   );
-  assert.equal(register.artifactSet.llamaBehaviorEvaluation.evidenceResetAt, "2026-11-02");
+  assert.equal(register.artifactSet.llamaBehaviorEvaluation.evidenceResetAt, "2026-11-20");
   assert.match(register.artifactSet.llamaBehaviorEvaluation.evidenceResetReason, /another (?:model, )?provider or serving revision/iu);
   assert.equal(register.artifactSet.llamaBehaviorEvaluation.exactModelExecutionPerformed, false);
   assert.deepEqual(register.artifactSet.llamaBehaviorEvaluation.historicalEvaluationRecord, {
@@ -738,7 +789,7 @@ test("the release register enforces its exact current phase and preserves histor
       gate.historicalInactiveRecord.verbatimSha256,
     );
     assert.ok(gate.activeEvidence.length > 0);
-    assert.match(gate.activeCurrentEvidence, /Source/u);
+    assert.match(gate.activeCurrentEvidence, /source/iu);
   }
   assert.match(register.gates.find(({ id }) => id === "GATE-02").currentEvidence, /actions\/runs\/34320931448/u);
   assert.match(register.gates.find(({ id }) => id === "GATE-06").currentEvidence, /actions\/runs\/34325228788/u);
@@ -990,6 +1041,193 @@ test("qualified browser evidence binds one strict bundle path, digest, and every
   );
 });
 
+async function sourceCarryFixture() {
+  const register = await releaseRegister();
+  const carry = register.authority.browserEvidenceSourceCarry;
+  assert.equal(carry?.format, "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1");
+  const paths = [...register.authority.qualifiedSourceSet.files];
+  for (const tree of register.authority.qualifiedSourceSet.trees) {
+    paths.push(...(await qualifiedFilesBelow(join(root, tree), tree)).map((path) => relative(root, path).split("\\").join("/")));
+  }
+  paths.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  const files = await Promise.all(paths.map(async (path) => ({ path, bytes: await readFile(join(root, path)) })));
+  const proofBytes = await readFile(join(root, carry.proof.path));
+  return { register, record: register.authority.browserEvidence, files, proofBytes };
+}
+
+function carryFingerprint(files) {
+  const hash = createHash("sha256").update("TEXT_TO_LATTICE_QUALIFIED_SOURCE_SET_V1\0");
+  for (const { path, bytes } of files) hash.update(`${Buffer.byteLength(path)}\0${path}\0${bytes.length}\0`).update(bytes).update("\0");
+  return hash.digest("hex");
+}
+
+function repinCarryProof(fixture, proof) {
+  fixture.proofBytes = Buffer.from(`${JSON.stringify(proof, null, 2)}\n`);
+  fixture.register.authority.browserEvidenceSourceCarry.proof.bytes = fixture.proofBytes.length;
+  fixture.register.authority.browserEvidenceSourceCarry.proof.sha256 = sha256(fixture.proofBytes);
+}
+
+function checkSourceCarry(fixture) {
+  return verifyBrowserEvidenceSourceCarry(fixture.register, fixture.record, fixture.files, fixture.proofBytes);
+}
+
+test("one-release source carry independently binds the unchanged original proof and both source fingerprints", async () => {
+  const fixture = await sourceCarryFixture();
+  const result = checkSourceCarry(fixture);
+  assert.equal(result.capturedCommit, "6166a3f430338331ca3f0336450e500571cbb896");
+  assert.equal(result.capturedSourceSetSha256, "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa");
+  assert.equal(result.currentSourceSetSha256, carryFingerprint(fixture.files));
+  assert.notEqual(result.currentSourceSetSha256, result.capturedSourceSetSha256);
+  assert.equal(fixture.files.length, 267);
+  assert.equal(sha256(await readFile(join(root, fixture.record.path))), result.evidenceSha256);
+});
+
+test("one-release source carry pins the approved editorial page even when changed bytes are repinned", async () => {
+  const pagePath = "app/projects/lattice/text-to-lattice/page.tsx";
+  const beforeSha256 = "1c64e9eb0fad6de81fecd8702d4adc2a6167fbd68a98246d9b385f58002518c8";
+  const afterSha256 = "514d83852ce23b99961457fb33ee63d518383aab24c6ce495228aa37023a1b34";
+  const accepted = await sourceCarryFixture();
+  const acceptedProof = JSON.parse(accepted.proofBytes);
+  const pageException = acceptedProof.exceptions.find(({ path }) => path === pagePath);
+  assert.equal(pageException.beforeSha256, beforeSha256);
+  assert.deepEqual(Object.keys(pageException).sort(), ["afterSha256", "beforeSha256", "path"]);
+  assert.equal(pageException.afterSha256, afterSha256);
+  assert.equal(sha256(accepted.files.find(({ path }) => path === pagePath).bytes), afterSha256);
+  assert.doesNotThrow(() => checkSourceCarry(accepted));
+  for (const change of [
+    (bytes) => Buffer.concat([bytes, Buffer.from("\n// unapproved editorial change\n")]),
+    (bytes) => Buffer.from(bytes.toString("utf8").replace("/api/lattice", "/api/other")),
+  ]) {
+    const fixture = await sourceCarryFixture();
+    const file = fixture.files.find(({ path }) => path === pagePath);
+    file.bytes = change(file.bytes);
+    assert.notEqual(sha256(file.bytes), afterSha256);
+    const current = carryFingerprint(fixture.files);
+    fixture.register.authority.qualifiedSourceSet.sha256 = current;
+    fixture.register.authority.browserEvidenceSourceCarry.currentSourceSetSha256 = current;
+    const proof = JSON.parse(fixture.proofBytes);
+    proof.exceptions.find(({ path }) => path === pagePath).afterSha256 = sha256(file.bytes);
+    repinCarryProof(fixture, proof);
+    assert.throws(() => checkSourceCarry(fixture), /editorial page must match the frozen owner-approved after bytes/u);
+  }
+});
+
+test("one-release source carry refuses unrelated bytes even after repinning the current fingerprint", async () => {
+  for (const path of ["app/resume/ResumeProjects.tsx", ".github/workflows/pages.yml", "workers/text-to-lattice-api/worker.js"]) {
+    const fixture = await sourceCarryFixture();
+    const file = fixture.files.find((entry) => entry.path === path);
+    assert.ok(file, path);
+    file.bytes = Buffer.concat([file.bytes, Buffer.from("\n// unapproved change\n")]);
+    const current = carryFingerprint(fixture.files);
+    fixture.register.authority.qualifiedSourceSet.sha256 = current;
+    fixture.register.authority.browserEvidenceSourceCarry.currentSourceSetSha256 = current;
+    assert.throws(() => checkSourceCarry(fixture), /unaffected captured source byte or path|exact approved before and after bytes/u, path);
+  }
+});
+
+test("the editorial extension pins the reviewed workflow and authored documentation after independent repinning", async () => {
+  for (const path of [".github/workflows/pages.yml", "app/content/projectDocuments.js", "app/projects/[slug]/page.tsx", "app/resume/ResumeProjects.tsx", "app/globals.css", "tests/lattice-service-view.test.mjs"]) {
+    const fixture = await sourceCarryFixture();
+    const file = fixture.files.find((entry) => entry.path === path);
+    file.bytes = Buffer.concat([file.bytes, Buffer.from("\n")]);
+    const current = carryFingerprint(fixture.files);
+    fixture.register.authority.qualifiedSourceSet.sha256 = current;
+    fixture.register.authority.browserEvidenceSourceCarry.currentSourceSetSha256 = current;
+    const proof = JSON.parse(fixture.proofBytes);
+    proof.exceptions.find((entry) => entry.path === path).afterSha256 = sha256(file.bytes);
+    repinCarryProof(fixture, proof);
+    assert.throws(() => checkSourceCarry(fixture), /frozen approved publication bytes/u);
+  }
+});
+
+test("one-release source carry refuses missing, extra, renamed or reordered source paths", async () => {
+  for (const mutate of [
+    (files) => files.pop(),
+    (files) => files.push({ path: "tests/unapproved.test.mjs", bytes: Buffer.from("test") }),
+    (files) => { files[0].path += ".renamed"; },
+    (files) => files.reverse(),
+  ]) {
+    const fixture = await sourceCarryFixture();mutate(fixture.files);
+    assert.throws(() => checkSourceCarry(fixture), /same sorted267 captured paths/u);
+  }
+});
+
+test("one-release source carry refuses widening, wildcard, duplicate and missing exceptions", async () => {
+  for (const mutate of [
+    (rows) => rows.push({ ...rows.find((row) => row.path === "tests/lattice-service-view.test.mjs"), path: "scripts/unapproved.mjs" }),
+    (rows) => { rows[0].path = "scripts/*"; },
+    (rows) => { rows[1] = { ...rows[0] }; },
+    (rows) => rows.pop(),
+  ]) {
+    const fixture = await sourceCarryFixture();const proof = JSON.parse(fixture.proofBytes);
+    mutate(proof.exceptions);repinCarryProof(fixture, proof);
+    assert.throws(() => checkSourceCarry(fixture), /exactly the approved file exceptions/u);
+  }
+});
+
+test("one-release source carry refuses changed beforeimages and stale allowed-file after digests", async () => {
+  for (const field of ["beforeSha256", "afterSha256"]) {
+    const fixture = await sourceCarryFixture();const proof = JSON.parse(fixture.proofBytes);
+    proof.exceptions[0][field] = "0".repeat(64);
+    repinCarryProof(fixture, proof);
+    assert.throws(() => checkSourceCarry(fixture), /before and after bytes|beforeimage/u, field);
+  }
+  const fixture = await sourceCarryFixture();
+  const injected = JSON.parse(fixture.proofBytes);
+  injected.exceptions[0].beforeBase64 = "unapproved";
+  repinCarryProof(fixture, injected);
+  assert.throws(() => checkSourceCarry(fixture), /exact typed fields/u);
+  repinCarryProof(fixture, { ...injected, exceptions: injected.exceptions.map(({ path, beforeSha256, afterSha256 }) =>
+    ({ path, beforeSha256, afterSha256 })) });
+  fixture.files.find(({ path }) => path === "tests/lattice-documentation.test.mjs").bytes = Buffer.from("different allowed-file bytes");
+  const current = carryFingerprint(fixture.files);
+  fixture.register.authority.qualifiedSourceSet.sha256 = current;
+  fixture.register.authority.browserEvidenceSourceCarry.currentSourceSetSha256 = current;
+  assert.throws(() => checkSourceCarry(fixture), /exact approved before and after bytes/u);
+});
+
+test("one-release source carry refuses altered proof identity, appendix custody and unknown fields", async () => {
+  for (const field of ["authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256"]) {
+    const fixture = await sourceCarryFixture();fixture.register.authority.browserEvidenceSourceCarry[field] = "changed";
+    assert.throws(() => checkSourceCarry(fixture), /approved original729 proof/u, field);
+  }
+  for (const field of ["path", "bytes", "sha256"]) {
+    const fixture = await sourceCarryFixture();fixture.register.authority.browserEvidenceSourceCarry.proof[field] = field === "bytes" ? 1 : "changed";
+    assert.throws(() => checkSourceCarry(fixture), /fixed path, byte count and SHA-256/u, field);
+  }
+  const fixture = await sourceCarryFixture();const proof = JSON.parse(fixture.proofBytes);proof.additionalAllowance = true;repinCarryProof(fixture, proof);
+  assert.throws(() => checkSourceCarry(fixture), /exact typed fields/u);
+});
+
+test("one-release source carry retains strict bundle rejection and cannot qualify a held release", async () => {
+  const fixture = await sourceCarryFixture();let strictCalls = 0;
+  await assert.rejects(verifyBrowserEvidenceAuthority(fixture.register, verifyReleaseStatusState(fixture.register), async () => {
+    strictCalls += 1;throw new Error("original strict proof refused");
+  }), /bundle failed strict validation: original strict proof refused/u);
+  assert.equal(strictCalls, 1);
+  const held = heldRegisterFixture(fixture.register);
+  held.authority.browserEvidenceSourceCarry = fixture.register.authority.browserEvidenceSourceCarry;
+  await assert.rejects(verifyBrowserEvidenceAuthority(held), /only for the approved qualified release/u);
+});
+
+test("one-release qualification summary requires the exact history and refuses stale live prose", async () => {
+  const register = await releaseRegister();
+  const current = await readFile(join(root, "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"));
+  const history = await readFile(join(root, "docs/release-evidence/text-to-lattice/qualification-history-2026-11-23.md"));
+  const canonicalRegister = await readFile(registerPath);
+  assert.doesNotThrow(() => verifyQualificationHistory(register, current, history));
+  assert.doesNotThrow(() => verifyEnabledPublicationCopy(publishedDossierPath, current, current, canonicalRegister, history));
+  assert.throws(() => verifyQualificationHistory(register, current, undefined), /complete pinned b211 dossier/u);
+  const changed = Buffer.from(history);changed[100] ^= 1;
+  assert.throws(() => verifyQualificationHistory(register, current, changed), /complete pinned b211 dossier/u);
+  assert.throws(() => verifyQualificationHistory(register, Buffer.from(current.toString().replace("**Technical history:**", "History omitted")), history), /exact technical history/u);
+  for (const claim of staleEnabledClaims) {
+    const stale = Buffer.concat([Buffer.from(`Current decision: ${claim}.\n`), current]);
+    assert.throws(() => verifyQualificationHistory(register, stale, history), /stale held-gate copy/u);
+    assert.throws(() => verifyEnabledPublicationCopy(publishedDossierPath, stale, stale, canonicalRegister, history), /stale held-gate copy/u);
+  }
+});
+
 test("the active remote gate contract is semantic and historical evidence is tamper-evident", async () => {
   const register = await releaseRegister();
   const gate02 = register.gates.find(({ id }) => id === "GATE-02");
@@ -1001,6 +1239,11 @@ test("the active remote gate contract is semantic and historical evidence is tam
   pendingGate02.status = "satisfied-in-production";
   const pendingGate03 = structuredClone(gate03);
   pendingGate03.status = "satisfied-in-production";
+  for (const fixture of [pendingGate02, pendingGate03]) {
+    const prior = register.priorOVHReviewRolesBeforeDeepInfraMigration.gates.find(({ id }) => id === fixture.id);
+    fixture.activeCurrentEvidence = prior.activeCurrentEvidence;
+    fixture.activeEvidence = structuredClone(prior.activeEvidence);
+  }
   const pendingGate06 = structuredClone(gate06);
   pendingGate06.status = "post-deployment-verification";
   assert.doesNotThrow(() => verifyLifecycleGateContract(pendingGate02, pendingGate03, pendingGate06, "qualification-pending"));
@@ -1026,6 +1269,78 @@ test("the active remote gate contract is semantic and historical evidence is tam
   const leakedLegacyAssumption = structuredClone(gate06);
   leakedLegacyAssumption.followUp += " Reacquire a lease.";
   assert.throws(() => verifyLifecycleGateContract(gate02, gate03, leakedLegacyAssumption, phase), /active remote requirement contains a browser-local lease assumption/u);
+});
+
+test("changed DeepInfra governance preserves exact OVH history and reopens production gates", async () => {
+  const register = await releaseRegister();
+  assert.doesNotThrow(() => verifyHistoricalOvhProviderEvidence(register));
+  const prior = register.priorOVHReviewRolesBeforeDeepInfraMigration;
+  assert.equal(prior.activeCapability.provider.verifierModel, "meta-llama/Llama-3.3-70B-Instruct:ovhcloud");
+  assert.deepEqual(prior.gates.map(({ id, status }) => [id, status]), [
+    ["GATE-02", "satisfied-in-production"],
+    ["GATE-03", "satisfied-in-production"],
+    ["GATE-06", "post-deployment-verification"],
+  ]);
+  const changed = structuredClone(register);
+  changed.priorOVHReviewRolesBeforeDeepInfraMigration.gates[0].activeCurrentEvidence += " altered";
+  assert.throws(() => verifyHistoricalOvhProviderEvidence(changed), /exact pre-migration record/u);
+  const missing = structuredClone(register);
+  delete missing.priorOVHReviewRolesBeforeDeepInfraMigration;
+  assert.throws(() => verifyHistoricalOvhProviderEvidence(missing), /exact pre-migration record/u);
+  const phase = verifyReleaseStatusState(register);
+  for (const id of ["GATE-02", "GATE-03", "GATE-06"]) {
+    const expected = id !== "GATE-06" || phase.qualified ? "satisfied-in-production" : phase.held ? "open-release-blocker" : "post-deployment-verification";
+    assert.equal(register.gates.find((gate) => gate.id === id).status, expected);
+  }
+  const gates = (id) => register.gates.find((gate) => gate.id === id);
+  assert.doesNotThrow(() => verifyLifecycleGateContract(gates("GATE-02"), gates("GATE-03"), gates("GATE-06"), phase.releasePhase));
+});
+
+test("CoreWeave governance preserves authenticated DeepInfra history and current phase", async () => {
+  const register = await releaseRegister();
+  assert.doesNotThrow(() => verifyHistoricalDeepInfraProviderEvidence(register));
+  assert.doesNotThrow(() => verifyCoreWeaveReviewSelection(register));
+  const prior = register.priorDeepInfraReviewRolesBeforeCoreWeaveMigration;
+  assert.equal(prior.provider.verifierModel, "meta-llama/Llama-3.3-70B-Instruct:deepinfra");
+  assert.equal(register.artifactSet.activeCapability.provider.verifierModel, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
+  assert.doesNotThrow(() => verifyHistoricalCoreWeaveEnvelopeEvidence(register));
+  assert.equal(register.priorCoreWeaveStrictEnvelopeBeforeRun473Correction.reviewSelection.currentReviewAllowsAuxiliaryNullMetadata, false);
+  assert.equal(register.coreWeaveReviewRoleSelection.currentReviewNullableMetadataMode, "joint-literal-null-only");
+  assert.deepEqual(register.coreWeaveReviewRoleSelection.currentReviewNullableMetadataFields, ["reasoning", "refusal"]);
+  assert.deepEqual(prior.activeGateEvidence.map(({ id, status, acceptanceBasis }) => [id, status, acceptanceBasis]), [
+    ["GATE-02", "open-release-blocker", null], ["GATE-03", "open-release-blocker", null], ["GATE-06", "open-release-blocker", null],
+  ]);
+  const changed = structuredClone(register);
+  changed.priorDeepInfraReviewRolesBeforeCoreWeaveMigration.provider.verifierModel += " altered";
+  assert.throws(() => verifyHistoricalDeepInfraProviderEvidence(changed), /authenticated pre-CoreWeave/u);
+  const evidence = structuredClone(register);
+  evidence.gates.find(({ id }) => id === "GATE-02").activeEvidence[0] += " altered";
+  assert.throws(() => verifyHistoricalDeepInfraProviderEvidence(evidence), /historical DeepInfra active evidence/u);
+  const missing = structuredClone(register);
+  delete missing.priorDeepInfraReviewRolesBeforeCoreWeaveMigration;
+  assert.throws(() => verifyHistoricalDeepInfraProviderEvidence(missing), /authenticated pre-CoreWeave/u);
+  const relaxed = structuredClone(register);
+  delete relaxed.coreWeaveReviewRoleSelection.currentReviewNullableMetadataMode;
+  assert.throws(() => verifyCoreWeaveReviewSelection(relaxed), /exact observed joint-null profile/u);
+  const partial = structuredClone(register);
+  partial.coreWeaveReviewRoleSelection.currentReviewNullableMetadataFields = ["reasoning"];
+  assert.throws(() => verifyCoreWeaveReviewSelection(partial), /exact observed joint-null profile/u);
+  const broader = structuredClone(register);
+  broader.coreWeaveReviewRoleSelection.currentReviewNullableMetadataFields.push("audio");
+  assert.throws(() => verifyCoreWeaveReviewSelection(broader), /exact observed joint-null profile/u);
+  const strictHistory = structuredClone(register);
+  strictHistory.priorCoreWeaveStrictEnvelopeBeforeRun473Correction.reviewSelection.currentReviewAllowsAuxiliaryNullMetadata = true;
+  assert.throws(() => verifyHistoricalCoreWeaveEnvelopeEvidence(strictHistory), /strict policy and failed original/u);
+  const failedOriginal = structuredClone(register);
+  failedOriginal.run473CoreWeaveStoppedReviewEnvelopeFailure.acceptedTransformations = 1;
+  assert.throws(() => verifyHistoricalCoreWeaveEnvelopeEvidence(failedOriginal), /strict policy and failed original/u);
+  const phase = verifyReleaseStatusState(register);
+  for (const id of ["GATE-02", "GATE-03", "GATE-06"]) {
+    const expected = id !== "GATE-06" || phase.qualified ? "satisfied-in-production" : phase.held ? "open-release-blocker" : "post-deployment-verification";
+    const gate = register.gates.find((row) => row.id === id);
+    assert.equal(gate.status, expected);
+    assert.equal(gate.acceptanceBasis, null);
+  }
 });
 
 test("the source release verifier accepts the exact current phase record", async () => {
@@ -1065,6 +1380,14 @@ test("the held-site validator rejects executable bypasses outside the résumé",
   await withHeldSiteFixture(
     (site) => appendToHtml(route(site), '<script>const model="Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra"</script>'),
     /contains Qwen\/Qwen3-235B-A22B-Instruct-2507:deepinfra/u,
+  );
+  await withHeldSiteFixture(
+    (site) => appendToHtml(route(site), '<script>const model="Qwen/Qwen3-235B-A22B-Instruct-2507:parasail"</script>'),
+    /contains Qwen\/Qwen3-235B-A22B-Instruct-2507:parasail/u,
+  );
+  await withHeldSiteFixture(
+    (site) => appendToHtml(route(site), '<script>const model="Qwen/Qwen3-235B-A22B-Instruct-2507:venice"</script>'),
+    /contains Qwen\/Qwen3-235B-A22B-Instruct-2507:venice/u,
   );
   await withHeldSiteFixture(
     (site) => appendToHtml(route(site), '<script>fetch("/api/lattice")</script>'),
@@ -1138,4 +1461,98 @@ test("the held-site validator rejects executable bypasses outside the résumé",
     (site) => appendToHtml(route(site), '<style>.preview { background: url("https://huggingface.co/mlc-ai/Llama-3.2-3B-Instruct-q4f16_1-MLC/resolve/model.safetensors"); }</style>'),
     /contains huggingface\.co\/mlc-ai\/Llama-3\.2-3B-Instruct-q4f16_1-MLC\/resolve\//u,
   );
+});
+
+test("qualified release retains the operator-ended browser mode and rejects omitted or contradictory authority", async () => {
+  const register = qualifyRegister(await releaseRegister());
+  const fixture = browserEvidenceFixture(register.authority.qualifiedSourceSet.sha256);
+  fixture.evidence.deployment.qualification_expires_at = null;
+  fixture.evidence.deployment.qualification_mode = "operator-ended";
+  fixture.record.qualificationExpiresAt = null;
+  fixture.record.qualificationMode = "operator-ended";
+  register.authority.browserEvidence = structuredClone(fixture.record);
+  const verifyBundle = async () => fixture.bundle;
+  await assert.doesNotReject(verifyBrowserEvidenceAuthority(register, verifyReleaseStatusState(register), verifyBundle));
+  for (const change of [v => delete v.qualificationMode, v => v.qualificationMode = "timed", v => v.qualificationExpiresAt = "2099-01-01T00:00:00.000Z"]) {
+    const invalid = structuredClone(register); change(invalid.authority.browserEvidence);
+    await assert.rejects(verifyBrowserEvidenceAuthority(invalid, verifyReleaseStatusState(invalid), verifyBundle), /qualificationMode|qualificationExpiresAt/u);
+  }
+  delete fixture.evidence.deployment.qualification_mode;
+  await assert.rejects(verifyBrowserEvidenceAuthority(register, verifyReleaseStatusState(register), verifyBundle), /qualificationMode/u);
+});
+
+
+test("manual Parasail generation preserves standard history and forbids request-level substitution", async () => {
+  const register = JSON.parse(await readFile(registerPath, "utf8"));
+  assert.doesNotThrow(() => verifyParasailGenerationSelection(register));
+  for (const mutate of [
+    r => { r.parasailGenerationBackupSelection.selectedGeneratorModel = "Qwen/another-model:parasail"; },
+    r => { r.parasailGenerationBackupSelection.standardGeneratorModel = "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail"; },
+    r => { r.parasailGenerationBackupSelection.requestLevelFallback = true; },
+    r => { r.parasailGenerationBackupSelection.requestLevelSecondRoute = true; },
+    r => { r.parasailGenerationBackupSelection.automaticRetry = true; },
+    r => { r.parasailGenerationBackupSelection.reviewModel = "meta-llama/Llama-3.3-70B-Instruct:parasail"; },
+    r => { r.parasailGenerationBackupSelection.backendEvidenceScope = "current-backup-qualified"; },
+  ]) {
+    const changed = structuredClone(register); mutate(changed);
+    assert.throws(() => verifyParasailGenerationSelection(changed), /manual Parasail backup/u);
+  }
+  const history = structuredClone(register);
+  history.priorStandardGenerationBeforeParasailBackup.provider.generatorModel += " changed";
+  assert.throws(() => verifyParasailGenerationSelection(history), /historical standard-generation/u);
+  const gateHistory = structuredClone(register);
+  gateHistory.gates.find(({ id }) => id === "GATE-02").requirement += " changed";
+  assert.throws(() => verifyParasailGenerationSelection(gateHistory), /gate history/u);
+});
+
+
+test("manual Venice third backup authenticates its decision and the preserved Parasail history", async () => {
+  const register = JSON.parse(await readFile(registerPath, "utf8"));
+  assert.doesNotThrow(() => verifyVeniceGenerationSelection(register));
+  for (const mutate of [
+    r => { delete r.veniceGenerationThirdBackupSelection; },
+    r => { r.veniceGenerationThirdBackupSelection.selectedGeneratorModel = "Qwen/another-model:venice"; },
+    r => { r.veniceGenerationThirdBackupSelection.standardGeneratorModel += " changed"; },
+    r => { r.veniceGenerationThirdBackupSelection.previousBackupGeneratorModel += " changed"; },
+    r => { r.veniceGenerationThirdBackupSelection.ownerDesignation = "automatic fallback"; },
+    r => { r.veniceGenerationThirdBackupSelection.ownerChoice.sha256 = "0".repeat(64); },
+    r => { r.veniceGenerationThirdBackupSelection.requestLevelFallback = true; },
+    r => { r.veniceGenerationThirdBackupSelection.requestLevelSecondRoute = true; },
+    r => { r.veniceGenerationThirdBackupSelection.automaticRetry = true; },
+    r => { r.veniceGenerationThirdBackupSelection.reviewModel = "meta-llama/Llama-3.3-70B-Instruct:venice"; },
+    r => { r.veniceGenerationThirdBackupSelection.backendEvidenceScope = "current-backup-qualified"; },
+    r => { r.veniceGenerationThirdBackupSelection.privacyTier = "zero-retention"; },
+    r => { r.veniceGenerationThirdBackupSelection.computePartner = "known"; },
+    r => { r.veniceGenerationThirdBackupSelection.possibleComputePartnerRecipient = false; },
+    r => { r.artifactSet.activeCapability.alternateProviderFallback = true; },
+  ]) {
+    const changed = structuredClone(register); mutate(changed);
+    assert.throws(() => verifyVeniceGenerationSelection(changed), /manual Venice third backup/u);
+  }
+  for (const mutate of [
+    r => { r.priorParasailGenerationBeforeVeniceBackup.provider.generatorModel += " changed"; },
+    r => { r.parasailGenerationBackupSelection.claimBoundary += " changed"; },
+  ]) {
+    const changed = structuredClone(register); mutate(changed);
+    assert.throws(() => verifyVeniceGenerationSelection(changed), /historical Parasail selection/u);
+  }
+  const gateHistory = structuredClone(register);
+  gateHistory.gates.find(({ id }) => id === "GATE-02").requirement += " changed";
+  assert.throws(() => verifyVeniceGenerationSelection(gateHistory), /Parasail gate history/u);
+});
+
+test("the restored standard generator must match the active Worker and both CoreWeave review roles", async () => {
+  const register = JSON.parse(await readFile(registerPath, "utf8"));
+  assert.doesNotThrow(() => verifyStandardGenerationResumption(register));
+  for (const modify of [
+    r => { delete r.standardGenerationResumption; },
+    r => { r.artifactSet.activeCapability.provider.generatorModel = r.veniceGenerationThirdBackupSelection.selectedGeneratorModel; },
+    r => { r.standardGenerationResumption.previousGeneratorModel = r.parasailGenerationBackupSelection.selectedGeneratorModel; },
+    r => { r.artifactSet.activeCapability.provider.certificationRequestModel = r.standardGenerationResumption.generatorModel; },
+    r => { r.artifactSet.activeCapability.alternateProviderFallback = true; },
+  ]) {
+    const edited = structuredClone(register);
+    modify(edited);
+    assert.throws(() => verifyStandardGenerationResumption(edited), /standard DeepInfra generation/u);
+  }
 });

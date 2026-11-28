@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -17,7 +19,9 @@ import {
   secretBootstrapPlan,
 } from "../scripts/bootstrap-text-to-lattice-secrets.mjs";
 import {
+  confirmApiSecretInventory,
   installTextToLatticeApiSecretPlan,
+  publishedHeldVersion,
   textToLatticeApiSecretBootstrapPlan,
 } from "../scripts/bootstrap-text-to-lattice-api-secrets.mjs";
 import {
@@ -47,6 +51,14 @@ function workflowJob(workflow, name) {
     .exec(workflow)?.[1];
   assert.ok(block, `The actual workflow must contain ${name}.`);
   return block;
+}
+
+function workflowStep(job, name) {
+  const marker = `      - name: ${name}\n`;
+  const start = job.indexOf(marker);
+  assert.ok(start >= 0, `The actual workflow must contain ${name}.`);
+  const end = job.indexOf("\n      - ", start + marker.length);
+  return job.slice(start, end < 0 ? undefined : end);
 }
 
 function workflowJobGuard(workflow, name, context) {
@@ -90,6 +102,7 @@ function workflowGuardContext({
   restore = false,
   activate = false,
   deployServices = false,
+  visitorMode = false,
   event = "workflow_dispatch",
   ref = "refs/heads/main",
   results = {},
@@ -98,6 +111,7 @@ function workflowGuardContext({
     restore_text_to_lattice_qualification: restore,
     activate_text_to_lattice_qualification: activate,
     deploy_text_to_lattice_services: deployServices,
+    use_visitor_mode_for_g06: visitorMode,
   };
   let boundaryResult = ref === "refs/heads/main" ? "success" : "skipped";
   try {
@@ -108,13 +122,15 @@ function workflowGuardContext({
       LATTICE_RESTORE_QUALIFICATION: String(restore),
       LATTICE_ACTIVATE_QUALIFICATION: String(activate),
       LATTICE_DEPLOY_SERVICES: String(deployServices),
+      LATTICE_G06_VISITOR_MODE: String(visitorMode),
+      GITHUB_RUN_ATTEMPT: "1",
     });
   } catch {
     boundaryResult = "failure";
   }
   const names = ["publication-boundary", "build", "build_qualification_rollback", "deploy_held",
     "deploy_text_to_lattice_services", "deploy", "wait_for_text_to_lattice_qualification_expiry",
-    "restore_text_to_lattice_qualification_api", "expire_text_to_lattice_qualification_api"];
+    "restore_text_to_lattice_qualification_api", "expire_text_to_lattice_qualification_api", "enforce_text_to_lattice_held_api"];
   const needs = Object.fromEntries(names.map((name) => [name, {
     result: results[name] ?? (name === "publication-boundary" ? boundaryResult : "skipped"),
     outputs: {},
@@ -124,7 +140,7 @@ function workflowGuardContext({
     held_pages_artifact_id: "123", held_pages_artifact_sha256: "a".repeat(64),
   };
   needs.deploy_text_to_lattice_services.outputs.qualification_cleanup_at = "2026-09-14T17:24:00.000Z";
-  for (const name of ["restore_text_to_lattice_qualification_api", "expire_text_to_lattice_qualification_api"]) {
+  for (const name of ["restore_text_to_lattice_qualification_api", "expire_text_to_lattice_qualification_api", "enforce_text_to_lattice_held_api"]) {
     needs[name].outputs = { rollback_authorized: "true", held_api_verified: "true" };
   }
   return { github: { ref, event_name: event, event: { head_commit: { message: "" } } }, inputs, needs };
@@ -311,7 +327,7 @@ test("the Pages graph branches explicitly across held, qualification, and qualif
     /release_phase == 'held' &&[\s\S]*?needs\.deploy_held\.result == 'success'[\s\S]*?github\.event_name == 'push' &&[\s\S]*?contains\(github\.event\.head_commit\.message, '\[deploy-text-to-lattice-services\]'\)[\s\S]*?github\.event_name == 'workflow_dispatch' &&[\s\S]*?inputs\.deploy_text_to_lattice_services == true[\s\S]*?release_phase == 'qualification-pending' &&[\s\S]*?github\.event_name == 'workflow_dispatch' &&[\s\S]*?inputs\.activate_text_to_lattice_qualification == true[\s\S]*?release_phase == 'qualified'/u,
   );
   assert.equal(
-    [...workflow.matchAll(/github\.event_name == 'push'/gu)].length,
+    [...workflowJob(workflow, "deploy_text_to_lattice_services").matchAll(/github\.event_name == 'push'/gu)].length,
     1,
   );
   assert.match(workflow, /workers\/text-to-lattice-api\/wrangler\.jsonc/u);
@@ -402,7 +418,7 @@ test("the service graph proves held publication, qualifies reversibly, and resto
   const policyDeploy = workflow.indexOf("Deploy résumé response policy");
   const deploymentInspect = workflow.indexOf("Inspect deployed Worker versions");
   const preactivationRoutes = workflow.indexOf("Verify reversible preactivation route ownership");
-  const activeVersionRead = workflow.indexOf("read-text-to-lattice-active-version.mjs");
+  const activeVersionRead = workflow.indexOf("read-text-to-lattice-active-version.mjs --inspect-deployed", deploymentInspect);
   const activeVersionInspect = workflow.indexOf("wrangler versions view");
   const admissionEnvironment = workflow.indexOf("Verify deployed admission environment before live probes");
   const liveProbe = workflow.indexOf("Verify deployed Text to Lattice API boundary");
@@ -478,7 +494,7 @@ test("the service graph proves held publication, qualifies reversibly, and resto
   assert.match(admissionEnvironmentStep, /--output "\$RUNNER_TEMP\/text-to-lattice-deployment-evidence\/api-environment-before\.json"/u);
   assert.match(admissionEnvironmentStep, /if \[\[ "\$RELEASE_PHASE" != "qualified" \]\]; then[\s\S]*?--qualification-expires-at/u);
   assert.match(postLiveDeploymentStep, /CLOUDFLARE_ACCOUNT_ID:[\s\S]*?CLOUDFLARE_API_TOKEN:/u);
-  assert.match(postLiveDeploymentStep, /wrangler deployments status --json[\s\S]*?--config workers\/text-to-lattice-api\/wrangler\.jsonc[\s\S]*?text-to-lattice-api-deployment-after\.raw\.json/u);
+  assert.match(postLiveDeploymentStep, /--expected-deployment "\$RUNNER_TEMP\/text-to-lattice-api-deploy\.jsonl"[\s\S]*?--expected-upload "\$RUNNER_TEMP\/long-prose-upload\.jsonl"[\s\S]*?read-text-to-lattice-active-version\.mjs --inspect-deployed[\s\S]*?"\$\{EXPECTED\[@\]\}"[\s\S]*?--config workers\/text-to-lattice-api\/wrangler\.jsonc[\s\S]*?text-to-lattice-api-deployment-after\.raw\.json/u);
   assert.match(postLiveDeploymentStep, /wrangler versions view "\$API_VERSION_ID" --json/u);
   assert.match(postLiveDeploymentStep, /--api-version "\$RUNNER_TEMP\/text-to-lattice-api-version-after\.raw\.json"/u);
   assert.match(postLiveDeploymentStep, /--inspect-api-environment/u);
@@ -706,6 +722,140 @@ test("ordinary qualification activation preserves its build, service, deployment
   assert.equal(workflowJobGuard(workflow, "expire_text_to_lattice_qualification_pages", context), false);
 });
 
+test("operator-ended G06 activation completes without a timer or scheduled restoration", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const service = workflowJob(workflow, "deploy_text_to_lattice_services");
+  const expiry = workflowStep(service, "Establish the absolute bounded active-service expiry");
+  assert.match(expiry, /release_phase != 'qualified' && inputs\.use_visitor_mode_for_g06 != true/u);
+  const context = workflowGuardContext({ activate: true, visitorMode: true, results: {
+    build: "success", build_qualification_rollback: "success", deploy_text_to_lattice_services: "success", deploy: "success",
+  } });
+  for (const name of ["build", "build_qualification_rollback", "deploy_text_to_lattice_services", "deploy"]) {
+    assert.equal(workflowJobGuard(workflow, name, context), true, name);
+  }
+  // Even stale cleanup outputs or an unexpected prior success cannot select a timer.
+  context.needs.wait_for_text_to_lattice_qualification_expiry.result = "success";
+  context.needs.expire_text_to_lattice_qualification_api.result = "success";
+  for (const name of ["wait_for_text_to_lattice_qualification_expiry", "expire_text_to_lattice_qualification_api",
+    "expire_text_to_lattice_qualification_pages", "restore_text_to_lattice_qualification_api", "enforce_text_to_lattice_held_api"]) {
+    assert.equal(workflowJobGuard(workflow, name, context), false, name);
+  }
+  assert.match(service, /LATTICE_REQUIRE_ADMISSION_EVIDENCE: \$\{\{ needs\.publication-boundary\.outputs\.release_phase != 'qualified' \}\}/u);
+  assert.match(service, /LATTICE_CANARY_REQUEST_MODE: \$\{\{ inputs\.use_visitor_mode_for_g06 && 'auto' \|\| 'operative' \}\}/u);
+});
+
+test("operator-ended activation failure restores authenticated held Pages only after verified API enforcement", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const pagesJob = "expire_text_to_lattice_qualification_pages";
+  const enforcementJob = "enforce_text_to_lattice_held_api";
+  assert.ok(workflowJobNeeds(workflow, pagesJob).includes(enforcementJob));
+  for (const failed of ["deploy_text_to_lattice_services", "deploy"]) {
+    for (const result of ["failure", "cancelled"]) {
+      const context = workflowGuardContext({ activate: true, visitorMode: true, results: {
+        build: "success", build_qualification_rollback: "success", deploy_text_to_lattice_services: "success", deploy: "success",
+        [failed]: result,
+      } });
+      assert.equal(workflowJobGuard(workflow, enforcementJob, context), true);
+      assert.equal(workflowJobGuard(workflow, pagesJob, context), false, "API proof has not completed");
+      context.needs[enforcementJob].result = "success";
+      assert.equal(workflowJobGuard(workflow, pagesJob, context), true);
+      for (const field of ["rollback_authorized", "held_api_verified"]) {
+        context.needs[enforcementJob].outputs[field] = "false";
+        assert.equal(workflowJobGuard(workflow, pagesJob, context), false, field);
+        context.needs[enforcementJob].outputs[field] = "true";
+      }
+      for (const field of ["held_pages_artifact_id", "held_pages_artifact_sha256"]) {
+        const saved = context.needs.build_qualification_rollback.outputs[field];
+        context.needs.build_qualification_rollback.outputs[field] = "";
+        assert.equal(workflowJobGuard(workflow, pagesJob, context), false, field);
+        context.needs.build_qualification_rollback.outputs[field] = saved;
+      }
+      for (const apiResult of ["failure", "cancelled", "skipped"]) {
+        context.needs[enforcementJob].result = apiResult;
+        assert.equal(workflowJobGuard(workflow, pagesJob, context), false, apiResult);
+      }
+      context.needs[enforcementJob].result = "success";
+      context.inputs.use_visitor_mode_for_g06 = false;
+      assert.equal(workflowJobGuard(workflow, pagesJob, context), false, "no change to legacy failure routing");
+    }
+  }
+  const enforcement = workflowJob(workflow, enforcementJob);
+  assert.match(enforcement, /rollback_authorized: \$\{\{ steps\.current-main-before-enforced-api\.outcome == 'success' \}\}/u);
+  assert.match(enforcement, /held_api_verified: \$\{\{ steps\.enforced-held-api-verification\.outcome == 'success' \}\}/u);
+  assert.match(enforcement, /id: current-main-before-enforced-api[\s\S]*?verify-current-main-sha\.mjs[\s\S]*?workers\/text-to-lattice-api\/held\.js[\s\S]*?id: enforced-held-api-verification[\s\S]*?verify-text-to-lattice-held-api\.mjs/u);
+  assert.doesNotMatch(enforcement, /LATTICE_QUALIFICATION_MODE|LATTICE_QUALIFICATION_EXPIRES_AT|CANARY_REQUEST_MODE/u);
+});
+
+test("the complete deployment job dependency graph remains acyclic", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const names = [...workflow.slice(workflow.indexOf("\njobs:\n")).matchAll(/^ {2}([a-z][a-z_-]*):$/gmu)].map((match) => match[1]);
+  const visited = new Set();
+  function visit(name, ancestors = new Set()) {
+    assert.ok(names.includes(name), `Unknown job ${name}`);
+    assert.ok(!ancestors.has(name), `Dependency cycle at ${name}`);
+    if (visited.has(name)) return;
+    const job = workflowJob(workflow, name);
+    for (const dependency of /^ {4}needs:/mu.test(job) ? workflowJobNeeds(workflow, name) : []) {
+      visit(dependency, new Set([...ancestors, name]));
+    }
+    visited.add(name);
+  }
+  for (const name of names) visit(name);
+});
+
+test("actual deployment and all evidence shell invocations pass exclusive qualification arguments", async (context) => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const service = workflowJob(workflow, "deploy_text_to_lattice_services");
+  const scratch = await mkdtemp(resolve(tmpdir(), "lattice-workflow-mode-"));
+  context.after(() => rm(scratch, { recursive: true, force: true }));
+  const stepNames = ["Deploy bounded Text to Lattice API", "Verify deployed admission environment before live probes",
+    "Inspect API deployment after live verification", "Assemble sanitized Text to Lattice deployment evidence"];
+  assert.equal((service.match(/node scripts\/build-text-to-lattice-deployment-evidence\.mjs/gu) ?? []).length, 3,
+    "every environment prereq and final index call is exercised");
+  for (const [phase, visitorMode, expected] of [
+    ["qualification-pending", "true", "operator-ended"],
+    ["qualification-pending", "false", "timed"],
+    ["held", "false", "timed"],
+    ["qualified", "false", "production"],
+  ]) {
+    for (const [index, name] of stepNames.entries()) {
+      const step = workflowStep(service, name);
+      assert.ok(step.includes("LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}"));
+      const actualShell = step.split("        run: |\n")[1];
+      assert.ok(actualShell, name);
+      // Execute the real branching/argv with inert command substitutes only.
+      // No executable from the checkout or any deployment endpoint is invoked.
+      const script = actualShell.replace(/^ {10}/gmu, "")
+        .replaceAll("./workers/node_modules/.bin/wrangler", "recordWrangler")
+        .replace(/\$\{\{[^}]+\}\}/gu, "fixture-identity");
+      const callsPath = resolve(scratch, `${phase}-${visitorMode}-${index}.calls`);
+      execFileSync("bash", ["-e", "-o", "pipefail", "-c", `
+        record() { printf '%s\\0' "$@" >> "$CALLS"; printf '\\0' >> "$CALLS"; }
+        recordWrangler() { record wrangler "$@"; }
+        node() { record node "$@"; if [[ "$1" == scripts/read-text-to-lattice-active-version.mjs ]]; then printf 'fixture-version'; fi; }
+        ${script}
+      `], { cwd: scratch, env: { PATH: process.env.PATH, CALLS: callsPath, RUNNER_TEMP: scratch,
+        RELEASE_PHASE: phase, LATTICE_G06_VISITOR_MODE: visitorMode,
+        QUALIFICATION_EXPIRES_AT: "2026-09-14T17:30:00.000Z" }, timeout: 5000 });
+      const calls = (await readFile(callsPath, "utf8")).split("\0\0").filter(Boolean).map((row) => row.split("\0"));
+      const selected = index === 0 ? calls.filter((row) => row[0] === "wrangler")
+        : calls.filter((row) => row[1] === "scripts/build-text-to-lattice-deployment-evidence.mjs");
+      assert.equal(selected.length, 1, `${phase}/${name}: one actual operation`);
+      const args = selected[0];
+      if (index === 0) {
+        const vars = args.flatMap((value, i) => value === "--var" ? [args[i + 1]] : []);
+        assert.deepEqual(vars, expected === "operator-ended" ? ["LATTICE_QUALIFICATION_MODE:operator-ended"]
+          : expected === "timed" ? ["LATTICE_QUALIFICATION_EXPIRES_AT:2026-09-14T17:30:00.000Z"] : []);
+      } else {
+        assert.equal(args.includes("--qualification-mode"), expected === "operator-ended");
+        assert.equal(args.includes("--qualification-expires-at"), expected === "timed");
+        if (expected === "operator-ended") assert.equal(args[args.indexOf("--qualification-mode") + 1], "operator-ended");
+        if (expected === "timed") assert.equal(args[args.indexOf("--qualification-expires-at") + 1], "2026-09-14T17:30:00.000Z");
+      }
+    }
+  }
+});
+
 test("ordinary held and qualified publication guards retain their existing routes", async () => {
   const workflow = await readFile(workflowPath, "utf8");
   const held = workflowGuardContext({ phase: "held", results: { build: "success", deploy_held: "success" } });
@@ -734,6 +884,24 @@ test("manual and timed rollback retain current-main mutation guards and bounded 
   const pages = workflowJob(workflow, "expire_text_to_lattice_qualification_pages");
   assert.match(pages, /Require current main before bounded qualification Pages rollback[\s\S]*?verify-current-main-sha\.mjs[\s\S]*?actions\/deploy-pages@/u);
   assert.match(pages, /Retain verified qualification Pages restoration evidence[\s\S]*?steps\.restored-held-pages-verification\.outcome == 'success'[\s\S]*?held-pages\.json[\s\S]*?if-no-files-found: error[\s\S]*?retention-days: 7/u);
+});
+
+test("the visitor-mode canary opt-in belongs only to an original manual G06 activation", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
+  assert.match(workflow, /use_visitor_mode_for_g06:\n[^\n]+\n +required: false\n +default: false\n +type: boolean/u);
+  assert.ok(workflow.includes("LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}"));
+  assert.ok(workflow.includes("LATTICE_CANARY_REQUEST_MODE: ${{ inputs.use_visitor_mode_for_g06 && 'auto' || 'operative' }}"));
+  const activation = { LATTICE_G06_VISITOR_MODE: "true", LATTICE_ACTIVATE_QUALIFICATION: "true",
+    LATTICE_OPERATION_EVENT: "workflow_dispatch", LATTICE_OPERATION_REF: "refs/heads/main",
+    LATTICE_OPERATION_PHASE: "qualification-pending", GITHUB_RUN_ATTEMPT: "1" };
+  assert.equal(validateTextToLatticeQualificationOperation(activation), "ordinary");
+  for (const [field, values] of Object.entries({
+    LATTICE_OPERATION_EVENT: ["push"], LATTICE_OPERATION_REF: ["refs/heads/other"],
+    LATTICE_OPERATION_PHASE: ["held", "qualified"], LATTICE_ACTIVATE_QUALIFICATION: ["false"],
+    LATTICE_RESTORE_QUALIFICATION: ["true"], LATTICE_DEPLOY_SERVICES: ["true"], GITHUB_RUN_ATTEMPT: ["2"],
+  })) {
+    for (const value of values) assert.throws(() => validateTextToLatticeQualificationOperation({ ...activation, [field]: value }), /original G06 activation/u);
+  }
 });
 
 test("qualification operation validation accepts only exact exclusive restore flags and boundary", () => {
@@ -1116,6 +1284,75 @@ test("API secret bootstrap preserves the provider credential and generates only 
     ], { randomBytesImpl }),
     /malformed encrypted-binding inventory/u,
   );
+});
+
+test("bootstrap waits for both encrypted names when the script listing lags the published version", async () => {
+  const provider = { name: "HF_TOKEN", type: "secret_text" };
+  const visitor = { name: "VISITOR_COOKIE_SECRET", type: "secret_text" };
+  const id = "00000000-0000-4000-8000-000000000046";
+  const output = { type: "deploy", version: 1, worker_name: "hahdev-text-to-lattice-api", version_id: id };
+  const line = JSON.stringify(output);
+  assert.equal(publishedHeldVersion(line + "\n"), id);
+  assert.throws(() => publishedHeldVersion(line + "\n" + line), /exactly one version/u);
+  assert.throws(() => publishedHeldVersion(JSON.stringify({ ...output, worker_name: "different-worker" })), /exactly one version/u);
+  assert.throws(() => publishedHeldVersion(JSON.stringify({ ...output, version_id: [id] })), /exactly one version/u);
+  const snapshots = [[visitor], [provider, visitor]];
+  const waits = [];
+  const options = {
+    publishedVersion: () => id,
+    readVersion: requested => {
+      assert.equal(requested, id);
+      return { id, resources: { bindings: [provider, visitor] } };
+    },
+    readInventory: () => snapshots.shift(),
+    wait: ms => waits.push(ms),
+  };
+  const ready = await confirmApiSecretInventory([], options);
+  assert.deepEqual(textToLatticeApiSecretBootstrapPlan(ready), []);
+  assert.deepEqual(waits, [1000, 3000]);
+  assert.equal(await confirmApiSecretInventory(ready, {}), ready);
+  await assert.rejects(confirmApiSecretInventory([provider], {
+    ...options, readInventory: () => [provider],
+  }), /did not converge/u);
+  assert.deepEqual(waits.slice(2), [1000, 3000, 6000]);
+  await assert.rejects(confirmApiSecretInventory([], {
+    ...options, readVersion: () => ({ id, resources: { bindings: [visitor] } }),
+  }), /HF_TOKEN must be provisioned/u);
+  await assert.rejects(confirmApiSecretInventory([], {
+    ...options, readVersion: () => ({ id: "different-version", resources: { bindings: [provider, visitor] } }),
+  }), /did not match/u);
+  await assert.rejects(confirmApiSecretInventory([], {
+    ...options, readInventory: () => [provider, { name: "EXTRA", type: "secret_text" }],
+  }), /Unexpected encrypted binding/u);
+});
+
+test("only a corroborated missing visitor secret in the active held version can reach the installer", async () => {
+  const providerOnly = [{ name: "HF_TOKEN", type: "secret_text" }];
+  const complete = [...providerOnly, { name: "VISITOR_COOKIE_SECRET", type: "secret_text" }];
+  const options = {
+    publishedVersion: () => "held-version",
+    readVersion: id => ({ id, resources: { bindings: providerOnly } }),
+    readInventory: () => providerOnly,
+    readActiveVersion: () => "held-version",
+    wait: () => {},
+  };
+  assert.deepEqual(await confirmApiSecretInventory([], options), providerOnly);
+  await assert.rejects(confirmApiSecretInventory(providerOnly, {
+    ...options, readActiveVersion: () => "changed-version",
+  }), /changed before visitor-cookie/u);
+  await assert.rejects(confirmApiSecretInventory([], {
+    ...options, readVersion: id => ({ id, resources: { bindings: [...providerOnly, null] } }),
+  }), /did not match/u);
+  const final = { readInventory: () => complete, wait: () => {} };
+  assert.deepEqual(await confirmApiSecretInventory(providerOnly, final), complete);
+  await assert.rejects(confirmApiSecretInventory([], { ...final, readInventory: () => providerOnly }), /did not converge/u);
+});
+
+test("the deployment passes Wrangler's version record into bootstrap and retains an independently verified final inventory", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  assert.match(workflow, /WRANGLER_OUTPUT_FILE_PATH: \$\{\{ runner\.temp \}\}\/text-to-lattice-held-deploy\.jsonl/u);
+  assert.match(workflow, /--held-deployment "\$RUNNER_TEMP\/text-to-lattice-held-deploy\.jsonl"/u);
+  assert.match(workflow, /--read-final-inventory[\s\S]*?--config workers\/text-to-lattice-api\/wrangler\.jsonc[\s\S]*?text-to-lattice-api-secret-bindings\.raw\.json[\s\S]*?node scripts\/verify-text-to-lattice-secret-bindings\.mjs/u);
 });
 
 test("API secret bootstrap installs one generated visitor secret without exposing or replacing HF_TOKEN", () => {
@@ -1792,4 +2029,101 @@ test("frame qualification rejects drift in every critical header family", async 
       );
     });
   }
+});
+
+
+test("active deployment selection binds the deploy JSONL before and after unchanged live probes", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const bootstrap = workflow.slice(workflow.indexOf("- name: Bootstrap held Text to Lattice API surface"), workflow.indexOf("- name: Inspect Text to Lattice API encrypted binding names"));
+  const deploy = workflow.slice(workflow.indexOf("- name: Deploy bounded Text to Lattice API"), workflow.indexOf("- name: Require current main before response-policy deployment"));
+  const before = workflow.slice(workflow.indexOf("- name: Inspect deployed Worker versions"), workflow.indexOf("- name: Verify deployed admission environment before live probes"));
+  const after = workflow.slice(workflow.indexOf("- name: Inspect API deployment after live verification"), workflow.indexOf("- name: Require current main before legacy surface retirement"));
+  assert.ok(deploy.includes("WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/text-to-lattice-api-deploy.jsonl"));
+  for (const step of [before, after]) {
+    assert.ok(step.includes("read-text-to-lattice-active-version.mjs --inspect-deployed"));
+    assert.ok(step.includes('--expected-deployment "$RUNNER_TEMP/text-to-lattice-api-deploy.jsonl"'));
+    assert.ok(step.includes('--wrangler ./workers/node_modules/.bin/wrangler'));
+    assert.ok(step.includes('wrangler versions view "$API_VERSION_ID" --json'));
+  }
+  assert.ok(before.includes('if [[ "$RELEASE_PHASE" != "qualified" ]]; then'));
+  assert.ok(before.includes('--preceding-held-deployment "$RUNNER_TEMP/text-to-lattice-held-deploy.jsonl"'));
+  assert.match(bootstrap, /if \[\[ "\$LATTICE_G06_VISITOR_MODE" == "true" \]\]; then[\s\S]*?--capture-incumbent[\s\S]*?--output "\$RUNNER_TEMP\/text-to-lattice-before-bootstrap\.json"\s+fi\s+\.\/workers\/node_modules\/\.bin\/wrangler deploy/u);
+  assert.ok(before.includes('SELECTION_ARGUMENTS+=(--pre-bootstrap-incumbent "$RUNNER_TEMP/text-to-lattice-before-bootstrap.json")'));
+  assert.ok(!after.includes("--pre-bootstrap-incumbent"));
+  assert.ok(before.includes('--output "$RUNNER_TEMP/text-to-lattice-api-deployment.raw.json"'));
+  assert.ok(after.includes('--output "$RUNNER_TEMP/text-to-lattice-api-deployment-after.raw.json"'));
+  assert.ok(before.includes('--preceding-incumbent "$RUNNER_TEMP/text-to-lattice-api-incumbent.json"'));
+  assert.match(deploy, /else\s+node scripts\/read-text-to-lattice-active-version\.mjs --capture-incumbent[\s\S]*?--output "\$RUNNER_TEMP\/text-to-lattice-api-incumbent\.json"\s+\.\/workers\/node_modules\/\.bin\/wrangler deploy/u);
+  assert.ok(!after.includes("--preceding-"), "no post-probe settling or provider retry");
+});
+
+test("the verified Firefox result publication builds Pages without starting a service or held rollback", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
+  const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
+  context.github.event.before = "dd540e19ba89be7b36c1a7fa68491cdb48b8eaed";
+  context.github.event.head_commit.message = "Publish documentation [lattice-firefox-result-850]";
+  context.needs["publication-boundary"].outputs.documentation_only = "true";
+  assert.equal(workflowJobGuard(workflow, "deploy_text_to_lattice_services", context), false);
+  assert.equal(workflowJobGuard(workflow, "deploy", context), true);
+  context.needs.build.result = "failure";
+  assert.equal(workflowJobGuard(workflow, "deploy", context), false);
+  context.needs["publication-boundary"].result = "failure";
+  assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), false);
+  context.github.event.before = "another base";
+  assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), true);
+});
+
+test("long-prose update keeps the active release on build, model or publication failure", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
+  const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "failure" } });
+  context.github.event.head_commit.message = "Fit long prose [lattice-long-prose]";
+  for (const parent of ["c2db3959e9d226f90402efe6bc6a8255a3896861", "7ce989ba46c0e14fba91484df04a30992edf0999"]) {
+    context.github.event.before = parent;
+    for (const outcome of ["success", "failure"]) {
+      context.needs["publication-boundary"].result = outcome;
+      assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), false);
+    }
+  }
+  context.github.event.before = "unrelated";
+  assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), true);
+  const service = workflow.slice(workflow.indexOf("  deploy_text_to_lattice_services:\n"), workflow.indexOf("\n  deploy:\n"));
+  for (const [earlier, later] of [
+    ["--capture-incumbent", "wrangler versions upload"], ["wrangler versions upload", "--maintenance-traffic staged"],
+    ["--maintenance-traffic staged", "--maintenance-traffic candidate"],
+    ["--maintenance-traffic candidate", "Verify deployed Text to Lattice API boundary and response policy"],
+  ]) assert.ok(service.indexOf(earlier) >= 0 && service.indexOf(earlier) < service.indexOf(later));
+  assert.ok(!service.includes("--long-prose-candidate"));
+  assert.ok(service.includes("LATTICE_RETRY_MAINTENANCE_SMOKE: ${{ needs.publication-boundary.outputs.long_prose_update }}"));
+  assert.match(service, /id: held-api-rollback[\s\S]*?outputs\.long_prose_update != 'true'/u);
+  assert.match(workflow, /restore_long_prose_incumbent:[\s\S]*?needs: \[publication-boundary, deploy_text_to_lattice_services, deploy\][\s\S]*?verify-current-main-sha\.mjs[\s\S]*?--maintenance-traffic incumbent/u);
+});
+
+test("the staged release promotes its tested version and restores only its own traffic", async () => {
+  const { transitionMaintenanceTraffic } = await import("../scripts/read-text-to-lattice-active-version.mjs");
+  const incumbent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const candidate = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  let versions = [{ version_id: incumbent, percentage: 100 }];
+  const allocations = [];
+  const control = { inspect: () => ({ versions }), async deploy(split) {
+    allocations.push(split);
+    versions = split.map(entry => {
+      const [id, percent] = entry.split("@");
+      return { version_id: id, percentage: Number.parseInt(percent, 10) };
+    });
+  } };
+  const move = (state) => transitionMaintenanceTraffic(state, incumbent, candidate, control);
+  await assert.rejects(move("candidate"), /unexpected traffic transition/u);
+  await move("staged");
+  await move("incumbent");
+  await move("staged");
+  await move("candidate");
+  await move("incumbent");
+  await move("incumbent");
+  assert.deepEqual(allocations, [
+    [incumbent + "@100%", candidate + "@0%"], [incumbent + "@100%"],
+    [incumbent + "@100%", candidate + "@0%"], [candidate + "@100%"], [incumbent + "@100%"],
+  ]);
+  versions = [{ version_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", percentage: 100 }];
+  await assert.rejects(move("incumbent"), /outside this update/u);
+  assert.equal(allocations.length, 5);
 });

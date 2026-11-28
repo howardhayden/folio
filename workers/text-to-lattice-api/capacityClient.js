@@ -15,6 +15,9 @@ export const LATTICE_TRANSFORMATION_CAPACITY_OBJECT_NAME =
 export const LATTICE_TRANSFORMATION_CAPACITY_INTERNAL_URL =
   "https://text-to-lattice-capacity.internal/admit";
 export const LATTICE_TRANSFORMATION_VISITOR_HEADER = "X-Lattice-Visitor";
+export const LATTICE_RELEASE_SMOKE_INTERNAL_HEADER = "X-Lattice-Fixed-Release-Smoke";
+const targetedSmokeAdmissions = new WeakSet();
+export const usedLatticeReleaseSmoke = admission => targetedSmokeAdmissions.has(admission);
 
 const CAPACITY_RESPONSE_CHARACTER_LIMIT = 256;
 const CAPACITY_JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=utf-8)?$/iu;
@@ -40,7 +43,7 @@ function discardBody(response) {
   }
 }
 
-export async function claimGlobalLatticeTransformation(namespace, visitorId, signal) {
+export async function claimGlobalLatticeTransformation(namespace, visitorId, signal, releaseSmoke = false) {
   let dispatch = null;
   try {
     if (!namespace || typeof namespace.getByName !== "function"
@@ -59,7 +62,10 @@ export async function claimGlobalLatticeTransformation(namespace, visitorId, sig
       dispatch = beginLatticeCapacityDispatch(signal);
       response = await gate.fetch(new Request(LATTICE_TRANSFORMATION_CAPACITY_INTERNAL_URL, {
         method: "POST",
-        headers: { [LATTICE_TRANSFORMATION_VISITOR_HEADER]: visitorId },
+        headers: {
+          [LATTICE_TRANSFORMATION_VISITOR_HEADER]: visitorId,
+          ...(releaseSmoke === true ? { [LATTICE_RELEASE_SMOKE_INTERNAL_HEADER]: "1" } : {}),
+        },
         cache: "no-store",
         credentials: "omit",
         // Workerd does not implement Fetch's `error` redirect mode. Manual mode
@@ -101,6 +107,10 @@ export async function claimGlobalLatticeTransformation(namespace, visitorId, sig
       && body.allowed === true
       && body.schema_version === LATTICE_TRANSFORMATION_CAPACITY_SCHEMA_VERSION) {
       const result = Object.freeze({ allowed: true, retryAfterSeconds: null });
+      if (response.headers.has(LATTICE_RELEASE_SMOKE_INTERNAL_HEADER)) {
+        if (releaseSmoke !== true || response.headers.get(LATTICE_RELEASE_SMOKE_INTERNAL_HEADER) !== "1") throw unavailable();
+        targetedSmokeAdmissions.add(result);
+      }
       rememberLatticeCapacityAcknowledgment(dispatch, result, true);
       return result;
     }

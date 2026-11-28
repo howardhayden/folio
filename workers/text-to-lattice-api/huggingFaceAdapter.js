@@ -1,6 +1,8 @@
+import { containsLatticeBoundaryWord, deterministicPassageReview, latticeBoundaryWordRanges, materiallyDifferent } from "../../app/resume/lattice/validators.js";
+import { containsUnpairedSurrogate, countLatticeWords } from "../../app/resume/lattice/inputPolicy.js";
 import { beginLatticeAdmissionProviderFetch, endLatticeAdmissionProviderFetch } from "./admissionObservation.js";
 import { carryLatticeRegenerationRetentionContext } from "../../app/resume/lattice/regenerationContext.js";
-import { getLatticeVerificationCorrection } from "../../app/resume/lattice/verificationCorrection.js";
+import { getLatticeVerificationCorrection, getLatticeVerificationMissingPositions } from "../../app/resume/lattice/verificationCorrection.js";
 import {
   ANALYSIS_SCHEMA,
   CANDIDATE_SCHEMA,
@@ -14,25 +16,30 @@ import {
   LATTICE_FITTED_ANALYSIS_CONTEXT,
   LATTICE_STAGE_DIAGNOSTIC_CONTEXT,
   LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION,
+  LATTICE_NAMED_ATOM_LAYOUT_INSTRUCTION,
   LATTICE_VERIFICATION_ISSUE_WIRE_INSTRUCTION,
   REANALYSIS_SCHEMA,
   VERIFICATION_SCHEMA,
   analysisMessages,
   candidateMessages,
   documentCertificationMessages,
+  editableFrameRepairMessages,
+  singlePassageDraftMessages,
   repairMessages,
   verificationMessages,
+  isVerificationAlignmentCorrection,
 } from "../../app/resume/lattice/promptContract.js";
 import {
+  isLatticeWholePhraseRange,
   LITERAL_BATCH_SPAN_LIMIT,
   MODEL_SOURCE_SPAN_LIMIT,
   SOURCE_SPAN_LIMIT,
   graphemeExcerpt,
 } from "../../app/resume/lattice/segments.js";
-import { LATTICE_PROVIDER_CALL_LIMIT } from "../../app/resume/lattice/remoteProtocol.js";
+import { isLatticeLongJobCallLimit, LATTICE_LONG_JOB_POLICY, LATTICE_PROVIDER_CALL_LIMIT } from "../../app/resume/lattice/remoteProtocol.js";
 import { rememberLatticeAnalysisRetentionDowngrade } from "../../app/resume/lattice/qualificationDiagnostics.js";
 import { rememberLatticeAnalysisPassageOrigins } from "../../app/resume/lattice/analysisProvenance.js";
-import { rememberRejectedResult, stageCorrectionRequestDiagnostic } from "../../app/resume/lattice/rejectionDiagnostics.js";
+import { deterministicFindingRule, rememberRejectedResult, stageCorrectionRequestDiagnostic } from "../../app/resume/lattice/rejectionDiagnostics.js";
 
 export { LATTICE_PROVIDER_CALL_LIMIT };
 
@@ -40,9 +47,10 @@ export const HUGGING_FACE_CHAT_COMPLETIONS_URL =
   "https://router.huggingface.co/v1/chat/completions";
 export const HUGGING_FACE_VERIFICATION_CHAT_COMPLETIONS_URL = HUGGING_FACE_CHAT_COMPLETIONS_URL;
 
+const PARASAIL_GENERATOR = "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail";
 export const LATTICE_REMOTE_MODELS = Object.freeze({
   generator: "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
-  verifier: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+  verifier: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
 });
 
 export const LATTICE_PROVIDER_FAILURE_CLASSES = Object.freeze([
@@ -140,7 +148,7 @@ const HTTP_HEADER_VALUE_SETS = Object.freeze(Object.fromEntries(
 ));
 const HTTP_HEADER_CHARACTER_LIMIT = 256;
 const HTTP_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/u;
-// Historical HF Scaleway mapping label, not an OVHcloud serving-identity proof.
+// Historical HF Scaleway mapping label; advertised headers do not prove serving identity.
 const VERIFIER_MAPPED_MODEL = "llama-3.3-70b-instruct";
 export const LATTICE_VERIFICATION_REQUEST_MODEL = LATTICE_REMOTE_MODELS.verifier;
 
@@ -309,7 +317,7 @@ function qualificationStrictMessageShape(message) {
   return qualificationMessageShape(message, LATTICE_PROVIDER_STRICT_MESSAGE_SHAPE_FIELDS, STRICT_MESSAGE_SHAPE_ALLOWED_KEYS);
 }
 
-function qualificationHttpHeaders(response, role) {
+function qualificationHttpHeaders(response, role, selector) {
   const observe = (name, classify) => {
     try {
       const raw = response.headers.get(name);
@@ -321,7 +329,6 @@ function qualificationHttpHeaders(response, role) {
       return "unavailable";
     }
   };
-  const selector = LATTICE_REMOTE_MODELS[role];
   // Derive only the trusted configured literal; never normalize an observed ID.
   const separator = selector.lastIndexOf(":");
   const expectedModel = selector.slice(0, separator);
@@ -363,6 +370,7 @@ function qualificationHttpHeaders(response, role) {
 }
 
 export const LATTICE_PROVIDER_CALL_TIMEOUT_MS = 120_000;
+const LATTICE_PROVIDER_ANALYSIS_CALL_TIMEOUT_MS = 300_000;
 const LATTICE_PROVIDER_VERIFICATION_CALL_TIMEOUT_MS = 180_000;
 export const LATTICE_PROVIDER_REQUEST_BYTE_LIMIT = 1_048_576;
 export const LATTICE_PROVIDER_RESPONSE_BYTE_LIMIT = 262_144;
@@ -458,7 +466,7 @@ export const LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_CALL = Math.max(
   ...Object.values(LATTICE_PROVIDER_OUTPUT_TOKEN_LIMITS),
 );
 export const LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_ADMITTED_REQUEST =
-  LATTICE_PROVIDER_CALL_LIMIT * LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_CALL;
+  LATTICE_LONG_JOB_POLICY.providerCallLimit * LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_CALL;
 // Certification identifiers are host-generated ASCII. This conservative
 // adapter-boundary guard also covers valid fitted requests that the production
 // orchestrator does not generate, without consuming the full 520-token budget.
@@ -550,20 +558,32 @@ const ANALYSIS_WIRE_SCHEMA = Object.freeze({
   }),
   required: Object.freeze(["d", "p", "l"]),
 });
-const ANALYSIS_WIRE_GUIDE = [
-  "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
-  `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one passage tuple per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
-  `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
-  `Atom tuple positions 0-3: [kind index,priority index,preservation index,evidence positions]. Kind indices are [${ANALYSIS_ATOM_KINDS.join(",")}]; priority indices are [${ANALYSIS_PRIORITIES.join(",")}]; preservation indices are [${ANALYSIS_PRESERVATIONS.join(",")}]. The host derives each atom value from its selected source evidence.`,
-  `Each l tuple is [source atom position,relation index,target position]. Atom positions use global passage/atom order. Relation indices are [${ANALYSIS_RELATIONS.join(",")}]. Nonnegative targets select emitted atoms; -1 selects the first supplied ledger atom, -2 the second, and so on. Select only existing non-self positions and never repeat a typed link.`,
-  "Evidence positions are zero-based in exact supplied evidence order. List each atom's one to three unique positions in ascending order, and cover every supplied evidence position across the passage's atoms.",
-  "The five criterion masks use this order: the four universal criteria followed by the selected layer criterion. Each mask is a fitted binary string in evidence order. A rewrite uses five all-zero masks. A retain-if-conformant plan gives every criterion a nonempty selection and the five masks jointly cover every evidence position.",
-  "Ordinary evidence uses equivalent or implicit preservation; exact is available only when every selectable evidence record is literal. Ambiguity membership is derived from emitted ambiguity or uncertainty kinds.",
-  "Use the smallest complete atom graph allowed by the fitted cap. Carry source meaning through evidence positions. Emit no identifiers, free text, long field names, Markdown, explanations, schema text, or prose outside the object.",
-].join("\n");
+function analysisWireGuide(positionAnchors) {
+  return [
+    "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
+    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one passage tuple per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
+    `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
+    `Atom tuple positions 0-3: [kind index,priority index,preservation index,evidence positions]. Kind indices are [${ANALYSIS_ATOM_KINDS.join(",")}]; priority indices are [${ANALYSIS_PRIORITIES.join(",")}]; preservation indices are [${ANALYSIS_PRESERVATIONS.join(",")}]. The host derives each atom value from its selected source evidence.`,
+    `Each l tuple is [source atom position,relation index,target position]. Atom positions use global passage/atom order. Relation indices are [${ANALYSIS_RELATIONS.join(",")}]. Nonnegative targets select emitted atoms; -1 selects the first supplied ledger atom, -2 the second, and so on. Select only existing non-self positions and never repeat a typed link.`,
+    positionAnchors
+      ? "Evidence positions start at zero in supplied order. In a passage with fitted evidence anchors, atom 0 starts with evidence 0, atom 1 with evidence 1, and so on through the fitted prefix. Classify what that source record means. Each atom may also select other evidence supporting the same unit, up to three distinct records total. Put the fixed position first and the others in ascending order. Add further atoms for distinct meanings when needed. Across all atoms, include every source span and nested annotation. For retention, assess the actual wording against all five criteria. Choose rewrite when meeting a criterion requires changing the wording."
+      : "Evidence positions are zero-based in exact supplied evidence order. List each atom's one to three unique positions in ascending order, and cover every supplied evidence position across the passage's atoms.",
+    ...(positionAnchors ? [
+      `The first four mask positions in order are ${LATTICE_CONFORMANCE_CRITERIA.universal.join(", ")}. Check commitments, relations, clarity, and distracting ornament in the existing wording.`,
+      `The fifth mask depends on the chosen layer: ${ANALYSIS_LAYERS.map((layer) => `${layer}=${LATTICE_CONFORMANCE_CRITERIA[layer][0]}`).join("; ")}.`,
+      "Cite wording that demonstrates each criterion. If the wording needs work on any criterion or evidence is missing, choose rewrite with five zero masks.",
+    ] : []),
+    "The five criterion masks use this order: the four universal criteria followed by the selected layer criterion. Each mask is a fitted binary string in evidence order. A rewrite uses five all-zero masks. A retain-if-conformant plan gives every criterion a nonempty selection and the five masks jointly cover every evidence position.",
+    "Ordinary evidence uses equivalent or implicit preservation; exact is available only when every selectable evidence record is literal. Ambiguity membership is derived from emitted ambiguity or uncertainty kinds.",
+    "Use the smallest complete atom graph allowed by the fitted cap. Carry source meaning through evidence positions. Emit no identifiers, free text, long field names, Markdown, explanations, schema text, or prose outside the object.",
+  ].join("\n");
+}
 
-function analysisWireMessages(request) {
-  return analysisMessages(request, { responseDialect: "compact-wire-v2" });
+const ANALYSIS_WIRE_GUIDE = analysisWireGuide(false);
+const LONG_ANALYSIS_WIRE_GUIDE = analysisWireGuide(true);
+
+function analysisWireMessages(request, longRegisterSelection = false, relationAtomCount = null, assessDialogue = false) {
+  return analysisMessages(request, { responseDialect: "compact-wire-v2", longRegisterSelection, relationAtomCount, assessDialogue });
 }
 
 const INTERNAL_VERIFICATION_PASSAGE_SCHEMA = VERIFICATION_SCHEMA.properties.passages.items;
@@ -693,21 +713,33 @@ const VERIFICATION_WIRE_SCHEMA = Object.freeze({
   }),
   required: Object.freeze(["d", "g", "p", "i"]),
 });
-const VERIFICATION_WIRE_GUIDE = [
-  LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION,
-  "Return one minified private verification instance with exactly the four root fields d, g, p, and i; never echo the schema. Keep i as [] when no additional issue is needed, never omit it. Return every fitted passage record completely for every decision, including repair and reject.",
-  `Root d is the zero-based decision index [${VERIFICATION_DECISIONS.join(",")}]. Root g is the ${VERIFICATION_GATES.length}-character failed-gate bit string in this order: [${VERIFICATION_GATES.join(",")}].`,
-  "Set d to accept only when every reported gate and passage condition passes. Repair or reject requires at least one actual failed condition represented by g or a passage record; never invent a failure to justify a negative decision.",
-  "Root p is the fitted object whose numeric keys are supplied passage positions. Each passage is {a,u,s,f,l,x,y,c}: atom-status digits, unsupported-meaning boolean, unmodeled-span bit string, failed-check bit string, independent-layer index, layer-evidence atom bit string, layer-evidence span bit string, and conformance object.",
-  `Atom-status digits use supplied atom order: 1 checked, 2 missing, 0 unaccounted. Failed-check mask order: [${VERIFICATION_PASSAGE_CHECKS.join(",")}]. Layer indices are zero-based in this order: [${VERIFICATION_LAYERS.join(",")}].`,
-  "Every bit string uses supplied order and exact fitted width; 1 selects an item. Layer-support masks x and y each contain at least one 1, even for repair or reject. x selects supplied atoms supporting the independent layer; y selects source spans grounded by those atoms. Never select unsupported evidence merely to make a mask nonempty. Conformance c is {v,s,k}: unchanged-source retention confirmed, conformance-span bit string, and criterion checks in fitted order. It is not candidate quality or layer support. Each criterion check is {v,s}: passed and evidence-span bit string. Rewrites use {v:false,s:all-zero,k:[]}, matching wireLayout conformance.fixedProtocolValue; this emptiness applies only to c, never to x or y.",
-  "The unmodeled-span mask selects at most 12 positions. Every passed criterion selects at least one evidence bit.",
-  LATTICE_VERIFICATION_ISSUE_WIRE_INSTRUCTION,
-  `Issue check index order: [${VERIFICATION_ISSUE_CHECKS.join(",")}]. Emit no source identifiers, long-form host field names, explanations, schema text, or whitespace after the closing brace.`,
-].join("\n");
+const ATOM_STATUS_NAMES = Object.freeze(["preserved", "missing", "unaccounted"]);
 
-function verificationWireMessages(request, wireLayout, wireCorrection) {
-  return verificationMessages(request, { responseDialect: "compact-wire-v2", wireLayout, wireCorrection });
+function verificationWireGuide(fields, namedLayer = false, namedAccounting = false) {
+  return [
+    namedAccounting ? LATTICE_NAMED_ATOM_LAYOUT_INSTRUCTION : LATTICE_VERIFICATION_MASK_LAYOUT_INSTRUCTION,
+    namedAccounting ? "Return one complete minified object with exactly g, p, i and d. Include every passage on every verdict and keep an empty i as []." : `Return one minified private verification instance with exactly the four root fields ${fields}; never echo the schema. Keep i as [] when no additional issue is needed, never omit it. Return every fitted passage record completely for every decision, including repair and reject.`,
+    `Root d is ${namedAccounting ? "one of" : "the zero-based decision index"} [${VERIFICATION_DECISIONS.join(",")}]. Root g is the ${VERIFICATION_GATES.length}-character failed-gate bit string in this order: [${VERIFICATION_GATES.join(",")}].`,
+    "Set d to accept only when every reported gate and passage condition passes. Repair or reject requires at least one actual failed condition represented by g or a passage record; never invent a failure to justify a negative decision.",
+    `Root p is the fitted object whose numeric keys are supplied passage positions. Each passage is {a,u,s,f,l,x,y,c}: ${namedAccounting ? "ordered atom-status names" : "atom-status digits"}, unsupported-meaning boolean, unmodeled-span bit string, failed-check bit string, independent-layer ${namedLayer ? "name" : "index"}, layer-evidence atom bit string, layer-evidence span bit string, and conformance object.`,
+    `${namedAccounting ? "In a, mark each commitment preserved, missing or unaccounted, in order." : "Atom-status digits use supplied atom order: 1 checked, 2 missing, 0 unaccounted."} Failed-check mask order: [${VERIFICATION_PASSAGE_CHECKS.join(",")}]. ${namedLayer ? "Write the independent register in l as one exact name" : "Layer indices are zero-based in this order"}: [${VERIFICATION_LAYERS.join(",")}].`,
+    "Every bit string uses supplied order and exact fitted width; 1 selects an item. Layer-support masks x and y each contain at least one 1, even for repair or reject. x selects supplied atoms supporting the independent layer; y selects source spans grounded by those atoms. Never select unsupported evidence merely to make a mask nonempty. Conformance c is {v,s,k}: unchanged-source retention confirmed, conformance-span bit string, and criterion checks in fitted order. It is not candidate quality or layer support. Each criterion check is {v,s}: passed and evidence-span bit string. Rewrites use {v:false,s:all-zero,k:[]}, matching wireLayout conformance.fixedProtocolValue; this emptiness applies only to c, never to x or y.",
+    "The unmodeled-span mask selects at most 12 positions. Every passed criterion selects at least one evidence bit.",
+    LATTICE_VERIFICATION_ISSUE_WIRE_INSTRUCTION,
+    `Issue check index order: [${VERIFICATION_ISSUE_CHECKS.join(",")}]. Emit no source identifiers, long-form host field names, explanations, schema text, or whitespace after the closing brace.`,
+  ].join("\n");
+}
+
+const VERIFICATION_WIRE_GUIDE = verificationWireGuide("d, g, p, and i");
+const VERIFICATION_ALIGNMENT_GUIDE = verificationWireGuide("g, p, i, and d");
+const NAMED_REGISTER_GUIDE = verificationWireGuide("g, p, i, and d", true);
+const NAMED_ACCOUNTING_GUIDE = verificationWireGuide("g, p, i, and d", true, true);
+const PAIR_GUIDE_PREFIX = "Key the two results by batchId. Apply these rules separately inside each result.\n";
+const PAIRED_VERIFICATION_GUIDE = PAIR_GUIDE_PREFIX + NAMED_REGISTER_GUIDE;
+const PAIRED_ACCOUNTING_GUIDE = PAIR_GUIDE_PREFIX + NAMED_ACCOUNTING_GUIDE;
+
+function verificationWireMessages(request, wireLayout, wireCorrection, missingPositions, assessDialogue = false) {
+  return verificationMessages(request, { responseDialect: "compact-wire-v2", wireLayout, wireCorrection, missingPositions, assessDialogue });
 }
 
 function verificationWireCorrectionForRequest(request) {
@@ -760,6 +792,303 @@ const CERTIFICATION_WIRE_GUIDE = [
   "Root i contains no duplicate index, and every listed index points to false in k. Keep i empty on acceptance. Emit no long-form host field names, explanations, issue prose, schema text, or whitespace after the closing brace.",
 ].join("\n");
 
+// Keep model-written claims attached to the exact passage and graph revision.
+// A missing, foreign or duplicate claim must still reach the ordinary host check.
+function longDraftClaims(analysis) {
+  let position = 0;
+  const idsByPassage = new Map();
+  const keys = analysis.passages.map(({ passageId, atoms }) => {
+    const ids = new Map(atoms.map(atom => [String.fromCharCode(65 + position++), atom.id]));
+    idsByPassage.set(passageId, ids);
+    return [passageId, [...ids.keys()]];
+  });
+  return { keys, idsByPassage };
+}
+
+function expandLongDraftClaims(candidate, claims) {
+  if (!record(candidate) || !Array.isArray(candidate.passages)) return candidate;
+  return { ...candidate, passages: candidate.passages.map(passage => {
+    const ids = claims.idsByPassage.get(passage?.passageId);
+    if (!ids || !Array.isArray(passage.preservedAtomIds)) return passage;
+    return { ...passage, preservedAtomIds: passage.preservedAtomIds.map(key => ids.get(key) ?? key) };
+  }) };
+}
+
+// Leave every fixed character in host custody when a quoted passage has a
+// bounded editable clause. A different passage can still need a full rewrite.
+function writableQuoteSlot(source, group) {
+  if (!group || group.directionFrames?.length || group.literalAnnotations?.length
+    || !group.spans.some(span => span.kind === "literal" && span.literalType === "protected-dialogue")
+    || group.spans.map(span => span.text).join("") !== source.text) return null;
+  const runs = [];
+  let offset = 0;
+  for (const span of group.spans) {
+    if (span.kind === "source") {
+      if (runs.at(-1)?.end === offset) runs.at(-1).end += span.text.length;
+      else runs.push({ start: offset, end: offset + span.text.length });
+    }
+    offset += span.text.length;
+  }
+  const slots = runs.map(({ start, end }) => {
+    const raw = source.text.slice(start, end);
+    const text = raw.trim();
+    return { start: start + raw.length - raw.trimStart().length, text, words: countLatticeWords(text) };
+  }).filter(slot => slot.words > 0);
+  // Edit a single clause. Multiple writable regions or structural boundaries
+  // use the complete-passage contract, which can express all required changes.
+  if (slots.length !== 1) return null;
+  const slot = slots[0];
+  if (slot.words > 32 || slot.text.length > 240 || /[\r\n\u2028\u2029]/u.test(slot.text)) return null;
+  return { before: source.text.slice(0, slot.start), editable: slot.text, after: source.text.slice(slot.start + slot.text.length) };
+}
+
+function fitDraftFrames(request, stageName, includeWholeDrafts) {
+  const initial = stageName === "candidate" && !request.candidate;
+  const boundaryIds = stageName === "repair" ? request.documentBoundaryRepairPassageIds : null;
+  const copyRepair = stageName === "repair" && request.correctCopiedLongDraft === true && request.candidate?.passages
+    && request.deterministicFindings?.length && request.deterministicFindings.every(finding => deterministicFindingRule(finding) === "D14");
+  const reviewed = includeWholeDrafts && request.verification?.available === true && request.candidate?.passages
+    && !boundaryIds?.length && !request.correctCopiedLongDraft
+    && (stageName === "repair" || (stageName === "candidate" && request.regenerationFromReanalysis === true));
+  if (!initial && !reviewed && !boundaryIds?.length && !copyRepair) return null;
+  const localized = reviewed && stageName === "repair" && !request.regenerationFromReanalysis && request.localizedMeaningIds?.length > 0;
+  const ids = localized ? request.localizedMeaningIds : initial || reviewed ? request.batch.passages.map(passage => passage.id)
+    : boundaryIds ?? [...new Set(request.deterministicFindings.map(finding => finding.passageId))];
+  const priorReview = request.priorReviewedDraft?.verification ?? (request.regenerationFromReanalysis ? null : request.verification);
+  const frames = [];
+  for (const id of ids) {
+    const source = request.batch.passages.find(passage => passage.id === id);
+    const plan = request.analysis.passages.find(passage => passage.passageId === id);
+    const retained = (reviewed || (initial && includeWholeDrafts)) && plan?.disposition === "retain-if-conformant";
+    if (!source || (!retained && plan?.disposition !== "rewrite")) return null;
+    const group = request.sourceSpans?.find(group => group.passageId === id);
+    const slot = !retained && writableQuoteSlot(source, group);
+    if (initial && !slot && !includeWholeDrafts) return null;
+    const foreignWords = (request.documentBoundaryMoves ?? []).flatMap(([word, from, to]) =>
+      from !== id && to === id ? [word] : []);
+    const draft = boundaryIds && includeWholeDrafts ? request.candidate?.passages.find(p => p.passageId === id)?.text : null;
+    const misplaced = draft ? (request.documentBoundaryMoves ?? []).filter(([, , to]) => to === id).map(([word]) => word) : [];
+    const literals = [...(group?.spans ?? []).filter(s => s.kind === "literal"), ...(group?.literalAnnotations ?? [])];
+    const ranges = draft && group && !group.directionFrames?.length && misplaced.length
+      && !misplaced.some(word => literals.some(span => containsLatticeBoundaryWord(span.text, word)))
+      ? latticeBoundaryWordRanges(draft, misplaced) : null;
+    if (ranges) {
+      frames.push({ id, source, plan, slot: null, foreignWords: misplaced,
+        boundaryDraft: { text: draft, ranges, score: request.scoreBoundaryEdit } });
+      continue;
+    }
+    const review = reviewed && priorReview?.passages?.find(p => p.passageId === id);
+    const missing = review?.missingAtomIds;
+    const unaccountedUnits = !request.regenerationFromReanalysis && Array.isArray(review?.checkedAtomIds) && Array.isArray(missing)
+      ? plan.atoms.flatMap((atom, i) => review.checkedAtomIds.includes(atom.id) || missing.includes(atom.id) ? [] : [i]) : [];
+    // Keep surrounding commitments on their original line while the writer
+    // recasts the governing clause. A full rendering can still win selection.
+    const plain = group?.spans.length > 0 && group.spans.every(span => span.kind === "source")
+      && !group.literalAnnotations?.length && !group.directionFrames?.length
+      && group.spans.map(span => span.text).join("") === source.text && !/[\r\n\u2028\u2029]/u.test(source.text);
+    const compactEdit = includeWholeDrafts && ids.length >= 3 && (initial || reviewed) && !retained
+      && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot));
+    const proseEdit = includeWholeDrafts && !retained && !slot && plain && !compactEdit
+      && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
+        || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
+    const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
+    frames.push({ id, source, plan, slot, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+      rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
+      clauseEdit: Boolean(includeWholeDrafts && slot && !compactEdit),
+      reviewed: Boolean(reviewed), retained: Boolean(retained) });
+  }
+  if (reviewed && !localized && !request.finalGroupDraft && !request.singleGroupWording && !frames.some(frame => frame.slot || frame.proseEdit || frame.compactEdit)) return null;
+  // Compact initial drafts and targeted copy repairs can afford two complete
+  // renderings per passage in the same response.
+  const compactAlternatives = (initial || reviewed || boundaryIds?.length || request.correctCopiedLongDraft === true) && includeWholeDrafts
+    && frames.reduce((sum, frame) => sum + frame.source.text.length, 0) <= 600
+    && frames.reduce((sum, frame) => sum + countLatticeWords(frame.source.text), 0) <= 100;
+  for (const frame of frames) {
+    const alternatives = frame.slot || frame.proseEdit || frame.compactEdit || compactAlternatives || (frames.length === 1 && frame.source.text.length <= 600
+      && countLatticeWords(frame.source.text) <= 100);
+    frame.choiceCount = !frame.retained && (frame.boundaryDraft || alternatives) ? 2 : 1;
+    if (request.finalGroupDraft && !frame.boundaryDraft && !frame.slot && !frame.proseEdit && !frame.compactEdit) frame.choiceCount = 1;
+    if (request.singleGroupWording) {
+      frame.choiceCount = 1;
+      frame.clauseEdit = false;
+      frame.proseEdit = false;
+    }
+    if (boundaryIds?.length === 1 && request.compactBoundaryRepair) {
+      frame.choiceCount = 1;
+      frame.clauseEdit = false;
+    }
+  }
+  return frames.length ? frames : null;
+}
+
+function frameRepairSchema(frames) {
+  return closedWireObject(Object.fromEntries(frames.map(({ id, slot, plan, choiceCount, clauseEdit, proseEdit, compactEdit, retained, boundaryDraft }) => {
+    const text = { type: "string", minLength: 1, maxLength: slot ? 240 : 2800 };
+    const coverage = analysisWireBitMaskSchema(plan.atoms.length);
+    if (boundaryDraft) {
+      const option = closedWireObject({
+        replacements: { type: "array", minItems: boundaryDraft.ranges.length, maxItems: boundaryDraft.ranges.length,
+          items: { type: "string", minLength: 1, maxLength: 100 } },
+        coverage,
+      });
+      return [id, { type: "array", minItems: choiceCount, maxItems: choiceCount, items: option }];
+    }
+    if (retained) return [id, closedWireObject({ coverage })];
+    const clause = closedWireObject({ wording: text, coverage });
+    if (compactEdit) {
+      const phrase = { type: "string", minLength: 1, maxLength: 240 };
+      return [id, closedWireObject({ from: phrase, options: {
+        type: "array", minItems: 2, maxItems: 2, items: closedWireObject({ wording: phrase, coverage }),
+      } })];
+    }
+    if (clauseEdit || proseEdit) {
+      const phrase = { type: "string", minLength: 1, maxLength: 240 };
+      return [id, closedWireObject({
+        edit: closedWireObject({ from: phrase, to: phrase, coverage }), [proseEdit ? "passage" : "clause"]: clause,
+      })];
+    }
+    return [id, { type: "array", minItems: choiceCount, maxItems: choiceCount, items: clause }];
+  })));
+}
+
+// A short writer response can change a clause while the host carries the
+// surrounding facts. Both the source and the result must have whole boundaries.
+function replaceDraftPhrase(original, from, to, maximum) {
+  const at = original.indexOf(from);
+  if (at < 0 || original.indexOf(from, at + 1) >= 0 || !isLatticeWholePhraseRange(original, at, at + from.length)) return null;
+  const wording = original.slice(0, at) + to + original.slice(at + from.length);
+  return wording.length <= maximum && isLatticeWholePhraseRange(wording, at, at + to.length) ? wording : null;
+}
+
+function compactEditChoices(value, original, width, maximum) {
+  const phrase = s => typeof s === "string" && s.trim().length > 0 && s.length <= 240
+    && !containsUnpairedSurrogate(s) && !/[\r\n\u2028\u2029]/u.test(s);
+  if (!exactKeys(value, ["from", "options"]) || !phrase(value.from) || !Array.isArray(value.options) || value.options.length !== 2) return null;
+  const choices = [];
+  for (const option of value.options) {
+    if (!exactKeys(option, ["wording", "coverage"]) || !phrase(option.wording) || typeof option.coverage !== "string"
+      || option.coverage.length !== width || /[^01]/u.test(option.coverage)) return null;
+    const wording = replaceDraftPhrase(original, value.from, option.wording, maximum);
+    if (wording) choices.push({ wording, coverage: option.coverage });
+  }
+  return choices.length ? choices : null;
+}
+
+function wordingEditChoices(value, original, width, wholeKey, maximum) {
+  if (!exactKeys(value, ["edit", wholeKey]) || !exactKeys(value.edit, ["from", "to", "coverage"])) return null;
+  const { from, to, coverage } = value.edit;
+  if ([from, to].some(s => typeof s !== "string" || !s.trim() || s.length > 240
+    || containsUnpairedSurrogate(s) || /[\r\n\u2028\u2029]/u.test(s))) return null;
+  if (typeof coverage !== "string" || coverage.length !== width || /[^01]/u.test(coverage)) return null;
+  const wording = replaceDraftPhrase(original, from, to, maximum);
+  return wording ? [{ wording, coverage }, value[wholeKey]] : [value[wholeKey]];
+}
+
+// Some writers return the entire sentence in the clause field. Extract the
+// editable part only when every fixed surrounding character already matches.
+function realizeClause(slot, value, acceptComplete) {
+  const text = value.trim();
+  const before = slot.before.trimStart(), after = slot.after.trimEnd();
+  const complete = acceptComplete && (before || after) && text.startsWith(before) && text.endsWith(after)
+    && text.length > before.length + after.length;
+  const edit = complete ? text.slice(before.length, text.length - after.length).trim() : text;
+  return slot.before + (edit || text) + slot.after;
+}
+
+// Share one generation response only when both complete drafts fit the ordinary
+// 800-token writing budget. Verification still receives each original group.
+function fitDraftPair(first, second) {
+  if (!first.sourceFingerprint || first.sourceFingerprint !== second.sourceFingerprint
+    || first.signal !== second.signal || first.batch === second.batch
+    || first.protocolFeedback || second.protocolFeedback || first.candidate || second.candidate) return null;
+  const left = fitDraftFrames(first, "candidate", true);
+  const right = fitDraftFrames(second, "candidate", true);
+  if (!left || !right || left.every(f => f.retained) || right.every(f => f.retained)) return null;
+  const frames = [...left, ...right];
+  if (new Set(frames.map(f => f.id)).size !== frames.length) return null;
+  const estimatedWords = frames.reduce((count, f) =>
+    count + (f.retained ? 4 : f.compactEdit ? 3 * Math.min(18, countLatticeWords(f.slot?.editable ?? f.source.text)) + 10
+      : f.choiceCount * (countLatticeWords(f.slot?.editable ?? f.source.text) + 6)), 0);
+  const estimatedBytes = frames.reduce((count, f) =>
+    count + (f.retained ? 32 : f.compactEdit ? 3 * Math.min(88, new TextEncoder().encode(f.slot?.editable ?? f.source.text).byteLength) + 64
+      : f.choiceCount * (new TextEncoder().encode(f.slot?.editable ?? f.source.text).byteLength + 32)), 0);
+  return estimatedWords <= 380 && estimatedBytes <= 2300 ? { left, right, frames, second } : null;
+}
+
+function expandFrameRepair(result, frames, previous) {
+  if (!exactKeys(result, frames.map(frame => frame.id))) return {};
+  const replacements = new Map();
+  const availableAlternatives = [];
+  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
+    const value = result[id];
+    if (boundaryDraft) {
+      const { ranges } = boundaryDraft;
+      if (!Array.isArray(value) || value.length !== choiceCount) return {};
+      let bestScore = Infinity;
+      for (const option of value) {
+        if (!exactKeys(option, ["replacements", "coverage"]) || !Array.isArray(option.replacements)
+          || option.replacements.length !== ranges.length || !option.replacements.every(word =>
+            typeof word === "string" && word.trim() === word && word.length > 0 && word.length <= 100
+            && !containsUnpairedSurrogate(word) && !/[\r\n\u2028\u2029]/u.test(word))) return {};
+        const claims = wireMaskSelections(option.coverage, plan.atoms);
+        if (claims === null) return {};
+        let text = boundaryDraft.text;
+        for (let i = ranges.length - 1; i >= 0; i--) {
+          text = text.slice(0, ranges[i].start) + option.replacements[i] + text.slice(ranges[i].end);
+        }
+        const edited = { passageId: id, layer: plan.layer, text, preservedAtomIds: claims.map(atom => atom.id) };
+        if (foreignWords.some(word => containsLatticeBoundaryWord(text, word)) || deterministicPassageReview(source, plan, edited).length) continue;
+        const score = boundaryDraft.score?.(id, text) ?? 0;
+        if (score < bestScore) {
+          bestScore = score;
+          replacements.set(id, edited);
+        }
+      }
+      continue;
+    }
+    if (retained) {
+      if (!exactKeys(value, ["coverage"])) return {};
+      const claims = wireMaskSelections(value.coverage, plan.atoms);
+      if (claims === null) return {};
+      replacements.set(id, { passageId: id, layer: plan.layer, text: source.text, preservedAtomIds: claims.map(atom => atom.id) });
+      continue;
+    }
+    const choices = compactEdit ? compactEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, slot ? 240 : 2800) : clauseEdit || proseEdit
+      ? wordingEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, proseEdit ? "passage" : "clause", proseEdit ? 2800 : 240)
+      : value;
+    if (!Array.isArray(choices) || (!compactEdit && !clauseEdit && !proseEdit && choices.length !== choiceCount)) return {};
+    let first;
+    let bestCost = Infinity;
+    const eligible = [];
+    for (const choice of choices) {
+      if (!exactKeys(choice, ["wording", "coverage"]) || typeof choice.wording !== "string"
+        || !choice.wording.trim() || choice.wording.length > (slot ? 240 : 2800)
+        || (slot && /[\r\n\u2028\u2029]/u.test(choice.wording))
+        || typeof choice.coverage !== "string" || choice.coverage.length !== plan.atoms.length
+        || /[^01]/u.test(choice.coverage)) return {};
+      const candidate = { passageId: id, layer: plan.layer,
+        text: slot ? realizeClause(slot, choice.wording, clauseEdit) : choice.wording,
+        preservedAtomIds: plan.atoms.filter((_, i) => choice.coverage[i] === "1").map(atom => atom.id) };
+      if (rejectedWording !== undefined && !materiallyDifferent(rejectedWording, candidate.text)) continue;
+      first ??= candidate;
+      if ((bestCost > 0 || rememberAlternatives) && deterministicPassageReview(source, plan, candidate).length === 0
+        && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
+        const cost = boundaryChoiceCost?.(id, candidate.text) ?? 0;
+        if (rememberAlternatives) eligible.push(candidate);
+        if (cost < bestCost) { replacements.set(id, candidate); bestCost = cost; }
+      }
+    }
+    // During initial drafting, surface the writer's actual failed proposal
+    // for bounded correction. A correction with no valid choice keeps its D14.
+    if (rejectedWording !== undefined && !replacements.has(id)) return {};
+    if (!previous && !replacements.has(id)) replacements.set(id, first);
+    const selected = replacements.get(id);
+    if (selected && eligible.length > 1) availableAlternatives.push([rememberAlternatives, plan, selected, eligible.filter(p => p.text !== selected.text)]);
+  }
+  for (const [remember, plan, selected, other] of availableAlternatives) remember(plan, selected, other);
+  return { passages: previous ? previous.passages.map(p => replacements.get(p.passageId) ?? p) : [...replacements.values()] };
+}
+
 function candidateWirePlanMessages(request) {
   return candidateMessages(request, { analysisPlanDialect: "compact-wire-v2" });
 }
@@ -773,9 +1102,15 @@ function certificationWireMessages(request) {
 }
 
 const VERIFICATION_TOOL_NAME = "lattice_verification_wire_v2";
+const NAMED_ACCOUNTING_SCHEMA_NAME = "lattice_named_atom_verification_v1";
+const PAIRED_ACCOUNTING_SCHEMA_NAME = "lattice_paired_named_atom_verification_v1";
+const NAMED_REGISTER_SCHEMA_NAME = "lattice_named_register_verification_v1";
+const PAIRED_VERIFICATION_SCHEMA_NAME = "lattice_paired_named_register_v1";
 const CERTIFICATION_TOOL_NAME = "lattice_certification_wire_v2";
 const SCALEWAY_NULL_REVIEW_METADATA_MODEL = "meta-llama/Llama-3.3-70B-Instruct:scaleway";
-const SCALEWAY_NULL_REVIEW_METADATA_URL = "https://router.huggingface.co/v1/chat/completions";
+const DEEPINFRA_NULL_REVIEW_PAIR_MODEL = "meta-llama/Llama-3.3-70B-Instruct:deepinfra";
+const COREWEAVE_NULL_REVIEW_PAIR_MODEL = "meta-llama/Llama-3.3-70B-Instruct:coreweave";
+const FIXED_REVIEW_METADATA_ROUTER_URL = "https://router.huggingface.co/v1/chat/completions";
 const SCALEWAY_NULL_REVIEW_METADATA_FIELDS = new Set([
   "reasoning", "refusal", "audio", "annotations", "function_call",
 ]);
@@ -794,7 +1129,7 @@ const STAGES = Object.freeze({
     schemaDescription: "Return one complete private fitted d/p/l analysis result.",
     messages: analysisWireMessages,
     maxTokens: ANALYSIS_MAX_OUTPUT_TOKENS,
-    callTimeoutMs: LATTICE_PROVIDER_CALL_TIMEOUT_MS,
+    callTimeoutMs: LATTICE_PROVIDER_ANALYSIS_CALL_TIMEOUT_MS,
     temperature: 0.7,
     topP: 0.8,
   }),
@@ -988,7 +1323,7 @@ function withQualificationDiagnostic(
     || !LATTICE_PROVIDER_STAGES.includes(stage)
     || !Number.isSafeInteger(callOrdinal)
     || callOrdinal < 1
-    || callOrdinal > LATTICE_PROVIDER_CALL_LIMIT) {
+    || callOrdinal > LATTICE_LONG_JOB_POLICY.providerCallLimit) {
     return error;
   }
   const providerDiagnostic = PROVIDER_DIAGNOSTICS.get(error) ?? Object.freeze({
@@ -1290,7 +1625,7 @@ function fitAnalysisRequest(request) {
   });
 }
 
-function analysisWireSchemaForFit(fit) {
+function analysisWireSchemaForFit(fit, positionAnchors = false) {
   const {
     request, passages, evidenceIdsByPassage, literalEvidenceIdsByPassage,
     analysisAtomLimit, minimumAtomAllocations, atomAllocations,
@@ -1329,19 +1664,26 @@ function analysisWireSchemaForFit(fit) {
       preservationSchema,
       evidenceSchema,
     );
-    const requiredAtomSchemas = atomLimit === 1
-      ? Object.freeze([fixedTuple(
-        ANALYSIS_WIRE_ATOM_SCHEMA.prefixItems[0],
-        ANALYSIS_WIRE_ATOM_SCHEMA.prefixItems[1],
-        preservationSchema,
+    // For long jobs, anchor one model-classified atom to each source record
+    // when the fitted allocation permits. The model may cite shared evidence
+    // and add atoms. The decoder and independent reviewer validate the graph.
+    let requiredAtomSchemas = [];
+    if (atomLimit === 1) {
+      requiredAtomSchemas = [fixedTuple(
+        ...atomSchema.prefixItems.slice(0, 3),
         fixedTuple(...evidenceIds.map((_id, position) => Object.freeze({ const: position }))),
-      )])
-      : Object.freeze([]);
+      )];
+    } else if (positionAnchors && evidenceIds.length <= atomLimit) {
+      requiredAtomSchemas = evidenceIds.map((_id, position) => fixedTuple(
+        ...atomSchema.prefixItems.slice(0, 3),
+        Object.freeze({ ...evidenceSchema, prefixItems: Object.freeze([Object.freeze({ const: position })]) }),
+      ));
+    }
     const atomsSchema = Object.freeze({
       ...ANALYSIS_WIRE_PASSAGE_SCHEMA.prefixItems[2],
-      minItems: minimumAtomAllocations[index],
+      minItems: Math.max(minimumAtomAllocations[index], requiredAtomSchemas.length),
       maxItems: atomLimit,
-      ...(requiredAtomSchemas.length === 0 ? {} : { prefixItems: requiredAtomSchemas }),
+      ...(requiredAtomSchemas.length === 0 ? {} : { prefixItems: Object.freeze(requiredAtomSchemas) }),
       items: atomSchema,
     });
     const conformanceMaskSchema = analysisWireBitMaskSchema(evidenceIds.length);
@@ -1361,7 +1703,8 @@ function analysisWireSchemaForFit(fit) {
       conformanceMasksSchema,
     );
   });
-  const singletonLedgerTargets = analysisAtomLimit === 1 && visibleLedgerIds.length > 0
+  const linkEndpointCount = fit.relationAtomCount ?? analysisAtomLimit;
+  const singletonLedgerTargets = linkEndpointCount === 1 && visibleLedgerIds.length > 0
     ? Object.freeze({
       type: "integer",
       enum: Object.freeze(visibleLedgerIds.map((_id, index) => -index - 1)),
@@ -1370,13 +1713,13 @@ function analysisWireSchemaForFit(fit) {
   const linkSchema = fixedTuple(
     Object.freeze({
       ...ANALYSIS_WIRE_LINK_SCHEMA.prefixItems[0],
-      maximum: analysisAtomLimit - 1,
+      maximum: linkEndpointCount - 1,
     }),
     ANALYSIS_WIRE_LINK_SCHEMA.prefixItems[1],
     singletonLedgerTargets ?? Object.freeze({
       ...ANALYSIS_WIRE_LINK_SCHEMA.prefixItems[2],
       minimum: visibleLedgerIds.length > 0 ? -visibleLedgerIds.length : 0,
-      maximum: analysisAtomLimit - 1,
+      maximum: linkEndpointCount - 1,
     }),
   );
   return Object.freeze({
@@ -1391,13 +1734,23 @@ function analysisWireSchemaForFit(fit) {
       }),
       l: Object.freeze({
         ...ANALYSIS_WIRE_SCHEMA.properties.l,
-        maxItems: analysisAtomLimit === 1 && visibleLedgerIds.length === 0
+        maxItems: linkEndpointCount === 1 && visibleLedgerIds.length === 0
           ? 0
           : Math.min(ANALYSIS_LINK_ITEM_LIMIT, analysisAtomLimit),
         items: linkSchema,
       }),
     }),
   });
+}
+
+// A rejected link does not invalidate the counts of an otherwise fitted node
+// list. Constrain the existing correction to addresses the model can emit.
+function fitPriorRelationCounts(fit, counts) {
+  if (!Array.isArray(counts) || counts.length !== fit.passages.length
+    || counts.some((count, index) => !Number.isSafeInteger(count)
+      || count < fit.minimumAtomAllocations[index] || count > fit.atomAllocations[index])) return fit;
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  return { ...fit, atomAllocations: counts, minimumAtomAllocations: counts, relationAtomCount: total };
 }
 
 function verificationPlansForRequest(request, passages, evidenceByPassage) {
@@ -1449,7 +1802,7 @@ function verificationPlansForRequest(request, passages, evidenceByPassage) {
   return fitted;
 }
 
-function fitVerificationRequest(request) {
+function fitVerificationRequest(request, namedLayer = false) {
   const passages = analysisPassagesForRequest(request);
   const evidenceByPassage = analysisEvidenceIdsForRequest(request, passages);
   const maximumEvidence = (SOURCE_SPAN_LIMIT * passages.length) + (2 * LITERAL_BATCH_SPAN_LIMIT);
@@ -1458,10 +1811,10 @@ function fitVerificationRequest(request) {
     throw new TypeError("The Lattice provider received oversized verification evidence.");
   }
   const plans = verificationPlansForRequest(request, passages, evidenceByPassage);
-  return Object.freeze({ passages, evidenceByPassage, plans });
+  return Object.freeze({ passages, evidenceByPassage, plans, namedLayer, namedAccounting: namedLayer && passages.length >= 3 });
 }
 
-function verificationWireSchemaForFit(fit) {
+function verificationWireSchemaForFit(fit, evidenceFirst) {
   const passageSchemas = fit.passages.map((_passage, index) => {
     const plan = fit.plans[index];
     const atomCount = plan.atomIds.length;
@@ -1504,7 +1857,7 @@ function verificationWireSchemaForFit(fit) {
       }),
     });
     return closedWireObject({
-      a: Object.freeze({
+      a: fit.namedAccounting ? { type: "array", minItems: atomCount, maxItems: atomCount, items: { type: "string", enum: ATOM_STATUS_NAMES } } : Object.freeze({
         type: "string",
         minLength: atomCount,
         maxLength: atomCount,
@@ -1513,7 +1866,7 @@ function verificationWireSchemaForFit(fit) {
       u: VERIFICATION_WIRE_PASSAGE_SCHEMA.properties.u,
       s: evidenceMask,
       f: VERIFICATION_WIRE_PASSAGE_SCHEMA.properties.f,
-      l: VERIFICATION_WIRE_PASSAGE_SCHEMA.properties.l,
+      l: fit.namedLayer ? { type: "string", enum: VERIFICATION_LAYERS } : VERIFICATION_WIRE_PASSAGE_SCHEMA.properties.l,
       x: wireBitMaskSchema(atomCount, { requireSelection: true }),
       y: wireBitMaskSchema(evidenceCount, { requireSelection: true }),
       c: conformanceSchema,
@@ -1550,23 +1903,20 @@ function verificationWireSchemaForFit(fit) {
   const passageProperties = Object.fromEntries(
     passageSchemas.map((schema, index) => [String(index), schema]),
   );
-  return Object.freeze({
-    ...VERIFICATION_WIRE_SCHEMA,
-    properties: Object.freeze({
-      ...VERIFICATION_WIRE_SCHEMA.properties,
-      p: closedWireObject(passageProperties),
-      i: Object.freeze({
-        ...VERIFICATION_WIRE_SCHEMA.properties.i,
-        items: issueSchema,
-      }),
-    }),
-  });
+  const { g } = VERIFICATION_WIRE_SCHEMA.properties;
+  const d = fit.namedAccounting ? { type: "string", enum: VERIFICATION_DECISIONS } : VERIFICATION_WIRE_SCHEMA.properties.d;
+  const p = closedWireObject(passageProperties);
+  const i = Object.freeze({ ...VERIFICATION_WIRE_SCHEMA.properties.i, items: issueSchema });
+  // Both presentations require the same fields and enforce the same fitted constraints.
+  return closedWireObject(evidenceFirst ? { g, p, i, d } : { d, g, p, i });
 }
 
-function verificationWireLayoutForSchema(schema) {
+function verificationWireLayoutForSchema(schema, fit, analysis) {
   const passages = schema.properties.p;
   return Object.freeze({
     rootFields: Object.freeze([...schema.required]),
+    ...(fit.namedLayer ? { independentRegisterNames: VERIFICATION_LAYERS } : {}),
+    ...(fit.namedAccounting ? { atomStatusNames: ATOM_STATUS_NAMES, decisionNames: VERIFICATION_DECISIONS } : {}),
     gateWidth: schema.properties.g.minLength,
     passagePositions: Object.freeze([...passages.required]),
     passages: Object.freeze(Object.fromEntries(passages.required.map((position) => {
@@ -1582,10 +1932,21 @@ function verificationWireLayoutForSchema(schema) {
         && /^0+$/u.test(spans.enum[0]) && spans.enum[0].length === spans.minLength
         && spans.minLength === spans.maxLength && criteria.minItems === 0 && criteria.maxItems === 0
         ? Object.freeze({ v: confirmed.enum[0], s: spans.enum[0], k: Object.freeze([]) }) : null;
+      // The verifier chooses both masks. These indices only translate each
+      // supplied atom's existing evidence IDs into the fitted y-mask order.
+      const evidenceOrder = fit.evidenceByPassage[position].ids;
+      const sourcePositionsByAtom = analysis?.passages[position].atoms.map(({ evidenceSpanIds }) =>
+        Object.freeze(evidenceSpanIds.map((id) => evidenceOrder.indexOf(id))));
       return [position, Object.freeze({
         fields: Object.freeze([...passage.required]),
+        ...(sourcePositionsByAtom ? {
+          sourcePositionsByAtom: Object.freeze(sourcePositionsByAtom),
+          sourceAtomsByPosition: Object.freeze(evidenceOrder.map((_, index) => Object.freeze(
+            sourcePositionsByAtom.flatMap((positions, atom) => positions.includes(index) ? [atom] : []),
+          ))),
+        } : {}),
         widths: Object.freeze(Object.fromEntries(["a", "s", "f", "x", "y"].map((key) => (
-          [key, passage.properties[key].minLength]
+          [key, passage.properties[key].minLength ?? passage.properties[key].minItems]
         )))),
         conformance: Object.freeze({
           fields: Object.freeze([...conformance.required]),
@@ -1602,6 +1963,28 @@ function verificationWireLayoutForSchema(schema) {
     issueFields: Object.freeze([...schema.properties.i.items.required]),
     issueCheckBindings: VERIFICATION_ISSUE_CHECK_BINDINGS,
   });
+}
+
+// Each group keeps the exact single-review schema, evidence indices and verdict.
+// The enclosing keys identify the two original groups within one assembly.
+function fitReviewPair(first, second) {
+  if (!first.sourceFingerprint || first.sourceFingerprint !== second.sourceFingerprint
+    || !first.candidateFingerprint || first.candidateFingerprint !== second.candidateFingerprint
+    || first.signal !== second.signal || first.batch.id === second.batch.id
+    || first.protocolFeedback || second.protocolFeedback
+    || Object.hasOwn(first, "verification") !== Object.hasOwn(second, "verification")) return null;
+  const ids = new Set(first.batch.passages.map(p => p.id));
+  if (second.batch.passages.some(p => ids.has(p.id))) return null;
+  const groups = [first, second].map(request => {
+    const fit = fitVerificationRequest(request, true);
+    const schema = verificationWireSchemaForFit(fit, true);
+    return { request, fit, schema, layout: verificationWireLayoutForSchema(schema, fit, request.analysis) };
+  });
+  // Both minified group results use the same 2,048-token response allowance.
+  // Long retained-source criterion arrays can take up that room individually.
+  const criteria = groups.flatMap(group => group.fit.plans).reduce((n, plan) => n + plan.conformanceCriteria.length, 0);
+  if (criteria > 20 || groups[0].fit.namedAccounting !== groups[1].fit.namedAccounting) return null;
+  return { groups, schema: closedWireObject(Object.fromEntries(groups.map(g => [g.request.batch.id, g.schema]))) };
 }
 
 function fitCertificationRequest(request) {
@@ -1805,7 +2188,7 @@ function rejectedAnalysisEvidencePositions(indices, valueCount) {
   return rejectedAnalysisWire("evidence");
 }
 
-function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false) {
+function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInvalidLinks = null) {
   const ledgerIds = (fit?.request?.documentLedger ?? []).map(({ id }) => id);
   if (!fit || !exactKeys(value, ["d", "p", "l"])
     || !Array.isArray(value.p) || !Array.isArray(value.l)) {
@@ -1897,11 +2280,15 @@ function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false) {
     });
   }
   if (flatAtoms.length > fit.analysisAtomLimit) return rejectedAnalysisWire("capacity");
+  const invalidLinks = () => {
+    onInvalidLinks?.(rawPassages.map(passage => passage.atoms.length));
+    return rejectedAnalysisWire("relation");
+  };
   const linkKeys = new Set();
   for (const rawLink of value.l) {
     if (!Array.isArray(rawLink) || rawLink.length !== 3
       || !Number.isSafeInteger(rawLink[0]) || !Number.isSafeInteger(rawLink[2])) {
-      return rejectedAnalysisWire("relation");
+      return invalidLinks();
     }
     const sourceAtom = flatAtoms[rawLink[0]];
     const relation = wireEnumValue(rawLink[1], ANALYSIS_RELATIONS);
@@ -1910,11 +2297,11 @@ function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false) {
       : ledgerIds[-rawLink[2] - 1];
     const key = `${rawLink[0]}\u241f${relation}\u241f${targetAtomId}`;
     if (relation === null || !sourceAtom || typeof targetAtomId !== "string") {
-      return rejectedAnalysisWire("relation");
+      return invalidLinks();
     }
     if (targetAtomId === sourceAtom.id || linkKeys.has(key)) continue;
     if (sourceAtom.links.length >= INTERNAL_ANALYSIS_ATOM_SCHEMA.properties.links.maxItems) {
-      return rejectedAnalysisWire("relation");
+      return invalidLinks();
     }
     linkKeys.add(key);
     sourceAtom.links.push({ relation, targetAtomId });
@@ -1995,6 +2382,11 @@ function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false) {
   return result;
 }
 
+function namedAtomStatuses(statuses, atomIds) {
+  if (!Array.isArray(statuses) || statuses.length !== atomIds.length || !statuses.every(s => ATOM_STATUS_NAMES.includes(s))) return null;
+  return { checked: atomIds.filter((_, i) => statuses[i] === "preserved"), missing: atomIds.filter((_, i) => statuses[i] === "missing") };
+}
+
 function wireAtomStatuses(statuses, atomIds) {
   if (typeof statuses !== "string" || statuses.length !== atomIds.length
     || !/^[012]+$/u.test(statuses)) return null;
@@ -2063,9 +2455,12 @@ function decodeVerificationWire(value, fit) {
   if (!exactKeys(value.p, passageKeys)) return rejectedPrivateWire(rejectedFieldSetCategory(value.p), rejectedFieldSetRule(value.p, "V02"));
   if (!Array.isArray(value.i)) return rejectedPrivateWire("value-type", "V03");
   if (value.i.length > VERIFICATION_SCHEMA.properties.issues.maxItems) return rejectedPrivateWire("collection-bound", "V04");
-  const decision = wireEnumValue(value.d, VERIFICATION_DECISIONS);
+  const decision = fit.namedAccounting ? (VERIFICATION_DECISIONS.includes(value.d) ? value.d : null) : wireEnumValue(value.d, VERIFICATION_DECISIONS);
   const failedGates = wireMaskSelections(value.g, VERIFICATION_GATES);
-  if (decision === null) return rejectedPrivateWire(rejectedEnumCategory(value.d), rejectedEnumRule(value.d, "V05"));
+  if (decision === null) {
+    if (fit.namedAccounting) return typeof value.d === "string" ? rejectedPrivateWire("value-domain", "V05R") : rejectedPrivateWire("value-type", "V05T");
+    return rejectedPrivateWire(rejectedEnumCategory(value.d), rejectedEnumRule(value.d, "V05"));
+  }
   if (failedGates === null) return rejectedPrivateWire(rejectedMaskCategory(value.g, VERIFICATION_GATES), rejectedStringRule(value.g, VERIFICATION_GATES, "V06"));
   const passages = [];
   for (let index = 0; index < fit.passages.length; index += 1) {
@@ -2077,17 +2472,28 @@ function decodeVerificationWire(value, fit) {
     if (!exactKeys(passage.c, ["v", "s", "k"])) return rejectedPrivateWire(rejectedFieldSetCategory(passage.c), rejectedFieldSetRule(passage.c, "V09"));
     if (typeof passage.c.v !== "boolean") return rejectedPrivateWire("value-type", "V10");
     if (!Array.isArray(passage.c.k)) return rejectedPrivateWire("value-type", "V11");
-    const atomStatuses = wireAtomStatuses(passage.a, plan.atomIds);
+    const atomStatuses = fit.namedAccounting ? namedAtomStatuses(passage.a, plan.atomIds) : wireAtomStatuses(passage.a, plan.atomIds);
     const unmodeledSpanIds = wireMaskSelections(passage.s, evidenceIds, { maximum: 12 });
     const failedChecks = wireMaskSelections(passage.f, VERIFICATION_PASSAGE_CHECKS);
-    const independentLayer = wireEnumValue(passage.l, VERIFICATION_LAYERS);
+    const independentLayer = fit.namedLayer
+      ? (VERIFICATION_LAYERS.includes(passage.l) ? passage.l : null)
+      : wireEnumValue(passage.l, VERIFICATION_LAYERS);
     const layerEvidenceAtomIds = wireMaskSelections(passage.x, plan.atomIds, { minimum: 1 });
     const layerEvidenceSpanIds = wireMaskSelections(passage.y, evidenceIds, { minimum: 1 });
     const conformanceEvidenceSpanIds = wireMaskSelections(passage.c.s, evidenceIds);
-    if (atomStatuses === null) return rejectedPrivateWire(typeof passage.a === "string" ? "value-domain" : "value-type", rejectedStringRule(passage.a, plan.atomIds, "V12", { alphabet: /^[012]+$/u }));
+    if (atomStatuses === null) {
+      if (fit.namedAccounting) {
+        if (!Array.isArray(passage.a)) return rejectedPrivateWire("value-type", "V12T");
+        return rejectedPrivateWire("value-domain", passage.a.length === plan.atomIds.length ? "V12A" : "V12L");
+      }
+      return rejectedPrivateWire(typeof passage.a === "string" ? "value-domain" : "value-type", rejectedStringRule(passage.a, plan.atomIds, "V12", { alphabet: /^[012]+$/u }));
+    }
     if (unmodeledSpanIds === null) return rejectedPrivateWire(rejectedMaskCategory(passage.s, evidenceIds, { maximum: 12 }), rejectedStringRule(passage.s, evidenceIds, "V13", { maximum: 12 }));
     if (failedChecks === null) return rejectedPrivateWire(rejectedMaskCategory(passage.f, VERIFICATION_PASSAGE_CHECKS), rejectedStringRule(passage.f, VERIFICATION_PASSAGE_CHECKS, "V14"));
-    if (independentLayer === null) return rejectedPrivateWire(rejectedEnumCategory(passage.l), rejectedEnumRule(passage.l, "V15"));
+    if (independentLayer === null) {
+      if (fit.namedLayer) return typeof passage.l === "string" ? rejectedPrivateWire("value-domain", "V15R") : rejectedPrivateWire("value-type", "V15T");
+      return rejectedPrivateWire(rejectedEnumCategory(passage.l), rejectedEnumRule(passage.l, "V15"));
+    }
     if (layerEvidenceAtomIds === null) return rejectedPrivateWire(rejectedMaskCategory(passage.x, plan.atomIds, { minimum: 1 }), rejectedStringRule(passage.x, plan.atomIds, "V16", { minimum: 1 }));
     if (layerEvidenceSpanIds === null) return rejectedPrivateWire(rejectedMaskCategory(passage.y, evidenceIds, { minimum: 1 }), rejectedStringRule(passage.y, evidenceIds, "V17", { minimum: 1 }));
     if (conformanceEvidenceSpanIds === null) return rejectedPrivateWire(rejectedMaskCategory(passage.c.s, evidenceIds), rejectedStringRule(passage.c.s, evidenceIds, "V18"));
@@ -2369,6 +2775,14 @@ function stoppedScalewayNullReviewMessageAllowed(message, allowEmptyStoppedToolC
   return hasNullMetadata;
 }
 
+function stoppedDeepInfraNullReviewPairAllowed(message, allowEmptyStoppedToolCalls) {
+  if (message.reasoning !== null || message.refusal !== null || typeof message.content !== "string") return false;
+  const keys = ["role", "content", "reasoning", "refusal"];
+  if (!Object.hasOwn(message, "tool_calls")) return exactKeys(message, keys);
+  return allowEmptyStoppedToolCalls && Array.isArray(message.tool_calls) && message.tool_calls.length === 0
+    && exactKeys(message, [...keys, "tool_calls"]);
+}
+
 function rejectedStoppedToolSubtype(message, providerFinishReason, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls = false) {
   try {
     if (!allowStoppedToolContent) return "message_shape";
@@ -2390,7 +2804,7 @@ function rejectedStoppedToolSubtype(message, providerFinishReason, allowStoppedT
   return "message_shape";
 }
 
-function parsedProviderContent(body, responseSize, toolName, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls, allowNullStoppedScalewayReviewMetadata, requireMinimalVerificationContent, compatibleVerificationContent, observeQualificationEnvelopeShape, observeQualificationStrictMessageShape, observeQualificationOutputLimitShape, observeUsage) {
+function parsedProviderContent(body, responseSize, toolName, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls, acceptStoppedReviewMetadata, requireMinimalVerificationContent, compatibleVerificationContent, observeQualificationEnvelopeShape, observeQualificationStrictMessageShape, observeQualificationOutputLimitShape, observeUsage) {
   let envelope;
   try {
     envelope = JSON.parse(body);
@@ -2478,8 +2892,7 @@ function parsedProviderContent(body, responseSize, toolName, allowStoppedToolCon
   if (requireMinimalVerificationContent && !((compatibleVerificationContent
     ? stoppedContentMessageAllowed(choice.message, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls)
     : exactKeys(choice.message, ["role", "content"]))
-    || (allowNullStoppedScalewayReviewMetadata
-      && stoppedScalewayNullReviewMessageAllowed(choice.message, allowEmptyStoppedToolCalls)))) {
+    || acceptStoppedReviewMetadata?.(choice.message, allowEmptyStoppedToolCalls))) {
     // Both review stages have one content channel. Explicit legacy null/empty
     // compatibility carries no arguments and never rewrites the message/content.
     // Even one otherwise valid native call is competing content.
@@ -2681,6 +3094,7 @@ function parsedProviderContent(body, responseSize, toolName, allowStoppedToolCon
 
 export async function requestHuggingFaceJson({
   token,
+  useParasailGenerator = false,
   role,
   messages,
   schema,
@@ -2712,7 +3126,7 @@ export async function requestHuggingFaceJson({
   callTimeoutMs = LATTICE_PROVIDER_CALL_TIMEOUT_MS,
   maximumRequestBytes = LATTICE_PROVIDER_REQUEST_BYTE_LIMIT,
   maximumResponseBytes = LATTICE_PROVIDER_RESPONSE_BYTE_LIMIT,
-}) {
+}, stage) {
   const resolvedResponseFormat = toolName === undefined
     ? responseFormat ?? "json_object"
     : undefined;
@@ -2724,7 +3138,7 @@ export async function requestHuggingFaceJson({
   if (typeof token !== "string" || !token.trim()) {
     throw providerError("provider_not_configured", "The Lattice provider is not configured.");
   }
-  if (!REMOTE_ROLES.has(role) || !Array.isArray(messages) || !record(schema)
+  if (typeof useParasailGenerator !== "boolean" || !REMOTE_ROLES.has(role) || !Array.isArray(messages) || !record(schema)
     || typeof schemaName !== "string" || !/^[A-Za-z0-9_-]{1,64}$/u.test(schemaName)
     || !validPositiveInteger(maxTokens) || !validPositiveInteger(callTimeoutMs)
     || !validPositiveInteger(maximumRequestBytes)
@@ -2761,7 +3175,7 @@ export async function requestHuggingFaceJson({
     || (allowNullStoppedScalewayReviewMetadata
       && (role !== "verifier"
         || LATTICE_REMOTE_MODELS.verifier !== SCALEWAY_NULL_REVIEW_METADATA_MODEL
-        || HUGGING_FACE_CHAT_COMPLETIONS_URL !== SCALEWAY_NULL_REVIEW_METADATA_URL
+        || HUGGING_FACE_CHAT_COMPLETIONS_URL !== FIXED_REVIEW_METADATA_ROUTER_URL
         || resolvedResponseFormat !== "json_schema"
         || !requireMinimalVerificationContent
         || !allowEmptyStoppedToolCalls
@@ -2771,6 +3185,9 @@ export async function requestHuggingFaceJson({
     || (requireMinimalVerificationContent
       && (role !== "verifier"
         || !(schemaName === VERIFICATION_TOOL_NAME
+          || (stage === STAGES.verification && [PAIRED_VERIFICATION_SCHEMA_NAME, NAMED_REGISTER_SCHEMA_NAME, PAIRED_ACCOUNTING_SCHEMA_NAME, NAMED_ACCOUNTING_SCHEMA_NAME].includes(schemaName)
+            && resolvedResponseFormat === "json_schema" && !allowNullStoppedVerificationMetadata
+            && !allowNullJsonObjectVerificationToolCalls && !allowNullStoppedScalewayReviewMetadata)
           || (schemaName === CERTIFICATION_TOOL_NAME && resolvedResponseFormat === "json_schema"
             && !allowNullStoppedVerificationMetadata
             && !allowNullJsonObjectVerificationToolCalls))
@@ -2797,7 +3214,18 @@ export async function requestHuggingFaceJson({
   // Review stages require their closed single-content strict-schema envelope;
   // legacy helper compatibility never selects an alternate route or model.
   const providerUrl = HUGGING_FACE_CHAT_COMPLETIONS_URL;
-  const providerModel = LATTICE_REMOTE_MODELS[role];
+  const providerModel = role === "generator" && useParasailGenerator
+    ? PARASAIL_GENERATOR : LATTICE_REMOTE_MODELS[role];
+  let acceptStoppedReviewMetadata = allowNullStoppedScalewayReviewMetadata
+    ? stoppedScalewayNullReviewMessageAllowed : undefined;
+  // CoreWeave #473 matched the existing stopped DeepInfra joint-null rule.
+  // Only the actual adapter stages carry these private, frozen objects.
+  if ((stage === STAGES.verification || stage === STAGES.certification)
+    && providerUrl === FIXED_REVIEW_METADATA_ROUTER_URL
+    && (providerModel === DEEPINFRA_NULL_REVIEW_PAIR_MODEL || providerModel === COREWEAVE_NULL_REVIEW_PAIR_MODEL)
+    && resolvedResponseFormat === "json_schema" && requireMinimalVerificationContent) {
+    acceptStoppedReviewMetadata = stoppedDeepInfraNullReviewPairAllowed;
+  }
   const providerRequestBody = JSON.stringify({
     model: providerModel,
     messages: toolName === undefined
@@ -2911,7 +3339,7 @@ export async function requestHuggingFaceJson({
       }
       if (!response.ok) {
         const httpHeaders = observeQualificationHttpHeaders
-          ? qualificationHttpHeaders(response, role)
+          ? qualificationHttpHeaders(response, role, providerModel)
           : null;
         discardResponseBody(response);
         throw withProviderDiagnostic(providerError("provider_http_error", "The Lattice provider rejected the request.", {
@@ -2938,7 +3366,7 @@ export async function requestHuggingFaceJson({
         allowEmptyStoppedToolCalls,
         allowNullStoppedVerificationMetadata,
         allowNullJsonObjectVerificationToolCalls,
-        allowNullStoppedScalewayReviewMetadata,
+        acceptStoppedReviewMetadata,
         requireMinimalVerificationContent,
         compatibleVerificationContent,
         observeQualificationEnvelopeShape,
@@ -2992,6 +3420,9 @@ function messagesWithMode(factory, request, requestedMode) {
 
 export function createHuggingFaceLatticeAdapter({
   token,
+  useParasailGenerator = false,
+  providerCallLimit = LATTICE_PROVIDER_CALL_LIMIT,
+  outboundCallLimit = providerCallLimit,
   requestedMode = "auto",
   fetchImpl = globalThis.fetch,
   callTimeoutMs,
@@ -3012,18 +3443,27 @@ export function createHuggingFaceLatticeAdapter({
     throw new TypeError("The Lattice provider received an invalid requested mode.");
   }
 
+  if (providerCallLimit !== LATTICE_PROVIDER_CALL_LIMIT && !isLatticeLongJobCallLimit(providerCallLimit)) {
+    throw new TypeError("The Lattice provider received an invalid call limit.");
+  }
+  if (!Number.isSafeInteger(outboundCallLimit) || outboundCallLimit < 1 || outboundCallLimit > providerCallLimit) {
+    throw new TypeError("The Lattice provider received an invalid outbound call limit.");
+  }
   const budget = { used: 0 };
+  const failedRelationLayouts = new WeakMap();
   const usage = observeQualificationUsage ? { budget, reportedCalls: 0,
     generator: { calls: 0, promptTokens: 0, completionTokens: 0 },
     verifier: { calls: 0, promptTokens: 0, completionTokens: 0 } } : null;
 
-  const complete = async (stageName, request) => {
-    if (budget.used >= LATTICE_PROVIDER_CALL_LIMIT) {
+  const complete = async (stageName, request, outputPassage = null, pair = null) => {
+    if (budget.used >= outboundCallLimit) {
       throw providerError("provider_call_limit", "The Lattice provider call budget was exhausted.");
     }
     budget.used += 1;
     const callOrdinal = budget.used;
     const stage = STAGES[stageName];
+    const reviewPair = stageName === "verification" ? pair : null;
+    const positionAnchors = stageName === "analysis" && isLatticeLongJobCallLimit(providerCallLimit);
     let usageObserved = false;
     const stageContext = request?.[LATTICE_STAGE_DIAGNOSTIC_CONTEXT];
     const analysisContext = stageName === "analysis"
@@ -3032,33 +3472,79 @@ export function createHuggingFaceLatticeAdapter({
     let analysisFit = null;
     let verificationFit = null;
     let certificationFit = null;
+    let draftClaims = null;
+    let repairFrames = null;
     let result;
     try {
       analysisFit = stageName === "analysis" ? fitAnalysisRequest(request) : null;
-      verificationFit = stageName === "verification" ? fitVerificationRequest(request) : null;
+      if (positionAnchors) {
+        const prior = failedRelationLayouts.get(request.batch);
+        failedRelationLayouts.delete(request.batch);
+        if (prior && request.protocolFeedback?.attempt === 2 && request.protocolFeedback.category === "relation"
+          && request.analysisRevisionId === prior.revision && request.documentLedger === prior.ledger
+          && request.reanalysisPriorAnalysis === prior.parent) {
+          analysisFit = fitPriorRelationCounts(analysisFit, prior.counts);
+        }
+      }
+      if (isLatticeLongJobCallLimit(providerCallLimit)
+        && (stageName === "candidate" || stageName === "repair")) draftClaims = longDraftClaims(request.analysis);
+      if (draftClaims && !outputPassage) repairFrames = pair?.frames
+        ?? fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit);
+      verificationFit = stageName === "verification" ? reviewPair?.groups[0].fit
+        ?? fitVerificationRequest(request, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit) : null;
       certificationFit = stageName === "certification" ? fitCertificationRequest(request) : null;
+      const verificationCorrection = verificationFit ? verificationWireCorrectionForRequest(request) : null;
+      const missingPositions = ["atom-decision", "atom-verdict"].includes(verificationCorrection) ? getLatticeVerificationMissingPositions(request) : null;
+      const evidenceFirst = verificationFit !== null && (
+        isLatticeLongJobCallLimit(providerCallLimit)
+        || isVerificationAlignmentCorrection(verificationCorrection)
+      );
       const fittedRequest = analysisFit?.request ?? request;
-      const fittedSchema = analysisFit
-        ? analysisWireSchemaForFit(analysisFit)
+      const fittedSchema = outputPassage
+        ? closedWireObject({ wording: { type: "string", minLength: 1, maxLength: 2_800 },
+          coverage: analysisWireBitMaskSchema(outputPassage.atoms.length) })
+        : analysisFit
+        ? analysisWireSchemaForFit(analysisFit, positionAnchors)
         : verificationFit
-        ? verificationWireSchemaForFit(verificationFit)
+        ? reviewPair?.schema ?? verificationWireSchemaForFit(verificationFit, evidenceFirst)
         : certificationFit
         ? certificationWireSchemaForFit(certificationFit)
-        : stage.schema;
-      const verificationLayout = verificationFit ? verificationWireLayoutForSchema(fittedSchema) : null;
-      const verificationCorrection = verificationFit ? verificationWireCorrectionForRequest(request) : null;
-      const messageFactory = verificationFit
-        ? (current) => verificationWireMessages(current, verificationLayout, verificationCorrection)
-        : stage.messages;
+        : repairFrames ? frameRepairSchema(repairFrames) : stage.schema;
+      const verificationLayout = verificationFit ? reviewPair?.groups[0].layout ?? verificationWireLayoutForSchema(
+        fittedSchema, verificationFit,
+        isLatticeLongJobCallLimit(providerCallLimit) ? request.analysis : null,
+      ) : null;
+      const messageFactory = outputPassage
+        ? current => singlePassageDraftMessages(current, outputPassage)
+        : reviewPair
+        ? current => verificationMessages(current, { responseDialect: "compact-wire-v2", wireLayout: verificationLayout,
+          secondGroup: reviewPair.groups[1], assessDialogue: true })
+        : verificationFit
+        ? (current) => verificationWireMessages(current, verificationLayout, verificationCorrection, missingPositions,
+          providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit)
+        : pair ? (current) => editableFrameRepairMessages(pair.left, current, { frames: pair.right, request: pair.second })
+        : repairFrames ? (current) => editableFrameRepairMessages(repairFrames, current)
+        : draftClaims ? (current) => (stageName === "candidate" ? candidateMessages : repairMessages)(
+          current, { analysisPlanDialect: "compact-wire-v2", draftAtomKeys: draftClaims.keys },
+        )
+        : positionAnchors ? (current) => analysisWireMessages(current, true, analysisFit.relationAtomCount,
+          providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit) : stage.messages;
       result = await requestHuggingFaceJson({
         token,
         role: stage.role,
+        useParasailGenerator,
         messages: messagesWithMode(messageFactory, fittedRequest, requestedMode),
         schema: fittedSchema,
-        schemaName: stage.schemaName,
-        responseGuide: stage.responseGuide,
+        schemaName: verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
+          : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
+          : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
+          : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
+        responseGuide: verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
+          : reviewPair ? PAIRED_VERIFICATION_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
+          : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
+          : evidenceFirst ? VERIFICATION_ALIGNMENT_GUIDE : stage.responseGuide,
         schemaDescription: stage.schemaDescription,
-        responseFormat: stage.responseFormat,
+        responseFormat: outputPassage || repairFrames ? "json_schema" : stage.responseFormat,
         toolName: stage.toolName,
         toolChoice: stage.toolChoice,
         allowStoppedToolContent: stage.allowStoppedToolContent,
@@ -3093,7 +3579,7 @@ export function createHuggingFaceLatticeAdapter({
         callTimeoutMs: callTimeoutMs === undefined ? stage.callTimeoutMs : callTimeoutMs,
         maximumRequestBytes,
         maximumResponseBytes,
-      });
+      }, stage);
     } catch (error) {
       throw withQualificationDiagnostic(
         error,
@@ -3104,7 +3590,11 @@ export function createHuggingFaceLatticeAdapter({
       );
     }
     if (stageName === "analysis") {
-      result = decodeAnalysisWire(result, analysisFit, observeQualificationRetentionDowngrade);
+      const rememberLinkCounts = positionAnchors && !request.protocolFeedback && typeof request.analysisRevisionId === "string"
+        ? counts => failedRelationLayouts.set(request.batch, {
+          counts, revision: request.analysisRevisionId, ledger: request.documentLedger, parent: request.reanalysisPriorAnalysis,
+        }) : null;
+      result = decodeAnalysisWire(result, analysisFit, observeQualificationRetentionDowngrade, rememberLinkCounts);
       const decoderFailureCategory = ANALYSIS_DECODER_FAILURES.get(result);
       Object.defineProperty(result, LATTICE_FITTED_ANALYSIS_CONTEXT, {
         configurable: false,
@@ -3117,26 +3607,110 @@ export function createHuggingFaceLatticeAdapter({
         }),
       });
     } else if (stageName === "verification") {
+      if (reviewPair) {
+        if (!exactKeys(result, reviewPair.groups.map(group => group.request.batch.id))) return [{}, {}];
+        return reviewPair.groups.map(({ request: group, fit }) => decodeVerificationWire(result[group.batch.id], fit));
+      }
       result = decodeVerificationWire(result, verificationFit);
     } else if (stageName === "certification") {
       result = decodeCertificationWire(result, certificationFit);
+    } else if (outputPassage) {
+      if (!exactKeys(result, ["wording", "coverage"]) || typeof result.wording !== "string"
+        || !result.wording.trim() || result.wording.length > 2_800) return null;
+      const units = wireMaskSelections(result.coverage, outputPassage.atoms);
+      if (units === null) return null;
+      if (stageName === "repair" && !request.regenerationFromReanalysis && request.localizedMeaningIds?.includes(outputPassage.passageId)) {
+        const previous = request.candidate?.passages.find(p => p.passageId === outputPassage.passageId);
+        if (!previous || !materiallyDifferent(previous.text, result.wording)) return null;
+      }
+      return { passageId: outputPassage.passageId, layer: outputPassage.layer, text: result.wording,
+        preservedAtomIds: units.map(atom => atom.id) };
+    } else if (pair) {
+      if (!exactKeys(result, pair.frames.map(frame => frame.id))) return [{}, {}];
+      return [pair.left, pair.right].map(group => expandFrameRepair(
+        Object.fromEntries(group.map(({ id }) => [id, result[id]])), group,
+      ));
+    } else if (repairFrames) {
+      // A fresh revision must carry its current graph and writer's claims on
+      // every passage. Only a targeted patch can reuse its original candidate.
+      const prior = repairFrames[0].reviewed && repairFrames[0].rejectedWording === undefined ? undefined : request.candidate;
+      result = expandFrameRepair(result, repairFrames, prior);
+    } else if (draftClaims) {
+      result = expandLongDraftClaims(result, draftClaims);
     }
     return result;
+  };
+
+  const draftPassagesIndividually = async (stageName, request, ids) => {
+    const recovered = new Map(request.candidate?.passages.map(p => [p.passageId, p]));
+    for (const id of ids) {
+      if (request.signal?.aborted) throw request.signal.reason ?? abortError();
+      const plan = request.analysis.passages.find(p => p.passageId === id);
+      const passage = await complete(stageName, request, plan);
+      if (!passage) return {};
+      recovered.set(id, passage);
+    }
+    return { passages: request.batch.passages.map(source => recovered.get(source.id)) };
+  };
+
+  const draft = async (stageName, request) => {
+    if (providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit && request.finalDraftPassageIds?.length
+      && !request.correctCopiedLongDraft && !request.documentBoundaryRepairPassageIds?.length
+      && !fitDraftFrames(request, stageName, true)?.[0].reviewed
+      && budget.used + request.finalDraftPassageIds.length <= outboundCallLimit) {
+      return draftPassagesIndividually(stageName, request, request.finalDraftPassageIds);
+    }
+    try { return await complete(stageName, request); }
+    catch (error) {
+      // The boundary pass reserves one call for a localized correction. A
+      // truncated reply cannot spend its review reserve on whole-passage drafts.
+      const boundedBoundaryRepair = providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
+        && request.documentBoundaryRepairPassageIds?.length;
+      if (boundedBoundaryRepair || !isLatticeLongJobCallLimit(providerCallLimit)
+        || !(error instanceof LatticeProviderError) || error.code !== "provider_output_limit") throw error;
+      const frames = fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit);
+      if (!request.finalGroupDraft && frames?.some(frame => frame.compactEdit) && budget.used < outboundCallLimit) {
+        // A truncated group has no usable draft. Recover all of its passages
+        // with one rendering each before spending one call per passage.
+        try { return await complete(stageName, { ...request, singleGroupWording: true }); }
+        catch (recoveryError) {
+          if (!(recoveryError instanceof LatticeProviderError) || recoveryError.code !== "provider_output_limit") throw recoveryError;
+        }
+      }
+      if (request.finalGroupDraft) throw error;
+      const ids = frames?.map(frame => frame.id) ?? request.batch.passages.map(p => p.id);
+      if (budget.used + ids.length > outboundCallLimit) throw error;
+      return draftPassagesIndividually(stageName, request, ids);
+    }
+  };
+
+  const completePair = async (stage, fit, first, second) => {
+    if (providerCallLimit !== LATTICE_LONG_JOB_POLICY.providerCallLimit) return null;
+    const pair = fit(first, second);
+    if (!pair) return null;
+    try { return await complete(stage, first, null, pair); }
+    catch (error) {
+      if (error instanceof LatticeProviderError
+        && (error.code === "provider_output_limit" || error.code === "provider_request_too_large")) return null;
+      throw error;
+    }
   };
 
   const adapter = Object.freeze({
     completionCapacity() {
       return Object.freeze({
         used: budget.used,
-        limit: LATTICE_PROVIDER_CALL_LIMIT,
-        remaining: LATTICE_PROVIDER_CALL_LIMIT - budget.used,
+        limit: outboundCallLimit,
+        remaining: outboundCallLimit - budget.used,
       });
     },
     analyze: (request) => complete("analysis", request),
-    generate: (request) => complete("candidate", request),
+    generate: (request) => draft("candidate", request),
+    generatePair: (first, second) => completePair("candidate", fitDraftPair, first, second),
     verify: (request) => complete("verification", request),
+    verifyPair: (first, second) => completePair("verification", fitReviewPair, first, second),
     certify: (request) => complete("certification", request),
-    repair: (request) => complete("repair", request),
+    repair: (request) => draft("repair", request),
   });
   if (usage !== null) QUALIFICATION_USAGE.set(adapter, usage);
   return adapter;

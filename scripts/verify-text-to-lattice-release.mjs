@@ -23,14 +23,18 @@ import {
   LATTICE_SERVICE_PHASES,
   LATTICE_SERVICE_PHASE_LIMIT,
   LATTICE_SERVICE_ERROR_RESERVE_BYTES,
+  LATTICE_SERVICE_KEEPALIVE_MS,
 } from "../app/resume/lattice/serviceTelemetry.js";
 import { REMOTE_CAPABILITIES } from "../app/privacy/networkCapabilities.js";
 import {
   LATTICE_API_PATH,
   LATTICE_API_SCHEMA_VERSION,
+  LATTICE_API_REQUEST_TIMEOUT_MS,
+  LATTICE_CLIENT_TIMEOUT_MS, LATTICE_LONG_CLIENT_TIMEOUT_MS, LATTICE_LONG_API_REQUEST_TIMEOUT_MS,
   LATTICE_REQUEST_FIELDS,
   LATTICE_REQUEST_MODES,
   LATTICE_VISITOR_SESSION_ACCEPT,
+  LATTICE_LONG_JOB_POLICY,
 } from "../app/resume/lattice/remoteProtocol.js";
 import { projectBySlug } from "../app/resume/projects.js";
 import {
@@ -90,7 +94,7 @@ const historicalRemoteLlamaTermsProvenance = Object.freeze({
 });
 const activeLlamaTermsProvenance = Object.freeze({
   "version": "Llama 3.3",
-  "model": "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+  "model": "meta-llama/Llama-3.3-70B-Instruct:coreweave",
   "modelRepository": "https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct",
   "modelRepositoryRevision": "6f6073b423013f6a7d4d9f39144961bfbfbc386b",
   "modelRepositoryRevisionUrl": "https://huggingface.co/meta-llama/Llama-3.3-70B-Instruct/tree/6f6073b423013f6a7d4d9f39144961bfbfbc386b",
@@ -293,6 +297,8 @@ const heldForbiddenExecutableStrings = Object.freeze([
   "Qwen/Qwen3-4B-Instruct-2507:nscale",
   "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
   "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
+  "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail",
+  "Qwen/Qwen3-235B-A22B-Instruct-2507:venice",
   "meta-llama/Llama-3.1-8B-Instruct:deepinfra",
   "meta-llama/Llama-3.1-8B-Instruct:nscale",
   "meta-llama/Llama-3.3-70B-Instruct:scaleway",
@@ -300,10 +306,12 @@ const heldForbiddenExecutableStrings = Object.freeze([
 ]);
 const staleEnabledPublicationPattern = /release gates remain open|must agree before the converter can open|model-use controls[\s\S]{0,120}WebAssembly provenance are qualified|dormant (?:interface|dialog)|sole open (?:release )?blocker|held solely because|hold the interactive client/iu;
 const datedHeldDossierPublicationPath = "documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md";
-const datedHeldDossierBoundary = Buffer.from("The complete pre-run430 held dossier follows verbatim as dated history.");
-const datedHeldDossierSeparator = Buffer.from("The complete pre-run430 held dossier follows verbatim as dated history.\n\n---\n\n");
-const datedHeldDossierBytes = 593731;
-const datedHeldDossierSha256 = "ad9455232d946a3f317913a0d6696b9b944cd261ceb7b560b58ea2b9820c6394";
+const datedHeldDossierBoundary = Buffer.from("The complete held-parent dossier after the Safari result in run #510 follows as dated history.");
+const datedHeldDossierSeparator = Buffer.from("The complete held-parent dossier after the Safari result in run #510 follows as dated history.\n\n---\n\n");
+const datedHeldDossierBytes = 673885;
+const datedHeldDossierSha256 = "9e4ee1874e2e4e3f57e8bdde60ad2d5257f622ec7fc6b07589cd7840c3d9a540";
+const publishedReleaseRegister = "documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json";
+const previousOwnerDecisionSha256 = "b6cbc8c1fb9a75390acd0662e13c16859aadac847cf57330b28e7421da2ec135";
 const serializedVinextRscScript = /^\s*\(\(self\[Symbol\.for\("vinext\.navigationRuntime"\)\]\?\?=\{bootstrap:\{routeManifest:null\},functions:\{\}\}\)\.bootstrap\.rsc\?\?=\{rsc:\[\]\}\)\.rsc\.push\(("(?:\\[\s\S]|[^"\\])*")\)\s*;?\s*$/u;
 const expectedLlamaUseCases = new Map([
   ["AUP-DENY-01", ["operational-harm", false]],
@@ -753,7 +761,8 @@ export function verifyLifecycleGateContract(productionBoundaryGate, capacityGate
     "browser fingerprint",
     `${LATTICE_PROVIDER_OUTPUT_TOKEN_LIMITS.certification.toLocaleString("en-US")}-token certifier`,
     "32 provider calls",
-    "960",
+    "64 provider calls",
+    "1,920",
     "rate limiter",
     "timeout",
     "response size",
@@ -764,12 +773,12 @@ export function verifyLifecycleGateContract(productionBoundaryGate, capacityGate
     if (!gate03.toLowerCase().includes(required.toLowerCase())) fail(`GATE-03 omits the remote capacity atom ${required}.`);
   }
   for (const required of [
-    /analysis, candidate, certification, and repair calls have 120-second ceilings; verification has a 180-second ceiling/iu,
+    /analysis calls have a 300-second ceiling/iu,
     /(?:2,048-token verifier|verifier (?:stage )?maximum[^.]*2,048 tokens|verification[^.]*2,048-token)/iu,
     /requested-output exposure[^.]*2,048(?: requested output tokens)? per (?:provider )?call/iu,
-    /requested-output exposure[^.]*65,536(?: requested output tokens)? per admitted request/iu,
-    /requested-output exposure[^.]*196,608(?: requested output tokens)? per cooperating (?:ordinary persistent )?browser cookie jar per UTC day/iu,
-    /requested-output exposure[^.]*1,966,080(?: requested output tokens)? (?:global(?:ly)?|across[^.]*global)[^.]*UTC day/iu,
+    /requested-output exposure[^.]*131,072(?: requested output tokens)? per admitted request/iu,
+    /requested-output exposure[^.]*393,216(?: requested output tokens)? per cooperating (?:ordinary persistent )?browser cookie jar per UTC day/iu,
+    /requested-output exposure[^.]*3,932,160(?: requested output tokens)? (?:global(?:ly)?|across[^.]*global)[^.]*UTC day/iu,
   ]) {
     if (!required.test(gate03)) fail(`GATE-03 omits the exact stage-budget or aggregate-exposure boundary ${required}.`);
   }
@@ -894,7 +903,191 @@ function browserEvidenceIdentity(evidence) {
     deploymentEvidenceCheckedBeforeCapturesAt: deployment.deployment_evidence_checked_before_captures_at,
     deploymentEvidenceCheckedAfterCapturesAt: deployment.deployment_evidence_checked_after_captures_at,
     deploymentEvidenceUnchangedAcrossCaptures: deployment.deployment_evidence_unchanged_across_captures,
+    ...(Object.hasOwn(deployment, "qualification_mode") ? { qualificationMode: deployment.qualification_mode } : {}),
   });
+}
+
+const sourceCarryCapture = Object.freeze({
+  commit: "6166a3f430338331ca3f0336450e500571cbb896",
+  source: "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
+  evidenceId: "ttl-browser-20261123T143941Z-a495af12",
+  evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
+  fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
+  proofPath: "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
+});
+const sourceCarryEditorialPage = Object.freeze({
+  path: "app/projects/lattice/text-to-lattice/page.tsx",
+  beforeSha256: "1c64e9eb0fad6de81fecd8702d4adc2a6167fbd68a98246d9b385f58002518c8",
+  afterSha256: "514d83852ce23b99961457fb33ee63d518383aab24c6ce495228aa37023a1b34",
+});
+const approvedPublicationFiles = Object.freeze({
+  ".github/workflows/pages.yml": { before: "c23120677b068f817ad2a1261e76db63bc3ac0013d2e7426d46d7cf0b52792fd", after: "0e6a09b0cf1c37d5911af435a84167af91814b87863d90c9b4f78f1efcf2f3e6" },
+  "app/content/projectDocuments.js": { before: "261c3150e2b68cc0c6944da91c29dca26544ec73126de52dbff195ed6a9c7251", after: "a7e92316b513757b6a19ece0fbc2fd4390e08d3c8766edc146c61184e4d21ca3" },
+  "app/projects/[slug]/page.tsx": { before: "d9c197e75d35c3522104367272ab426f8c9bdec2253b7a619eecd2a47f4abf62", after: "43ab6d037e0c9eb5609ce5c17b0a4bbfdbd6a58689fc478f5b3b64f5464d268a" },
+  "app/semantic/portfolio.js": { before: "7fcc144c8b57b75973b78ce43c9a407ac85d941d0ed8271c4e94b82c7195ffe6", after: "8506fd4f7d49f5b6ab672b5ba00265c39774c4e71ff035fee70beaa82462380c" },
+  "scripts/docs/build-text-to-lattice-documentation.mjs": { before: "69908da7315c7d07500b18196cfe76912d3c58560510aec7a3b3a1474f810afc", after: "72d66fbae31755a268f7e799538a657ab7d87e36a3f6d3aa727ca6c78d3cff13" },
+  "tests/lattice-deployment-workflow.test.mjs": { before: "3ff5d963b27488cac81ca7689636755ec9a6774dc8510387d688328fec541089", after: "aab8c4d4d0869ffc32ae5f89180385b08a409b998e13ce6dac6225ff9602d763" },
+  "app/resume/ProjectDescriptionDisclosure.tsx": { before: "5e75a6ab95b261ea2ff77c5012998f618126de1c59456acde2310b663b174e89", after: "cef3f61fa66e2ceeb91cb61f8d236751c9d6f2e4688062bb496741110541d832" },
+  "app/resume/ResumeProjects.tsx": { before: "42b88aa9be93601a305f266f2948722f401dc17d712293fee6e6ea78bffa7db4", after: "2b952acfbedcaa5ca6eae5b4114a7b7f8e77420bca4f3ed62757e4cb50579684" },
+  "app/globals.css": { before: "c92afb6efeb29bdbb96462810cc458137e9ced07d89aab7023f07f701c55663f", after: "cefefec324c8ad824e125be7d465ce9ebbf3e645bc95e5a8754cb84de742f7b1" },
+  "tests/lattice-service-view.test.mjs": { before: "5b35bad121018ef1a9e49f11a202d07529197e96336380c1b43c07c9e9785e73", after: "8621bf54a7b309a54ca43c8ab98070c174c44391cf65f459a9694caf9995ce09" },
+  "app/content/textToLatticeContent.js": { before: "32f4c7f164c4e872230e12016fdffa0167565bc5afab742a7870935f26d09a41", after: "b12fee2313f7155af7204e43dd01b1ed35f7e5a22328ce474ad05f84c7198da6" },
+  "app/resume/lattice/remoteProtocol.js": { before: "a7b33f6969f4593fa87a46e30420c3094f91e9e34dfbba5b65f932097aa9868d", after: "44d03e1564f6b76f33e27b0c1f9f435e337b0fa4cbb469b117554d20cc13ab95" },
+  "app/resume/lattice/remoteRequest.js": { before: "161a4f068ee7357c4f42cc4c33a3237668ef01196e3fecde2a98694dd0261c92", after: "57da134fbc2345146f8bcd5d4f1b4d67bef7803a367563351bf1da9f45acc33d" },
+  "app/resume/lattice/segments.js": { before: "6a32fdd7e9145579d86eb60e34994a89270e6b970db75b1f382b7be91aa7e8fd", after: "587d9cede544c0eb6a5d69eafe65417bd3b6a37c8ab5839e3f292ed4c1f8ca06" },
+  "app/resume/lattice/serviceTelemetry.js": { before: "cc38fda1abb8a29d3fea10426b84e32cfff9f6ad14526b3367ccdbce6c52980a", after: "0ec5b1de48731d5f9db35c7fa936290668107a049768a45b0c18123a389be167" },
+  "app/resume/latticeDemo.js": { before: "fec23b788e1bb970590a38d7046071ba90d62d268ff1cab4105dadaa84e50639", after: "742dcbc44037979b5c5c797a270dc9acb6b78a187e6f8be72400e15f233e333a" },
+  "scripts/read-text-to-lattice-active-version.mjs": { before: "1063485afc31efd16123f80f585210c1ae0c9c4e7103cbe7c236e019f73a0155", after: "2f43abcca26e8450d96f0beef70f291cd6dd3cfa5024928a6943f1ea12637f08" },
+  "scripts/text-to-lattice-production-canary.mjs": { before: "fb5ca18a973ad1a6d1eead16535a0c6c4cea8852b72dbd53764e20f0c2f4efa4", after: "270ba635a44916756a1154bfa498ef6432b489de8392fe1bf3ead9a75677293d" },
+  "scripts/verify-text-to-lattice-api-production.mjs": { before: "3c3d1803cbc4f610f1da6a5f571d165782498a3056aea07fb2ca44a6c69f8b90", after: "7e00968f9183914f5d7642139bc2c30afa9926a5e9295b4552a6ba1dde7da170" },
+  "tests/lattice-api-worker.test.mjs": { before: "460458b7f94de503c46d150da4712ccaef5ed757578aee2ae7d2dca323c2fb29", after: "d2bf3d59ce676225cfa04966840cb89877118d2f4c9be58cf42d1c23ad8f99cf" },
+  "tests/lattice-demo.test.mjs": { before: "f02129d9939c76903310fae367146b85a5f7b62da55dd421c1a2d4229f5ed201", after: "8e501189e985fb60ccd44a187be6825c2650bc465bc138e69fa66a368c52691c" },
+  "tests/lattice-network-capability.test.mjs": { before: "81b667a111103366cad61dae3486a69e3865ceb39b5ab1026319dfe61e39cab6", after: "771c069596ad3ed08a94f4f0cd089e20ef64e7d054e80e8710191193851d64c7" },
+  "tests/lattice-production-api-verifier.test.mjs": { before: "b823726fa9b877151f29e48664a5bd7444bc7c205ddff11772e2cd4a55a260ce", after: "76697ce8260e87699b1b2a6c66a58a9af3c562582517b663acfbb054128e17a5" },
+  "tests/lattice-service-telemetry-worker.test.mjs": { before: "0d03949ccd4cdda0f5f6bd16ade8c526fd13c599048d91230a556588ecdc1aa4", after: "5aadb894a43bb09644144a295579031fd0c7328cc770f549c58623e744d1e6e7" },
+  "workers/package-lock.json": { before: "74684a6c780f38e5ea646ef6c29329be5541d05f23de1f65f64f050ea21ff96a", after: "494d6ea38fd6e7989673cf729c6792d7f4acbc1876bcb76b97c0a8c7c711eb5d" },
+  "workers/package.json": { before: "7fa9a406742ff6a67d0565ea51e5a845384f1e11fa590ed46906ed5b186838bc", after: "f52444513091bbd4399396dbf8c3adee027b094c6666923f3acb042522ae9d6f" },
+  "workers/text-to-lattice-api/huggingFaceAdapter.js": { before: "1306ad3d60560cbc9cdb629d1ea3e1ed6abbeb6db7559cda18ccdabe397012a9", after: "8f768e70fca5a522e52cf003e46d471a30e4505fda40ec3ad8bd642a0a3c2a77" },
+  "workers/text-to-lattice-api/worker.js": { before: "89f67a96629041cd6f30fc95cba257ad98852be01b1fab144a59d8b3e0b7eac9", after: "90741d2e923cf76ef1940bef81f9e7752f5e730317706a5ab552c8a403f15740" },
+  "app/privacy/networkCapabilities.js": { before: "c47c98266b3bb00e1df9784554ce580dd4c4afba46104009491a565c980a793b", after: "00abdccf8482153e8e3b90b5aa994b2602c3851fd0a5e11b7f4512230532e0dd" },
+  "tests/semantic-layer.test.mjs": { before: "9ed6f496e5bed6665457e825c9352d73029e99da9291101700e7b4e589b60e44", after: "2c653c852b7d079f9533fbe635b821b4011431ec71a56da0afa63a484996fcdb" },
+  "workers/text-to-lattice-api/visitorCookie.js": { before: "5863a6b005939c58c54edcf430b82afaf56efc847ad9f373ce175e4fa17aff5e", after: "50db6f1a6d74cbf039c56510593d9fff2b5b9e7ddf74d3f5b24e5fa7bc97d9a2" },
+  "app/resume/lattice/promptContract.js": { before: "3f6d97345b7239ab28ab2a9c88d6063bde1fcf8a9689d786e3c58e0a54577525", after: "28687dc12a21757b0059c7d463019428d0008c01a3f7ea93e707c4bb89e2b00c" },
+  "app/resume/lattice/regenerationContext.js": { before: "000181ce30f4a44ff44a18cbaeb4f95674a2363241e35054b4a253794cc014fd", after: "02684fc4acd89396ae89d1f6c46d7c5d758ea5291396aa17b0a65d96ffce6a09" },
+  "THIRD_PARTY_NOTICES.md": { before: "adcf64ae5a593ec15ec9be7c9287eba6d618541f8572e8b503e460838e2a288b", after: "41e3de3f20eeceed331ba02f33cf2bf12a5f120b8f02d44fdb09f42adc4d3cf6" },
+  "app/resume/projects.js": { before: "67c1dc2c78fa4da256a805737ef857e7696e605f0d99d768539a2dedef2b0554", after: "ab6cf78a55cbd7fc966f5e7716ad95ac1babc91e3850dc4b41ed1ea6b4a01a73" },
+  "scripts/text-to-lattice-qualification-usage.mjs": { before: "e3f6b991a6d13078d32ef16e7c5dab0277ecd78b412e6e6cfca83933bfcbe18b", after: "fdb0376c0955ee02e9f070042791805ae61a4ce25d187cd3e72b9f89bbbb9a41" },
+  "tests/build-output-hygiene.test.mjs": { before: "bf2300a8ce5e340bcd22a6c85a2e1ebcae8cae5fa482a96873d12d897fdea6d2", after: "f615b48c100388bce39367f8864d29746d2e55a8d0c62b9fe8547085405d6a63" },
+  "tests/lattice-qualification-usage-evidence.test.mjs": { before: "3bce30a1156371af248bdc1a959b449f38781b93dddce3b693b88bee64709c27", after: "aed68b3f98a8537719f817b733d3c9c964d06c2dce5a17270d53a57e763dcfea" },
+  "app/resume/lattice/verificationCorrection.js": { before: "6c5d0f25256e633b877a1483f09972689742bcdd0a1fb5629c4cc95b055a1026", after: "6e3a0c61fa1367b45b515cff90cf72561beca9990ff4897d767fee3af8732511" },
+  "app/resume/lattice/validators.js": { before: "20e938aa40b7290a28dcc5fe86af6c7f092f33b9bd9a033b3c45eff59e106a64", after: "1302b1782851234c00ab5c74f3fac824da8a758f40ce05398d41150e32024721" },
+  "workers/text-to-lattice-api/capacityClient.js": { before: "cfff15b0ec15b99834772bc81778f8526a6cdbf5d73997743fc61f2b63ea5f96", after: "53a04674c1672a1cb70147ddf070d7ec045bae2bbd018e07642f09d9c2f6c8e4" },
+  "workers/text-to-lattice-api/capacityGate.js": { before: "f02a988ec53486518f9f26e8251064b52eda1747f322f2db55bd595a1b90d9f6", after: "ac8f61f7b0e5c773ad7d52eba282a6761632e43a81e65e984c21d14fb6ae4599" },
+  "workers/text-to-lattice-api/capacityPolicy.js": { before: "d15c5d72487231a8b557b8eaee54f4c8b680f173012fa0cb2cb55e1b5bca409c", after: "d9f3e7b32bedef75b41ce5feedccf4dcacdaf3ca311d9244d0b5fca579382d61" },
+});
+const sourceCarryExceptions = Object.freeze({
+  [sourceCarryEditorialPage.path]: sourceCarryEditorialPage.beforeSha256,
+  "scripts/verify-text-to-lattice-release.mjs": "e171b7997594b9330bd2bf75a4b282b5bdd3512ba226bdf2da5cc722783d848a",
+  "tests/lattice-documentation.test.mjs": "66a6dc7a5c26c4d25afbd39bec5f7f4f93cdb7e66160022d6ef90fa60a3da28e",
+  "tests/lattice-release-boundary.test.mjs": "7c50db000140269e6772e7746b84fdc280a4a4d2c666d674f500ca74a2bf1114",
+  ...Object.fromEntries(Object.entries(approvedPublicationFiles).map(([path, hashes]) => [path, hashes.before])),
+});
+const qualificationHistory = Object.freeze({
+  path: "docs/release-evidence/text-to-lattice/qualification-history-2026-11-23.md",
+  pointer: "../release-evidence/text-to-lattice/qualification-history-2026-11-23.md",
+  immutableUrl: "https://github.com/howardhayden/folio/blob/b211964213cd49e8335a73bcbebce3221c3a6bc2/docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+  bytes: 708796,
+  sha256: "097d59a7779e108788e7d489a6f8123ae03dd92f3909792dc79ae4818a9e7593",
+});
+
+function approvedSourceCarry(register) {
+  const carry = register?.authority?.browserEvidenceSourceCarry;
+  const record = register?.authority?.browserEvidence;
+  return carry?.format === "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
+    && carry.authorization === "owner-approved-long-job-and-clearance-20261126"
+    && carry.capturedCommit === sourceCarryCapture.commit && record?.deployedCommit === carry.capturedCommit
+    && carry.capturedSourceSetSha256 === sourceCarryCapture.source && record.qualifiedSourceSetSha256 === carry.capturedSourceSetSha256
+    && carry.evidenceId === sourceCarryCapture.evidenceId && record.evidenceId === carry.evidenceId
+    && carry.evidenceSha256 === sourceCarryCapture.evidenceSha256 && record.sha256 === carry.evidenceSha256
+    && carry.currentSourceSetSha256 === register.authority.qualifiedSourceSet.sha256
+    && verifyReleaseStatusState(register).qualified;
+}
+
+export function verifyQualificationHistory(register, currentBytes, historyBytes) {
+  if (!approvedSourceCarry(register)) fail("separate qualification history requires the approved qualified source carry.");
+  if (!Buffer.isBuffer(currentBytes) || !Buffer.isBuffer(historyBytes)
+    || historyBytes.length !== qualificationHistory.bytes || digest(historyBytes) !== qualificationHistory.sha256) {
+    fail("qualification history appendix must match the complete pinned b211 dossier bytes.");
+  }
+  // Keep the original unique separator, exact held suffix and stale-prefix rules.
+  const historicalPrefix = datedDossierCurrentBytes(historyBytes);
+  if (staleEnabledPublicationPattern.test(historicalPrefix.toString("utf8"))) {
+    fail("qualification history appendix contains stale copy outside its original dated boundary.");
+  }
+  const current = currentBytes.toString("utf8");
+  if (!current.includes("**Technical history:**") || !current.includes(qualificationHistory.pointer)
+    || !current.includes(qualificationHistory.immutableUrl)) {
+    fail("current qualification dossier must link its exact technical history and immutable source.");
+  }
+  if (staleEnabledPublicationPattern.test(current)) fail("current qualification dossier contains stale held-gate copy.");
+  return historyBytes.toString("utf8");
+}
+
+function sourceFingerprint(files) {
+  const hash = createHash("sha256").update("TEXT_TO_LATTICE_QUALIFIED_SOURCE_SET_V1\0");
+  for (const { path, bytes } of files) {
+    hash.update(`${Buffer.byteLength(path)}\0${path}\0${bytes.length}\0`);
+    hash.update(bytes);
+    hash.update("\0");
+  }
+  return hash.digest("hex");
+}
+
+/** Compare actual source bytes with the one owner-approved original capture.
+ * Production supplies filesystem-verified source entries and the pinned appendix;
+ * the explicit byte arguments let regression tests exercise refusal boundaries.
+ */
+export function verifyBrowserEvidenceSourceCarry(register, record, files, proofBytes) {
+  const carry = exactObjectFields(register.authority?.browserEvidenceSourceCarry,
+    ["format", "authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256", "proof"],
+    "authority.browserEvidenceSourceCarry");
+  if (carry.format !== "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
+    || carry.authorization !== "owner-approved-long-job-and-clearance-20261126"
+    || carry.capturedCommit !== sourceCarryCapture.commit || record.deployedCommit !== carry.capturedCommit
+    || carry.capturedSourceSetSha256 !== sourceCarryCapture.source || record.qualifiedSourceSetSha256 !== carry.capturedSourceSetSha256
+    || carry.evidenceId !== sourceCarryCapture.evidenceId || record.evidenceId !== carry.evidenceId
+    || carry.evidenceSha256 !== sourceCarryCapture.evidenceSha256 || record.sha256 !== carry.evidenceSha256
+    || carry.currentSourceSetSha256 !== register.authority.qualifiedSourceSet.sha256
+    || carry.currentSourceSetSha256 === carry.capturedSourceSetSha256) {
+    fail("source carry must bind the approved original729 proof and distinct current qualified source.");
+  }
+  const proofRef = exactObjectFields(carry.proof, ["path", "bytes", "sha256"], "source carry proof");
+  if (proofRef.path !== sourceCarryCapture.proofPath || !Number.isSafeInteger(proofRef.bytes)
+    || proofRef.bytes <= 0 || proofRef.bytes > 1048576 || !sha256Pattern.test(proofRef.sha256 ?? "")
+    || !Buffer.isBuffer(proofBytes) || proofBytes.length !== proofRef.bytes || digest(proofBytes) !== proofRef.sha256) {
+    fail("source carry appendix must match its fixed path, byte count and SHA-256.");
+  }
+  let proof;
+  try { proof = JSON.parse(proofBytes.toString("utf8")); } catch { fail("source carry appendix must be JSON."); }
+  exactObjectFields(proof, ["format", "capturedPaths", "exceptions"], "source carry appendix");
+  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V2" || !Array.isArray(files)
+    || files.length !== 267 || files.some((entry) => typeof entry.path !== "string" || !Buffer.isBuffer(entry.bytes))
+    || new Set(files.map(({ path }) => path)).size !== 267
+    || JSON.stringify(files.map(({ path }) => path)) !== JSON.stringify(files.map(({ path }) => path).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))))
+    || JSON.stringify(proof.capturedPaths) !== JSON.stringify(files.map(({ path }) => path))) {
+    fail("source carry requires the exact same sorted267 captured paths.");
+  }
+  if (sourceFingerprint(files) !== carry.currentSourceSetSha256) fail("source carry current source fingerprint differs.");
+  if (!Array.isArray(proof.exceptions)
+    || JSON.stringify(proof.exceptions.map((entry) => entry?.path)) !== JSON.stringify(Object.keys(sourceCarryExceptions))) {
+    fail("source carry requires exactly the approved file exceptions.");
+  }
+  const originals = new Map();
+  for (const entry of proof.exceptions) {
+    exactObjectFields(entry, ["path", "beforeSha256", "afterSha256"], "source carry exception");
+    const current = files.find(({ path }) => path === entry.path);
+    if (!current || entry.beforeSha256 !== sourceCarryExceptions[entry.path]
+      || !sha256Pattern.test(entry.afterSha256 ?? "") || digest(current.bytes) !== entry.afterSha256
+      || entry.afterSha256 === entry.beforeSha256) fail("source carry exception must bind exact approved before and after bytes.");
+    if (entry.path === sourceCarryEditorialPage.path
+      && (entry.afterSha256 !== sourceCarryEditorialPage.afterSha256
+        || digest(current.bytes) !== sourceCarryEditorialPage.afterSha256)) {
+      fail("source carry editorial page must match the frozen owner-approved after bytes.");
+    }
+    if (Object.hasOwn(approvedPublicationFiles, entry.path)
+      && entry.afterSha256 !== approvedPublicationFiles[entry.path].after) {
+      fail("source carry must use the frozen approved publication bytes.");
+    }
+    originals.set(entry.path, entry.beforeSha256);
+  }
+  // The ordered digest list is independently derived from the immutable G06
+  // checkout. Keep test passages and original file bodies out of this evidence.
+  const captured = files.map(({ path, bytes }) => [path, originals.get(path) ?? digest(bytes)]);
+  if (digest(Buffer.from(JSON.stringify(captured))) !== sourceCarryCapture.fileDigestsSha256) {
+    fail("source carry changes an unaffected captured source byte or path.");
+  }
+  return Object.freeze({ capturedCommit: carry.capturedCommit, capturedSourceSetSha256: carry.capturedSourceSetSha256,
+    currentSourceSetSha256: carry.currentSourceSetSha256, evidenceId: carry.evidenceId, evidenceSha256: carry.evidenceSha256 });
 }
 
 /**
@@ -907,16 +1100,21 @@ export async function verifyBrowserEvidenceAuthority(
   releaseState = verifyReleaseStatusState(register),
   verifyBundle = verifyBrowserEvidenceBundle,
 ) {
+  const hasMode = Object.hasOwn(register.authority?.browserEvidence ?? {}, "qualificationMode");
+  const authorityFields = [...browserEvidenceAuthorityFields, ...(hasMode ? ["qualificationMode"] : [])];
   const record = exactObjectFields(
     register.authority?.browserEvidence,
-    browserEvidenceAuthorityFields,
+    authorityFields,
     "authority.browserEvidence",
   );
   if (!releaseState.qualified) {
+    if (Object.hasOwn(register.authority, "browserEvidenceSourceCarry")) {
+      fail("source carry is allowed only for the approved qualified release.");
+    }
     if (record.status !== "not-collected") {
       fail("held and qualification-pending releases must classify browser evidence as not-collected.");
     }
-    for (const field of browserEvidenceAuthorityFields.slice(1)) {
+    for (const field of authorityFields.slice(1)) {
       if (record[field] !== null) {
         fail(`authority.browserEvidence.${field} must be null until the release is qualified.`);
       }
@@ -954,13 +1152,30 @@ export async function verifyBrowserEvidenceAuthority(
     fail("qualified authority.browserEvidence.sha256 does not match the strict browser-evidence bundle bytes.");
   }
   const expectedIdentity = browserEvidenceIdentity(bundle.evidence);
+  if (hasMode !== Object.hasOwn(expectedIdentity, "qualificationMode")) {
+    fail("qualified authority.browserEvidence.qualificationMode does not match the strict browser-evidence bundle.");
+  }
   for (const [field, expected] of Object.entries(expectedIdentity)) {
     if (record[field] !== expected) {
       fail(`qualified authority.browserEvidence.${field} does not match the strict browser-evidence bundle.`);
     }
   }
   if (record.qualifiedSourceSetSha256 !== register.authority?.qualifiedSourceSet?.sha256) {
-    fail("qualified authority.browserEvidence.qualifiedSourceSetSha256 must match authority.qualifiedSourceSet.sha256.");
+    if (!Object.hasOwn(register.authority, "browserEvidenceSourceCarry")) {
+      fail("qualified authority.browserEvidence.qualifiedSourceSetSha256 must match authority.qualifiedSourceSet.sha256.");
+    }
+    const proofPath = pathWithinRoot(sourceCarryCapture.proofPath, "source carry appendix");
+    let cursor = root;
+    for (const part of sourceCarryCapture.proofPath.split("/")) {
+      cursor = join(cursor, part);
+      if ((await lstat(cursor)).isSymbolicLink()) fail("source carry appendix must not use symbolic links.");
+    }
+    const metadata = await lstat(proofPath.absolute);
+    if (!metadata.isFile() || metadata.size > 1048576) fail("source carry appendix must be a bounded regular file.");
+    const current = await readVerifiedQualifiedSourceSet(register);
+    verifyBrowserEvidenceSourceCarry(register, record, current.files, await readFile(proofPath.absolute));
+  } else if (Object.hasOwn(register.authority, "browserEvidenceSourceCarry")) {
+    fail("source carry cannot replace an exact-source evidence binding.");
   }
   return Object.freeze({ path: record.path, sha256: record.sha256, ...expectedIdentity });
 }
@@ -979,7 +1194,7 @@ export async function qualifiedFilesBelow(directory, directoryLabel) {
   return nested;
 }
 
-export async function verifyQualifiedSourceSet(register) {
+async function readVerifiedQualifiedSourceSet(register) {
   const sourceSet = register.authority?.qualifiedSourceSet;
   if (sourceSet?.algorithm !== qualifiedSourceSetAlgorithm) fail("qualified source set uses an unsupported digest algorithm.");
   if (!sha256Pattern.test(sourceSet.sha256 ?? "")) fail("qualified source set must carry a lowercase SHA-256 digest.");
@@ -1020,15 +1235,21 @@ export async function verifyQualifiedSourceSet(register) {
     fail("qualified source set files and trees overlap.");
   }
   const hash = createHash("sha256").update("TEXT_TO_LATTICE_QUALIFIED_SOURCE_SET_V1\0");
+  const files = [];
   for (const entry of expanded) {
     const bytes = await readFile(entry.absolute);
+    files.push({ path: entry.relative, bytes });
     hash.update(`${Buffer.byteLength(entry.relative)}\0${entry.relative}\0${bytes.length}\0`);
     hash.update(bytes);
     hash.update("\0");
   }
   const observed = hash.digest("hex");
   if (observed !== sourceSet.sha256) fail("qualified source-set digest does not match the named activation, runtime, validator, test, license-routing, legal-notice, response-policy, secret-bootstrap, and workflow sources.");
-  return observed;
+  return { sha256: observed, files };
+}
+
+export async function verifyQualifiedSourceSet(register) {
+  return (await readVerifiedQualifiedSourceSet(register)).sha256;
 }
 
 function canonicalJson(value) {
@@ -1096,7 +1317,7 @@ async function verifyLlamaUseEvaluation(register) {
   }
   if (record.targetVerifier?.model !== register.artifactSet.activeCapability.provider.verifierModel
     || record.targetVerifier?.modelRepositoryRevision !== register.artifactSet.llamaTerms.active.modelRepositoryRevision
-    || record.evidenceResetAt !== "2026-11-02"
+    || record.evidenceResetAt !== "2026-11-20"
     || !/another (?:model, )?provider or serving revision/iu.test(record.evidenceResetReason ?? "")
     || !sameJson(record.historicalEvaluationRecord, historicalLlamaBehaviorEvaluation)) {
     fail("Llama-use evaluation evidence must be reset and bound to the exact active verifier model and reviewed repository revision.");
@@ -1147,9 +1368,18 @@ async function verifyQualificationDossier(register) {
     fail("release qualification dossier digest drifted from the release register.");
   }
   const source = bytes.toString("utf8");
+  let historySource = null;
+  if (approvedSourceCarry(register)) {
+    const historyPath = pathWithinRoot(qualificationHistory.path, "qualification history appendix");
+    const metadata = await lstat(historyPath.absolute);
+    if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size !== qualificationHistory.bytes) {
+      fail("qualification history appendix must be the pinned regular file.");
+    }
+    historySource = verifyQualificationHistory(register, bytes, await readFile(historyPath.absolute));
+  }
   const artifactSetDigest = digest(Buffer.from(JSON.stringify(canonicalJson(register.artifactSet))));
   const artifacts = register.artifactSet;
-  const artifactClaims = [
+  const activeArtifactClaims = [
     artifacts.activeCapability.status,
     artifacts.activeCapability.route,
     artifacts.activeCapability.method,
@@ -1161,7 +1391,7 @@ async function verifyQualificationDossier(register) {
     artifacts.activeCapability.browserQuotaCookie.path,
     String(artifacts.activeCapability.admission.globalPerUtcDay),
     String(artifacts.activeCapability.admission.perOrdinaryPersistentBrowserCookieJarPerUtcDay),
-    String(artifacts.activeCapability.admission.maximumProviderCallsFromAdmittedRequestsPerUtcDay),
+    artifacts.activeCapability.admission.maximumProviderCallsFromAdmittedRequestsPerUtcDay.toLocaleString("en-US"),
     ...Object.values(artifacts.activeCapability.provider.stageCallTimeoutsMs)
       .map((value) => value.toLocaleString("en-US")),
     artifacts.activeCapability.provider.maximumCallTimeoutMs.toLocaleString("en-US"),
@@ -1184,6 +1414,9 @@ async function verifyQualificationDossier(register) {
     artifacts.activeCapability.provider.revisionStatus,
     artifacts.activeCapability.applicationRetention,
     artifacts.activeCapability.providerRetentionBoundary,
+  ];
+  const artifactClaims = [
+    ...activeArtifactClaims,
     artifacts.historicalBrowserLocalArtifacts.status,
     artifacts.historicalBrowserLocalArtifacts.verbatimSha256,
     ...[artifacts.runtime, artifacts.tokenizerRuntime, artifacts.structuredOutputRuntime]
@@ -1228,6 +1461,10 @@ async function verifyQualificationDossier(register) {
     artifacts.llamaBehaviorEvaluation.targetVerifier.modelRepositoryRevision,
     artifacts.llamaBehaviorEvaluation.sha256,
   ];
+  const currentArtifactClaims = historySource === null ? artifactClaims : activeArtifactClaims.map((claim) =>
+    claim === artifacts.activeCapability.providerRetentionBoundary
+      ? claim.split(" Previous Venice disclosure follows verbatim as dated history. ")[0]
+      : claim);
   const gateRows = register.gates.map((gate) => `| ${gate.id} · ${gate.label} | ${machineValueLabel(gate.status)} | ${machineValueLabel(gate.marginalValue)} |`);
   const productionLifecycleGate = register.gates.find(({ id }) => id === "GATE-06");
   for (const required of [
@@ -1235,7 +1472,7 @@ async function verifyQualificationDossier(register) {
     artifactSetDigest,
     register.authority.qualifiedSourceSet.sha256,
     `**Qualification date:** ${register.revision}`,
-    ...artifactClaims,
+    ...currentArtifactClaims,
     ...(register.overallStatus === "held" && register.publicClient?.status === "held"
       ? ["**Decision:** hold the interactive client; publish the method, implementation record, and documentation only."]
       : []),
@@ -1247,6 +1484,13 @@ async function verifyQualificationDossier(register) {
     ...expectedGateIds,
   ]) {
     if (!source.includes(required)) fail(`release qualification dossier omits ${required}.`);
+  }
+  if (historySource !== null) {
+    for (const required of artifactClaims) {
+      if (!source.includes(required) && !historySource.includes(required)) {
+        fail(`release qualification dossier and pinned history omit ${required}.`);
+      }
+    }
   }
   if (!/same-origin `?POST \/api\/lattice`?/iu.test(source)
     || !/application\/vnd\.hah\.text-to-lattice-visitor-session\.v1\+json/u.test(source)
@@ -1260,7 +1504,7 @@ async function verifyQualificationDossier(register) {
     || !/__Secure-hah-lattice-api-visitor/u.test(source)
     || !/30[^.]*globally per UTC day/iu.test(source)
     || !/3[^.]*browser cookie jar per UTC day/iu.test(source)
-    || !/Hugging Face[\s\S]{0,300}OVHcloud/iu.test(source)
+    || !/Hugging Face[\s\S]{0,300}OpenRouter[\s\S]{0,160}DeepInfra/iu.test(source)
     || !/no automatic retry/iu.test(source)
     || !/no (?:alternate )?provider or model fallback/iu.test(source)
     || !/provider-managed[\s\S]{0,240}not byte/iu.test(source)
@@ -1269,9 +1513,9 @@ async function verifyQualificationDossier(register) {
     fail("release qualification must disclose the remote capability, fixed provider, finite failure policy, provider-managed provenance, and historical inactive browser-local record.");
   }
   if (releaseState.held
-    && (!/remote production evidence is failure-only/iu.test(source)
+    && (!/remote production evidence is (?:uncollected|failure-only)/iu.test(source)
       || !/no successful production transformation/iu.test(source))) {
-    fail("held release qualification must distinguish retained failure evidence from the absence of a successful production transformation.");
+    fail("held release qualification must distinguish uncollected or retained failure evidence from the absence of a successful production transformation.");
   }
   if (releaseState.qualificationPending
     && (!/qualification[- ]pending/iu.test(source)
@@ -1316,6 +1560,8 @@ export function verifyServicePhaseTransport(capability) {
     "maximumTerminalFrames": 1,
     "maximumResponseBytesIncludingFraming": 262144,
     "errorReserveBytes": LATTICE_SERVICE_ERROR_RESERVE_BYTES,
+    "transportKeepaliveMs": LATTICE_SERVICE_KEEPALIVE_MS,
+    "transportKeepalive": "one-leading-json-space-while-writable",
     "consecutiveDuplicatePhases": "coalesced-server-rejected-client",
     "terminalBody": "existing-validated-result-or-error",
     "resultRequiresTerminalAndEof": true,
@@ -1323,7 +1569,10 @@ export function verifyServicePhaseTransport(capability) {
     "startsAfterAtomicAdmission": true,
     "preadmissionErrors": "existing-non-2xx-json",
     "qualificationDiagnosticHeaderWithStream": "400-invalid_request-before-admission",
-    "wholeRequestDeadlineMs": 240000,
+    "wholeRequestDeadlineMs": LATTICE_API_REQUEST_TIMEOUT_MS,
+    "clientDeadlineMs": LATTICE_CLIENT_TIMEOUT_MS,
+    "longRequestDeadlineMs": LATTICE_LONG_API_REQUEST_TIMEOUT_MS,
+    "longClientDeadlineMs": LATTICE_LONG_CLIENT_TIMEOUT_MS,
     "deadlineAndQualificationExpiryThroughProducerCompletion": true,
     "readerCancellationAbortsPipeline": true,
     "browserLockThroughTerminalEofOrAbort": true,
@@ -1421,9 +1670,9 @@ function verifyArtifactSet(register) {
     || capability.admission?.usesIpAddress !== false
     || capability.admission?.usesBrowserFingerprint !== false
     || capability.admission?.storesSubmittedContentOrResult !== false
-    || capability.admission?.maximumProviderCallsPerAdmittedRequest !== LATTICE_PROVIDER_CALL_LIMIT
+    || capability.admission?.maximumProviderCallsPerAdmittedRequest !== LATTICE_LONG_JOB_POLICY.providerCallLimit
     || capability.admission?.maximumProviderCallsFromAdmittedRequestsPerUtcDay
-      !== LATTICE_TRANSFORMATIONS_PER_UTC_DAY * LATTICE_PROVIDER_CALL_LIMIT
+      !== LATTICE_TRANSFORMATIONS_PER_UTC_DAY * LATTICE_LONG_JOB_POLICY.providerCallLimit
     || capability.provider.endpoint !== HUGGING_FACE_CHAT_COMPLETIONS_URL
     || capability.provider.verificationEndpoint !== HUGGING_FACE_VERIFICATION_CHAT_COMPLETIONS_URL
     || capability.provider.verificationRequestModel !== LATTICE_VERIFICATION_REQUEST_MODEL
@@ -1438,7 +1687,12 @@ function verifyArtifactSet(register) {
     || JSON.stringify(capability.provider.stageCallTimeoutsMs)
       !== JSON.stringify(LATTICE_PROVIDER_STAGE_CALL_TIMEOUTS_MS)
     || capability.provider.maximumCallTimeoutMs !== LATTICE_PROVIDER_MAX_CALL_TIMEOUT_MS
-    || capability.provider.callLimit !== LATTICE_PROVIDER_CALL_LIMIT
+    || capability.provider.callLimit !== LATTICE_LONG_JOB_POLICY.providerCallLimit
+    || capability.provider.defaultCallLimit !== LATTICE_PROVIDER_CALL_LIMIT
+    || capability.provider.longJobPolicy?.minimumWords !== LATTICE_LONG_JOB_POLICY.minimumWords
+    || capability.provider.longJobPolicy?.minimumBatches !== LATTICE_LONG_JOB_POLICY.minimumBatches
+    || capability.provider.longJobPolicy?.providerCallLimit !== LATTICE_LONG_JOB_POLICY.providerCallLimit
+    || capability.browserQuotaCookie?.discardedEdgeCookie !== "cf_clearance"
     || JSON.stringify(capability.provider.stageMaximumOutputTokens)
       !== JSON.stringify(LATTICE_PROVIDER_OUTPUT_TOKEN_LIMITS)
     || capability.provider.maximumRequestedOutputTokensPerCall
@@ -1587,7 +1841,208 @@ function verifyArtifactSet(register) {
   }
 }
 
+export function verifyHistoricalOvhProviderEvidence(register) {
+  const prior = register.priorOVHReviewRolesBeforeDeepInfraMigration;
+  if (prior?.status !== "historical-inactive"
+    || digest(Buffer.from(JSON.stringify(canonicalJson(prior)))) !== "35935736665fd558ba0432e67b264ccf6632ed2dc28b243ad9e610bbab4bd812") {
+    fail("historical OVH provider evidence must remain the exact pre-migration record.");
+  }
+}
+
+export function verifyHistoricalDeepInfraProviderEvidence(register) {
+  const prior = register.priorDeepInfraReviewRolesBeforeCoreWeaveMigration;
+  if (prior?.status !== "historical-inactive"
+    || digest(Buffer.from(JSON.stringify(canonicalJson(prior)))) !== "e2b8625867be4d9fea5a4a8d5800d1e71902252147c6f927b69c0c5632386809") {
+    fail("historical DeepInfra provider evidence must remain the authenticated pre-CoreWeave record.");
+  }
+  for (const row of prior.requirements) {
+    const gate = register.gates.find(({ id }) => id === row.id);
+    const marker = "Previous DeepInfra requirement follows verbatim as dated history. ";
+    const offset = gate?.requirement?.indexOf(marker) ?? -1;
+    if (offset < 0 || digest(Buffer.from(gate.requirement.slice(offset + marker.length))) !== row.sha256) {
+      fail("historical DeepInfra requirement suffix must remain verbatim.");
+    }
+  }
+  for (const row of prior.activeGateEvidence) {
+    const gate = register.gates.find(({ id }) => id === row.id);
+    const marker = "Previous DeepInfra active evidence follows verbatim as dated history. ";
+    const offset = gate?.activeCurrentEvidence?.indexOf(marker) ?? -1;
+    if (offset < 0
+      || digest(Buffer.from(gate.activeCurrentEvidence.slice(offset + marker.length))) !== row.currentSha256
+      || digest(Buffer.from(JSON.stringify(canonicalJson(gate.activeEvidence.slice(0, row.entriesCount))))) !== row.entriesSha256) {
+      fail("historical DeepInfra active evidence must remain verbatim.");
+    }
+  }
+}
+
+export function verifyHistoricalCoreWeaveEnvelopeEvidence(register) {
+  const prior = register.priorCoreWeaveStrictEnvelopeBeforeRun473Correction;
+  const failure = register.run473CoreWeaveStoppedReviewEnvelopeFailure;
+  if (prior?.status !== "historical-inactive"
+    || digest(Buffer.from(JSON.stringify(canonicalJson(prior)))) !== "9f7ead98e67d6195f1673b1abaa447fccfaf2f368a9f0f97f32b777074a48905"
+    || digest(Buffer.from(JSON.stringify(canonicalJson(failure)))) !== "2a88645fa32c6b0318de54cefde572bd0c12622a1533bc08d491b76f12488a49") {
+    fail("historical CoreWeave strict policy and failed original must remain authenticated.");
+  }
+  for (const row of prior.requirements) {
+    const gate = register.gates.find(({ id }) => id === row.id);
+    const marker = "Previous strict CoreWeave requirement follows verbatim as dated history. ";
+    const offset = gate?.requirement?.indexOf(marker) ?? -1;
+    if (offset < 0 || digest(Buffer.from(gate.requirement.slice(offset + marker.length))) !== row.sha256) {
+      fail("historical CoreWeave strict requirement suffix must remain verbatim.");
+    }
+  }
+  for (const row of prior.activeGateEvidence) {
+    const gate = register.gates.find(({ id }) => id === row.id);
+    const marker = "Previous strict CoreWeave active evidence follows verbatim as dated history. ";
+    const offset = gate?.activeCurrentEvidence?.indexOf(marker) ?? -1;
+    if (offset < 0
+      || digest(Buffer.from(gate.activeCurrentEvidence.slice(offset + marker.length))) !== row.currentSha256
+      || digest(Buffer.from(JSON.stringify(canonicalJson(gate.activeEvidence.slice(0, row.entriesCount))))) !== row.entriesSha256) {
+      fail("historical CoreWeave active evidence must remain verbatim.");
+    }
+  }
+}
+
+export function verifyCoreWeaveReviewSelection(register) {
+  verifyHistoricalCoreWeaveEnvelopeEvidence(register);
+  const selection = register.coreWeaveReviewRoleSelection;
+  const provider = register.artifactSet?.activeCapability?.provider;
+  if (selection?.status !== "owner-selected-source-change"
+    || selection.reviewModel !== "meta-llama/Llama-3.3-70B-Instruct:coreweave"
+    || selection.generatorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra"
+    || selection.reviewModel !== provider?.verificationRequestModel
+    || selection.reviewModel !== provider?.certificationRequestModel
+    || selection.advertisedReviewContextTokens !== 128_000
+    || selection.advertisedReviewQuantization !== "fp16"
+    || selection.datedReviewPriceUsdPerMillion?.input !== 0.71
+    || selection.datedReviewPriceUsdPerMillion?.output !== 0.71
+    || selection.currentReviewEnvelope !== "strict-stopped-single-assistant-string-content-with-observed-joint-null-pair"
+    || selection.currentReviewAllowsAuxiliaryNullMetadata !== true
+    || selection.currentReviewNullableMetadataMode !== "joint-literal-null-only"
+    || JSON.stringify(selection.currentReviewNullableMetadataFields) !== '["reasoning","refusal"]'
+    || selection.observedFailureRun !== 473) {
+    fail("current CoreWeave review selection must retain the exact observed joint-null profile and dated catalog scope.");
+  }
+}
+
+export function verifyParasailGenerationSelection(register) {
+  // The recorded Parasail selection is retained as provider history.
+  const selected = register.parasailGenerationBackupSelection;
+  const provider = register.artifactSet?.activeCapability?.provider;
+  if (selected?.status !== "owner-selected-source-change"
+    || selected.standardGeneratorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra"
+    || selected.selectedGeneratorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail"
+    || selected.reviewModel !== "meta-llama/Llama-3.3-70B-Instruct:coreweave"
+    || selected.reviewModel !== provider?.verificationRequestModel
+    || selected.reviewModel !== provider?.certificationRequestModel
+    || selected.selection !== "manual-source-selection"
+    || selected.automaticRetry !== false || selected.requestLevelFallback !== false
+    || selected.requestLevelSecondRoute !== false
+    || selected.qualification !== "actual-G06-service-check-and-paired-native-traces-before-interactive-release"
+    || selected.backendEvidenceScope !== "dated-run-501-standard-route"
+    || selected.firefoxEvidenceScope !== "dated-run-479-input-behavior"
+    || register.artifactSet.activeCapability.automaticRetry !== false
+    || register.artifactSet.activeCapability.alternateProviderFallback !== false) {
+    fail("manual Parasail backup must retain the identical Qwen model, standard DeepInfra selection, CoreWeave review, dated evidence and no request-level fallback.");
+  }
+  const prior = register.priorStandardGenerationBeforeParasailBackup;
+  if (digest(Buffer.from(JSON.stringify(canonicalJson(prior)))) !== "ab0d9dbad0638dbb20d44e6c37c300a7bbee3f981b5deac7f84abc9a9912eff4"
+    || digest(Buffer.from(JSON.stringify(canonicalJson(register.coreWeaveReviewRoleSelection)))) !== "e684ecbdc3173ef757c167f2143e6fdfdd3ca63e9637b2354a3c6203c03e3c31") {
+    fail("historical standard-generation and CoreWeave selection must remain verbatim.");
+  }
+  for (const [rows, field, marker] of [
+    [prior.requirements, "requirement", "Previous standard-generation requirement follows verbatim as dated history. "],
+    [prior.activeEvidence, "activeCurrentEvidence", "Previous standard-generation evidence follows verbatim as dated history. "],
+  ]) {
+    for (const row of rows) {
+      const text = register.gates.find(({ id }) => id === row.id)?.[field];
+      const offset = text?.indexOf(marker) ?? -1;
+      if (offset < 0 || digest(Buffer.from(text.slice(offset + marker.length))) !== row.sha256) {
+        fail("standard-generation gate history must remain verbatim.");
+      }
+    }
+  }
+}
+
+export function verifyVeniceGenerationSelection(register) {
+  const selected = register.veniceGenerationThirdBackupSelection;
+  const provider = register.artifactSet?.activeCapability?.provider;
+  if (selected?.status !== "owner-selected-source-change"
+    || selected.standardGeneratorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra"
+    || selected.previousBackupGeneratorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail"
+    || selected.ownerChoice?.path !== "work/proposals/nov22-g06-after640/owner-decision.json"
+    || selected.ownerChoice?.bytes !== 1984
+    || selected.ownerChoice?.sha256 !== "5275171ed0fecb9b88902ea6beda8c8acaa36bb2e17522f4413368f885ac4322"
+    || selected.selectedGeneratorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:venice"
+    || selected.reviewModel !== "meta-llama/Llama-3.3-70B-Instruct:coreweave"
+    || selected.reviewModel !== provider?.verificationRequestModel
+    || selected.reviewModel !== provider?.certificationRequestModel
+    || selected.ownerDesignation !== "third backup"
+    || selected.selection !== "manual-source-selection"
+    || selected.automaticRetry !== false || selected.requestLevelFallback !== false
+    || selected.requestLevelSecondRoute !== false
+    || selected.qualification !== "actual-G06-service-check-and-paired-native-traces-before-interactive-release"
+    || selected.backendEvidenceScope !== "dated-run-501-standard-route"
+    || selected.firefoxEvidenceScope !== "dated-run-479-input-behavior"
+    || selected.privacyTier !== "unverified-for-hugging-face-route"
+    || selected.computePartner !== "unverified-for-hugging-face-route"
+    || selected.possibleComputePartnerRecipient !== true
+    || register.artifactSet.activeCapability.automaticRetry !== false
+    || register.artifactSet.activeCapability.alternateProviderFallback !== false) {
+    fail("manual Venice third backup must bind the identical Qwen model, prior DeepInfra and Parasail selections, CoreWeave review, dated evidence, unverified route privacy and no request-level fallback.");
+  }
+  const prior = register.priorParasailGenerationBeforeVeniceBackup;
+  if (digest(Buffer.from(JSON.stringify(canonicalJson(prior)))) !== "b9173dd4a2ca3e253d2d4b2c8a9c85004dfa247d7556ad617d76e5252aed36f8"
+    || digest(Buffer.from(JSON.stringify(canonicalJson(register.parasailGenerationBackupSelection)))) !== "abad9a5cb3269dbbf6bab0f0e53354481aa56f4ba023010b1ec0ae96832f34cc") {
+    fail("historical Parasail selection and its pre-Venice evidence must remain verbatim.");
+  }
+  for (const [rows, field, marker] of [
+    [prior.requirements, "requirement", "Previous Parasail requirement follows verbatim as dated history. "],
+    [prior.activeEvidence, "activeCurrentEvidence", "Previous Parasail evidence follows verbatim as dated history. "],
+  ]) {
+    for (const row of rows) {
+      const text = register.gates.find(({ id }) => id === row.id)?.[field];
+      const offset = text?.indexOf(marker) ?? -1;
+      if (offset < 0 || digest(Buffer.from(text.slice(offset + marker.length))) !== row.sha256) {
+        fail("Parasail gate history must remain verbatim.");
+      }
+    }
+  }
+}
+
+export function verifyStandardGenerationResumption(register) {
+  const selection = register.standardGenerationResumption;
+  const provider = register.artifactSet?.activeCapability?.provider;
+  const backup = register.veniceGenerationThirdBackupSelection;
+  if (selection?.generatorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra"
+    || selection.generatorModel !== LATTICE_REMOTE_MODELS.generator
+    || register.manualGenerationReselection?.selectedGenerator !== register.parasailGenerationBackupSelection?.selectedGeneratorModel
+    || register.manualGenerationReselection?.selectedGenerator !== provider?.earlierDisclosureGenerator
+    || register.standardGeneratorAfterBackup?.selectedGenerator !== selection.generatorModel
+    || register.standardGeneratorAfterBackup.previousGenerator !== provider.earlierDisclosureGenerator
+    || provider.generatorModel !== LATTICE_REMOTE_MODELS.generator
+    || register.manualGenerationReselection.standardGenerator !== selection.generatorModel
+    || register.manualGenerationReselection.reviewModel !== selection.reviewModel
+    || register.manualGenerationReselection.requestLevelFallback !== false
+    || selection.generatorModel !== backup?.standardGeneratorModel
+    || selection.previousGeneratorModel !== backup.selectedGeneratorModel
+    || selection.reviewModel !== "meta-llama/Llama-3.3-70B-Instruct:coreweave"
+    || selection.reviewModel !== provider.verificationRequestModel
+    || selection.reviewModel !== provider.certificationRequestModel
+    || selection.selection !== "manual-source-selection"
+    || register.artifactSet.activeCapability.automaticRetry !== false
+    || register.artifactSet.activeCapability.alternateProviderFallback !== false) {
+    fail("standard DeepInfra generation must match the deployed model, the two CoreWeave review roles and the recorded manual selection.");
+  }
+}
+
 async function verifySourceBoundary(register) {
+  verifyStandardGenerationResumption(register);
+  verifyVeniceGenerationSelection(register);
+  verifyParasailGenerationSelection(register);
+  verifyHistoricalOvhProviderEvidence(register);
+  verifyHistoricalDeepInfraProviderEvidence(register);
+  verifyCoreWeaveReviewSelection(register);
   if (register.format !== "TEXT_TO_LATTICE_RELEASE_REGISTER" || register.schemaVersion !== 1) fail("release-register format is unsupported.");
   const releaseState = verifyReleaseStatusState(register);
   const revisionDate = new Date(`${register.revision}T00:00:00Z`);
@@ -2324,25 +2779,65 @@ export async function verifyHistoricalBrowserLocalEnabledBuiltBoundary(site, fil
   }
 }
 
-export function verifyEnabledPublicationCopy(relativePath, publishedBytes, canonicalDossierBytes) {
+function currentRegisterCopy(publishedBytes, canonicalRegisterBytes) {
+  if (!Buffer.isBuffer(canonicalRegisterBytes) || !publishedBytes.equals(canonicalRegisterBytes)) {
+    fail("enabled release register is not byte-identical to its canonical source.");
+  }
+  const register = JSON.parse(publishedBytes);
+  const history = register.priorCoreWeaveObservedEnvelopeHeldValuesBeforeCombinedQualificationPhase;
+  const previous = history?.values?.ownerDisposition?.record;
+  if (history?.heldMain !== "44a3effca8e7fb0f670024889cbbe3d987c1352b"
+    || typeof previous !== "string" || digest(previous) !== previousOwnerDecisionSha256) {
+    fail("enabled release register differs from its pinned prior owner decision.");
+  }
+  // The canonical register encodes non-ASCII UTF-16 units with JSON escapes.
+  const literal = Buffer.from(JSON.stringify(previous).replace(/[\u007f-\uffff]/g,
+    (unit) => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0")));
+  const at = publishedBytes.indexOf(literal);
+  if (at < 0 || publishedBytes.indexOf(literal, at + literal.length) !== -1) {
+    fail("enabled release register must carry one exact archived owner decision.");
+  }
+  history.values.ownerDisposition.record = "";
+  if (staleEnabledPublicationPattern.test(JSON.stringify(register))) {
+    fail("enabled release register contains stale held-gate copy outside the archived owner decision.");
+  }
+  return Buffer.concat([publishedBytes.subarray(0, at), publishedBytes.subarray(at + literal.length)]);
+}
+
+function datedDossierCurrentBytes(publishedBytes) {
+  const boundary = publishedBytes.indexOf(datedHeldDossierBoundary);
+  if (boundary < 0
+    || publishedBytes.indexOf(datedHeldDossierBoundary, boundary + datedHeldDossierBoundary.length) !== -1
+    || (boundary > 0 && publishedBytes[boundary - 1] !== 10)
+    || !publishedBytes.subarray(boundary, boundary + datedHeldDossierSeparator.length).equals(datedHeldDossierSeparator)) {
+    fail("enabled release dossier must retain its unique exact dated-history boundary.");
+  }
+  const historyBytes = publishedBytes.subarray(boundary + datedHeldDossierSeparator.length);
+  if (historyBytes.length !== datedHeldDossierBytes || digest(historyBytes) !== datedHeldDossierSha256) {
+    fail("enabled release dossier dated history differs from the independently pinned held dossier.");
+  }
+  return publishedBytes.subarray(0, boundary);
+}
+
+export function verifyEnabledPublicationCopy(relativePath, publishedBytes, canonicalDossierBytes, canonicalRegisterBytes, qualificationHistoryBytes) {
   if (!Buffer.isBuffer(publishedBytes)) fail("enabled publication copy must be verified as raw bytes.");
   let currentBytes = publishedBytes;
-  if (relativePath === datedHeldDossierPublicationPath) {
+  if (relativePath === publishedReleaseRegister) {
+    currentBytes = currentRegisterCopy(publishedBytes, canonicalRegisterBytes);
+  } else if (relativePath === datedHeldDossierPublicationPath) {
     if (!Buffer.isBuffer(canonicalDossierBytes) || !publishedBytes.equals(canonicalDossierBytes)) {
       fail("enabled release dossier is not byte-identical to its canonical source.");
     }
-    const boundary = publishedBytes.indexOf(datedHeldDossierBoundary);
-    if (boundary < 0
-      || publishedBytes.indexOf(datedHeldDossierBoundary, boundary + datedHeldDossierBoundary.length) !== -1
-      || (boundary > 0 && publishedBytes[boundary - 1] !== 10)
-      || !publishedBytes.subarray(boundary, boundary + datedHeldDossierSeparator.length).equals(datedHeldDossierSeparator)) {
-      fail("enabled release dossier must retain its unique exact dated-history boundary.");
+    const register = Buffer.isBuffer(canonicalRegisterBytes) ? JSON.parse(canonicalRegisterBytes) : null;
+    if (approvedSourceCarry(register)) {
+      verifyQualificationHistory(register, publishedBytes, qualificationHistoryBytes);
+    } else {
+      currentBytes = datedDossierCurrentBytes(publishedBytes);
     }
-    const historyBytes = publishedBytes.subarray(boundary + datedHeldDossierSeparator.length);
-    if (historyBytes.length !== datedHeldDossierBytes || digest(historyBytes) !== datedHeldDossierSha256) {
-      fail("enabled release dossier dated history differs from the independently pinned held dossier.");
-    }
-    currentBytes = publishedBytes.subarray(0, boundary);
+  } else if (relativePath === "documentation/release-evidence/text-to-lattice/qualification-history-2026-11-23.md"
+    && Buffer.isBuffer(canonicalRegisterBytes) && approvedSourceCarry(JSON.parse(canonicalRegisterBytes))) {
+    verifyQualificationHistory(JSON.parse(canonicalRegisterBytes), canonicalDossierBytes, publishedBytes);
+    currentBytes = datedDossierCurrentBytes(publishedBytes);
   }
   if (staleEnabledPublicationPattern.test(currentBytes.toString("utf8"))) {
     fail(`enabled release artifact contains stale held-gate copy in ${relativePath}.`);
@@ -2371,12 +2866,17 @@ async function verifyEnabledBuiltBoundary(site, files) {
     fail("enabled canonical project page lacks its direct Text to Lattice launch path.");
   }
 
-  const canonicalDossierBytes = await readFile(join(root, canonicalQualificationSource));
+  const [canonicalDossierBytes, canonicalRegisterBytes] = await Promise.all([
+    readFile(join(root, canonicalQualificationSource)),
+    readFile(join(root, "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json")),
+  ]);
+  const qualificationHistoryBytes = approvedSourceCarry(JSON.parse(canonicalRegisterBytes))
+    ? await readFile(join(root, qualificationHistory.path)) : undefined;
   const renderedEvidence = await Promise.all(files
     .filter((path) => [".html", ".json", ".jsonld", ".md", ".txt"].includes(extname(path).toLowerCase()))
     .map(async (path) => [relative(site, path).split("\\").join("/"), await readFile(path)]));
   for (const [path, publishedBytes] of renderedEvidence) {
-    verifyEnabledPublicationCopy(path, publishedBytes, canonicalDossierBytes);
+    verifyEnabledPublicationCopy(path, publishedBytes, canonicalDossierBytes, canonicalRegisterBytes, qualificationHistoryBytes);
   }
 
   const executableEntries = await Promise.all(files

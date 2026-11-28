@@ -20,7 +20,7 @@ import {
 import {
   LOCAL_LATTICE_MODEL as HISTORICAL_LOCAL_LATTICE_MODEL,
 } from "../app/resume/lattice/modelContract.js";
-import { LATTICE_PROVIDER_CALL_LIMIT } from "../app/resume/lattice/remoteProtocol.js";
+import { LATTICE_LONG_JOB_POLICY, LATTICE_PROVIDER_CALL_LIMIT } from "../app/resume/lattice/remoteProtocol.js";
 import {
   HUGGING_FACE_CHAT_COMPLETIONS_URL,
   LATTICE_REMOTE_MODELS,
@@ -1003,7 +1003,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
         repair: { maximumOutputTokens: 800 },
       },
     },
-    inferenceSummary: "server-side bounded structured analysis and drafting through Hugging Face Inference Providers and DeepInfra; returned objects undergo deterministic closed-contract validation, and invalid or incomplete output fails closed; bounded stage-specific output limits",
+    inferenceSummary: "The server routes Qwen analysis and drafting to DeepInfra and Llama review to CoreWeave through Hugging Face and OpenRouter. Each stage has an output limit. The server checks returned objects against a closed contract and rejects invalid or incomplete output.",
   };
   const expectedVerifier = {
     name: "Llama 3.3 70B Instruct server-side verifier",
@@ -1028,7 +1028,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
     },
   };
   const expectedRuntime = {
-    name: "Hugging Face Inference Providers with DeepInfra and OVHcloud",
+    name: "Hugging Face Inference Providers with OpenRouter, DeepInfra and CoreWeave",
     version: "provider-managed remote service",
     packageUrl: "https://huggingface.co/docs/inference-providers/",
     documentationUrl: "https://huggingface.co/docs/inference-providers/en/tasks/chat-completion",
@@ -1051,7 +1051,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
   assert.deepEqual(textToLatticeContract.implementation.runtime, expectedRuntime);
   const publishedLimits = textToLatticeContract.securityAndPrivacy.inputHardening.limits;
   assert.ok(publishedLimits.includes(
-    `${LATTICE_PROVIDER_CALL_LIMIT} provider calls across analysis, candidate generation, verification, certification, correction, repair, and re-atomization work, bounded further by the request and per-call deadlines`,
+    `${LATTICE_PROVIDER_CALL_LIMIT} provider calls per request, or ${LATTICE_LONG_JOB_POLICY.providerCallLimit} when the server plans at least ${LATTICE_LONG_JOB_POLICY.minimumBatches} work groups for ${LATTICE_LONG_JOB_POLICY.minimumWords} or more words`,
   ));
   assert.equal(
     publishedLimits.some((limit) => /512 protocol-level model completions/iu.test(limit)),
@@ -1184,11 +1184,13 @@ test("project and Text to Lattice implementation provenance stays source-aligned
     "https://huggingface.co/docs/inference-providers/en/tasks/chat-completion",
     "https://huggingface.co/docs/inference-providers/en/guides/structured-output",
     "https://huggingface.co/docs/inference-providers/en/security",
-    "https://huggingface.co/docs/inference-providers/en/providers/ovhcloud",
-    "https://contract.eu.ovhapis.com/1.0/pdf/Conditions_particulieres_OVH_Stack-we.pdf",
-    "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/",
-    "https://contract.eu.ovhapis.com/1.0/pdf/AI_Code-IE.pdf",
-    "https://docs.ovhcloud.com/en/guides/public-cloud/ai-machine-learning/ai-endpoints-troubleshooting",
+    "https://huggingface.co/docs/inference-providers/en/providers",
+    "https://openrouter.ai/docs/guides/privacy/data-collection",
+    "https://openrouter.ai/privacy",
+    "https://docs.deepinfra.com/account/data-privacy",
+    "https://deepinfra.com/terms",
+    "https://docs.coreweave.com/policies/terms-of-service",
+    "https://www.coreweave.com/products/coreweave-forge/serverless-inference",
   ]) assert.ok(upstreamUrls.has(required), required);
   for (const id of ["securityAndPrivacy", "interactiveRelease", "publicationMode"]) {
     assert.ok(namespaceTerms.some((term) => term.id === id), `${id} has a vocabulary definition`);
@@ -1214,8 +1216,27 @@ test("project relationships and inherited requirements resolve in the graph", ()
   }
 });
 
+test("the published Firefox release result agrees with the visible project page", { skip: !releaseState.qualified }, async () => {
+  const html = await request(textToLatticeContract.canonicalPath, "text/html").then((response) => response.text());
+  const text = decodedText(authoredDocument(html));
+  const registerPath = "documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json";
+  const published = JSON.parse(await readFile(staticFileUrl(registerPath), "utf8"));
+  const result = published.latestProductionResult;
+  assert.deepEqual(result, releaseRegister.latestProductionResult);
+  assert.equal(result.outcome, "translated");
+  assert.equal(result.visibleOutput, true);
+  assert.equal(result.sameBrowserSession, true);
+  assert.equal(result.documentCertificationCalls, 1);
+  assert.ok(text.includes(result.browser));
+  assert.ok(text.includes(`${result.inputWords}-word passage`));
+  assert.ok(text.includes(`${result.logicalProviderCalls} provider calls`));
+  const seconds = Math.round(result.elapsedSeconds);
+  assert.ok(text.includes(`${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`));
+  assert.ok(authoredDocument(html).includes(published.operationalAssessment.documentationPublication.browserResult));
+});
+
 test("Text to Lattice dates agree across published surfaces without refreshing unrelated projects", async () => {
-  assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-11-13");
+  assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-11-28");
   assert.equal(textToLatticeContract.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   assert.equal(projects.find(({ id }) => id === "lattice")?.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   const [contractHtml, projectHtml, manifestText, resumeText, graphText, projectMarkdown, sitemap] = await Promise.all([
@@ -1227,8 +1248,8 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
     readFile(staticFileUrl("content/projects/lattice.md"), "utf8"),
     readFile(staticFileUrl("sitemap.xml"), "utf8"),
   ]);
-  assert.match(authoredDocument(contractHtml), /<time datetime="2026-11-13">2026-11-13<\/time>/iu);
-  assert.match(decodedText(projectHtml), /Last updated 2026-11-13/u);
+  assert.match(authoredDocument(contractHtml), /<time datetime="2026-11-28">2026-11-28<\/time>/iu);
+  assert.match(decodedText(projectHtml), /Last updated 2026-11-28/u);
   assert.ok(projectMarkdown.includes(`Status: public as of ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
   assert.ok(projectMarkdown.includes(`Last updated: ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
   const manifest = JSON.parse(manifestText);

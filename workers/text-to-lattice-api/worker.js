@@ -12,21 +12,35 @@ import {
 } from "../../app/resume/lattice/inputPolicy.js";
 import {
   LATTICE_SERVICE_EVENTS_MIME,
+  LATTICE_SERVICE_KEEPALIVE_MS,
   LATTICE_SERVICE_PHASE_LIMIT,
   LATTICE_SERVICE_ERROR_RESERVE_BYTES,
   isLatticeServicePhase,
 } from "../../app/resume/lattice/serviceTelemetry.js";
 import {
   LATTICE_API_PATH,
+  LATTICE_API_REQUEST_TIMEOUT_MS,
+  LATTICE_LONG_API_REQUEST_TIMEOUT_MS,
+  LATTICE_LONG_JOB_POLICY,
+  LATTICE_LONG_WAIT_PREFERENCE,
   LATTICE_API_SCHEMA_VERSION,
+  LATTICE_PARASAIL_PROCESSING_NOTICE,
+  LATTICE_PROCESSING_NOTICE,
+  LATTICE_PROCESSING_NOTICE_HEADER,
+  LATTICE_REVIEW_PASSES_HEADER,
+  LATTICE_LEGACY_LONG_JOB_CALL_LIMIT,
   LATTICE_VISITOR_SESSION_ACCEPT,
   isLatticeApiRequest,
   isLatticeApiResult,
+  latticeProviderCallLimitForPlan,
 } from "../../app/resume/lattice/remoteProtocol.js";
 import {
+  LatticePlanCapacityError,
+  balanceLongLatticePlan,
   getLatticeVerificationPriorRejection,
   getLatticeWithheldPipelineObservation,
   preflightLatticeInput,
+  executeLatticePlan,
   runTextToLattice,
 } from "../../app/resume/latticeDemo.js";
 import {
@@ -54,7 +68,12 @@ import {
 import { isClosedWithheldTrace, withheldPipelineTraceIsConsistent } from "../../app/resume/lattice/qualificationDiagnostics.js";
 import {
   claimGlobalLatticeTransformation,
+  usedLatticeReleaseSmoke,
 } from "./capacityClient.js";
+import {
+  LATTICE_QUALIFICATION_MODE_BINDING,
+  isOperatorEndedQualification,
+} from "./capacityPolicy.js";
 import {
   LatticeApiVisitorCookieError,
   establishLatticeApiVisitor,
@@ -64,8 +83,21 @@ import {
 
 export const LATTICE_API_ORIGIN = "https://hah.dev";
 export { LATTICE_API_PATH, LATTICE_API_SCHEMA_VERSION };
-export const LATTICE_API_REQUEST_TIMEOUT_MS = 240_000;
+export { LATTICE_API_REQUEST_TIMEOUT_MS };
+// This deployment can make 50 external fetches per incoming Worker request.
+export const LATTICE_EDGE_EXTERNAL_CALL_LIMIT = 50;
 export const LATTICE_API_REQUEST_BYTE_LIMIT = 65_536;
+const RELEASE_SMOKE_SHA256 = "d6066ba65eeef647ff23bec6d85b6657d1643890d448f40d7c476ff1a225e69b";
+
+async function isFixedReleaseSmoke(request, payload) {
+  if (payload.requested_mode !== "operative" || payload.text.length !== 83
+    || request.headers.get("accept") !== "application/json"
+    || request.headers.get(LATTICE_PROCESSING_NOTICE_HEADER) !== LATTICE_PROCESSING_NOTICE
+    || request.headers.get(LATTICE_REVIEW_PASSES_HEADER) !== "3"
+    || request.headers.get(LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER) !== LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE) return false;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload.text)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") === RELEASE_SMOKE_SHA256;
+}
 export const LATTICE_API_RESPONSE_BYTE_LIMIT = 262_144;
 export const LATTICE_API_RATE_LIMIT_KEY = "text-to-lattice:transform";
 export const LATTICE_API_RATE_LIMIT_RETRY_AFTER_SECONDS = 60;
@@ -339,27 +371,29 @@ function requestDeadline(
   cancelTimeout,
 ) {
   const controller = new AbortController();
-  const qualificationMilliseconds = qualificationWindow.expiresAt === null
-    ? null
-    : qualificationWindow.expiresAt - qualificationWindow.requestStartedAt;
-  const endsAtQualificationExpiry = qualificationMilliseconds !== null
-    && qualificationMilliseconds <= milliseconds;
-  const deadlineMilliseconds = endsAtQualificationExpiry
-    ? qualificationMilliseconds
-    : milliseconds;
+  const { requestStartedAt, expiresAt } = qualificationWindow;
+  let endAt = Math.min(requestStartedAt + milliseconds, expiresAt ?? Infinity);
   let deadlineCause = null;
   const abortFromClient = () => controller.abort(request.signal.reason ?? abortError());
   if (request.signal.aborted) abortFromClient();
   else request.signal.addEventListener("abort", abortFromClient, { once: true });
-  const timeout = scheduleTimeout(() => {
-    deadlineCause = endsAtQualificationExpiry ? "qualification-expiry" : "request-timeout";
-    const message = endsAtQualificationExpiry
-      ? "The Lattice qualification window expired."
-      : "The Lattice request timed out.";
-    controller.abort(abortError(message));
-  }, deadlineMilliseconds);
+  const expire = () => {
+    deadlineCause = endAt === expiresAt ? "qualification-expiry" : "request-timeout";
+    controller.abort(abortError(endAt === expiresAt
+      ? "The Lattice qualification window expired." : "The Lattice request timed out."));
+  };
+  let timeout = scheduleTimeout(expire, endAt - requestStartedAt);
   return Object.freeze({
     signal: controller.signal,
+    allowLongJob(currentTime) {
+      if (controller.signal.aborted || milliseconds !== LATTICE_API_REQUEST_TIMEOUT_MS) return;
+      if (currentTime >= endAt) { expire(); return; }
+      const extended = Math.min(requestStartedAt + LATTICE_LONG_API_REQUEST_TIMEOUT_MS, expiresAt ?? Infinity);
+      if (extended <= endAt || currentTime < requestStartedAt) return;
+      cancelTimeout(timeout);
+      endAt = extended;
+      timeout = scheduleTimeout(expire, endAt - currentTime);
+    },
     didQualificationExpire: () => deadlineCause === "qualification-expiry",
     didTimeOut: () => deadlineCause === "request-timeout",
     abort: (reason) => controller.abort(reason ?? abortError()),
@@ -535,8 +569,9 @@ function safeProviderResponse(error, respond = errorResponse) {
       return error.status === 429
         ? respond(429, "rate_limited", error.retryAfterSeconds)
         : respond(502, "upstream_unavailable");
-    case "provider_unavailable":
     case "provider_call_limit":
+      return respond(413, "input_too_large");
+    case "provider_unavailable":
     case "provider_request_too_large":
     case "provider_redirect":
       return respond(502, "upstream_unavailable");
@@ -832,8 +867,12 @@ export function createLatticeApiWorker({
         env[LATTICE_QUALIFICATION_EXPIRES_AT_BINDING],
         now(),
       );
-      if (!qualificationWindow.allowsRequests) return qualificationHeldResponse();
-      const qualificationDiagnosticRequested = qualificationWindow.expiresAt !== null
+      const operatorEnded = isOperatorEndedQualification(env);
+      if (!qualificationWindow.allowsRequests
+        || (env[LATTICE_QUALIFICATION_MODE_BINDING] !== undefined && !operatorEnded)) {
+        return qualificationHeldResponse();
+      }
+      const qualificationDiagnosticRequested = (operatorEnded || qualificationWindow.expiresAt !== null)
         && request.headers.get(LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER)
           === LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE;
 
@@ -856,6 +895,11 @@ export function createLatticeApiWorker({
       }
       if (request.headers.get("origin") !== LATTICE_API_ORIGIN) {
         return errorResponse(403, "invalid_request");
+      }
+      const processingNotice = request.headers.get(LATTICE_PROCESSING_NOTICE_HEADER);
+      if (processingNotice !== null && processingNotice !== LATTICE_PROCESSING_NOTICE
+        && processingNotice !== LATTICE_PARASAIL_PROCESSING_NOTICE) {
+        return errorResponse(400, "invalid_request");
       }
       const isVisitorSessionSetup = request.headers.get("accept") === LATTICE_VISITOR_SESSION_ACCEPT;
       const wantsServiceEvents = request.headers.get("accept") === LATTICE_SERVICE_EVENTS_MIME;
@@ -994,10 +1038,27 @@ export function createLatticeApiWorker({
           throw apiError(400, "invalid_request");
         }
         const payload = validateEnvelope(body);
+        const planningOptions = { providerCallLimit: LATTICE_PROVIDER_CALL_LIMIT };
+        let runPrepared;
+        let providerCallLimit;
         try {
           observeLatticeAdmissionTrustedStep(admissionObservation, preflightLatticeInputImpl === preflightLatticeInput);
-          preflightLatticeInputImpl(payload.text);
-        } catch {
+          const initialPlan = preflightLatticeInputImpl(payload.text, planningOptions);
+          const extendedReview = processingNotice === LATTICE_PROCESSING_NOTICE
+            && request.headers.get(LATTICE_REVIEW_PASSES_HEADER) === "3";
+          providerCallLimit = latticeProviderCallLimitForPlan(initialPlan, extendedReview);
+          if (providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
+            && request.headers.get("Prefer") === LATTICE_LONG_WAIT_PREFERENCE) {
+            deadline.allowLongJob(now());
+          }
+          const plan = providerCallLimit > LATTICE_PROVIDER_CALL_LIMIT
+            ? balanceLongLatticePlan(initialPlan, LATTICE_LEGACY_LONG_JOB_CALL_LIMIT)
+            : initialPlan;
+          runPrepared = runTextToLatticeImpl === runTextToLattice
+            ? (options) => executeLatticePlan(plan, options)
+            : (options) => runTextToLatticeImpl(payload.text, options);
+        } catch (error) {
+          if (error instanceof LatticePlanCapacityError) throw apiError(413, "input_too_large");
           const inputTooLarge = payload.text.length > LATTICE_INPUT_SAFETY_LIMIT
             || latticeUtf8Length(payload.text) > LATTICE_INPUT_UTF8_LIMIT
             || countLatticeWords(payload.text) > LATTICE_WORD_LIMIT;
@@ -1021,6 +1082,7 @@ export function createLatticeApiWorker({
             env.LATTICE_TRANSFORMATION_BUDGET,
             visitor.visitorId,
             deadline.signal,
+            !operatorEnded && qualificationWindow.expiresAt === null && await isFixedReleaseSmoke(request, payload),
           ), deadline.signal);
           endLatticeAdmissionClaim(admissionObservation, claim, admission);
         } catch (error) {
@@ -1048,6 +1110,10 @@ export function createLatticeApiWorker({
         const transform = async (onProgress) => {
           const adapterOptions = {
             token: env.HF_TOKEN,
+            // Keep an already-open tab on the route disclosed when it loaded.
+            useParasailGenerator: processingNotice === LATTICE_PARASAIL_PROCESSING_NOTICE,
+            providerCallLimit,
+            outboundCallLimit: Math.min(providerCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT),
             requestedMode: payload.requested_mode,
             fetchImpl,
             observeQualificationHttpHeaders: qualificationDiagnosticRequested,
@@ -1092,6 +1158,7 @@ export function createLatticeApiWorker({
           };
           assertRequestPhaseOpen(deadline, qualificationWindow, now());
           const runOptions = {
+            providerCallLimit,
             adapter,
             signal: deadline.signal,
             allowClarification: false,
@@ -1104,8 +1171,8 @@ export function createLatticeApiWorker({
             runOptions.onCandidateWithheldDiagnostic = captureWithheldDiagnostic;
           }
           if (onProgress !== undefined) runOptions.onProgress = onProgress;
-          const result = await raceAbort(runTextToLatticeImpl(payload.text, runOptions), deadline.signal);
-          if (!isLatticeApiResult(result)) {
+          const result = await raceAbort(runPrepared(runOptions), deadline.signal);
+          if (!isLatticeApiResult(result) || (providerCallLimit <= LATTICE_LEGACY_LONG_JOB_CALL_LIMIT && result.verificationPasses > 2)) {
             throw apiError(502, "malformed_upstream_response");
           }
           terminalBody = {
@@ -1139,6 +1206,7 @@ export function createLatticeApiWorker({
             qualificationDiagnosticRequested
               && qualificationWindowAllowsOutput(qualificationWindow, responseTime),
           );
+          if (usedLatticeReleaseSmoke(admission)) response.headers.set("X-Lattice-Release-Admission", "targeted-smoke");
           return response;
         };
         if (wantsServiceEvents) {
@@ -1147,10 +1215,22 @@ export function createLatticeApiWorker({
           let sequence = 0;
           let totalBytes = 0;
           let lastPhase = null;
+          let keepaliveTimer;
           const encoder = new TextEncoder();
           streamOwnsDeadline = true;
           const stream = new ReadableStream({
             start(controller) {
+              // A space is valid leading JSON whitespace on the next NDJSON line.
+              // It keeps a quiet connection active without advancing the displayed phase.
+              const keepalive = () => {
+                if (closed || deadline.signal.aborted || controller.desiredSize <= 0
+                  || !qualificationWindowAllowsOutput(qualificationWindow, now())
+                  || totalBytes + 1 + LATTICE_SERVICE_ERROR_RESERVE_BYTES > responseByteLimit) return;
+                controller.enqueue(Uint8Array.of(0x20));
+                totalBytes += 1;
+              };
+              keepalive();
+              keepaliveTimer = setInterval(keepalive, LATTICE_SERVICE_KEEPALIVE_MS);
               const rejectProjection = () => {
                 projectionFailed = true;
                 const error = apiError(500, "internal_error");
@@ -1227,12 +1307,14 @@ export function createLatticeApiWorker({
                   controller.error(apiError(500, "internal_error"));
                 } finally {
                   closed = true;
+                  clearInterval(keepaliveTimer);
                   deadline.dispose();
                 }
               })();
             },
             cancel() {
               closed = true;
+              clearInterval(keepaliveTimer);
               deadline.abort(abortError());
             },
           });

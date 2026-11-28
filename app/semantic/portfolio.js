@@ -16,7 +16,7 @@ import {
 } from "../content/siteContent.js";
 import { textToLatticeContract } from "../content/textToLatticeContent.js";
 import {
-  PROJECT_DOCUMENTS_UPDATED, PROJECT_DOCUMENTS_VERSION, projectDocuments,
+  PROJECT_DOCUMENTS_UPDATED, PROJECT_DOCUMENTS_VERSION, latticeReadingGuide, projectDocuments,
 } from "../content/projectDocuments.js";
 import {
   PROJECT_CONTENT_UPDATED, PROJECT_CONTENT_VERSION, projectBySlug, projects,
@@ -158,6 +158,11 @@ function projectRecord(project) {
     thesis: project.thesis,
     summary: [...project.summary],
     emphasis: [...project.emphasis],
+    ...(project.id === "lattice" ? {
+      subjects: latticeReadingGuide.subjects,
+      readingGuide: { introduction: latticeReadingGuide.introduction, documentation: latticeReadingGuide.documentationUrl,
+        evidence: latticeReadingGuide.evidenceUrl, json: latticeReadingGuide.jsonUrl },
+    } : {}),
     purpose: { documented: true, items: [project.thesis] },
     problem: { documented: false, items: [] },
     users: { documented: false, items: [] },
@@ -294,7 +299,7 @@ function projectJsonLdNode(project) {
     "@type": project.type,
     name: project.name,
     description: project.thesis,
-    abstract: project.summary.join("\n\n"),
+    abstract: record.summary.join("\n\n"),
     url: record.canonicalUrl,
     sameAs: project.url,
     datePublished: project.publication.value,
@@ -310,6 +315,7 @@ function projectJsonLdNode(project) {
     [namespaceGraphId("technology")]: record.technologies.items,
     [namespaceGraphId("emphasis")]: record.emphasis,
     [namespaceGraphId("evidence")]: record.evidence.map(({ url }) => url),
+    ...(record.subjects ? { subjectOf: { "@id": latticeReadingGuide.jsonUrl } } : {}),
     [namespaceGraphId("limitation")]: record.limitations.items,
     [namespaceGraphId("documentation")]: record.documentation,
     ...(documentation.length ? { hasPart: documentation.map(({ htmlUrl }) => ({ "@id": htmlUrl })) } : {}),
@@ -487,6 +493,9 @@ export const knowledgeGraph = {
     },
     ...thirdPartyDocumentNodes,
     ...projectDocumentNodes,
+    { "@id": latticeReadingGuide.jsonUrl, "@type": "DigitalDocument", name: "Lattice documentation and evidence guide",
+      url: latticeReadingGuide.jsonUrl, encodingFormat: "application/json", dateModified: latticeReadingGuide.updated,
+      about: { "@id": projectGraphId(projectBySlug("lattice")) } },
     ...projects.map(projectJsonLdNode),
     { "@id": projectsListId, "@type": "ItemList", name: "Projects", itemListElement: projects.map((project, index) => ({ "@type": "ListItem", position: index + 1, item: { "@id": projectGraphId(project) } })) },
     {
@@ -513,6 +522,7 @@ export const knowledgeGraph = {
         trigger: "explicit user confirmation",
         globalUtcDayLimit: 30,
         ordinaryBrowserCookieJarUtcDayLimit: 3,
+        operatorEndedQualification: { globalUtcDayLimit: null, ordinaryBrowserCookieJarUtcDayLimit: null, serviceExpiry: null },
         quotaIdentity: "One opaque HttpOnly cookie scoped to /api/lattice until the next UTC-day boundary; no IP or browser fingerprint.",
         applicationRetention: "No application storage, raw-content logging, cache, queue, or analytics for source, prompts, candidates, or results.",
         retry: "No automatic browser retry.",
@@ -644,7 +654,7 @@ function usagePolicyMarkdown() {
     `- Endpoint: ${absoluteUrl("/api/lattice")} with same-origin POST only; no query, redirect, or provider origin; the browser may attach only the API-scoped opaque HttpOnly quota cookie`,
     "- Exact JSON request body: {text, requested_mode, schema_version: 1}; no additional fields",
     "- Trigger: only the visitor's explicit Process with external service confirmation",
-    "- Daily admission: at most 30 accepted transformations globally per UTC day and 3 per ordinary persistent browser cookie jar; no IP or browser fingerprint is used as a second quota identity",
+    "- Standard daily admission is at most 30 accepted transformations globally per UTC day and 3 per ordinary persistent browser cookie jar. Both daily limits are lifted during the operator-ended browser qualification. The service uses no IP address or browser fingerprint as a quota identity.",
     `- External processing: ${security.huggingFace.summary}`,
     "- Application retention: no database, object storage, raw-content log, cache, queue, or analytics event for source, prompts, candidates, results, or raw provider bodies; responses use Cache-Control: no-store",
     "- Failure: one bounded success or machine-readable error; no automatic browser retry and no provider or model fallback",
@@ -714,7 +724,18 @@ export function renderProjectMarkdown(slug) {
       ? "The public interactive client is included in the public bundle."
       : "No public interactive client is represented as available.";
   const tool = slug === "lattice" ? `\n\n## ${textToLatticeContract.name}\n\nCanonical URL: ${absoluteUrl(textToLatticeContract.canonicalPath)}\n\nPublic client status: ${machineValueLabel(applicationReleaseStatus)}\n\nPublication mode: ${machineValueLabel(applicationPublicationMode)}. ${applicationAvailability}\n\n${textToLatticeContract.purpose}${applicationReleaseNotes.length > 0 ? `\n\n### Release status\n\n${applicationReleaseNotes.join("\n\n")}` : ""}\n\n### Input\n\n${textToLatticeContract.input}\n\n### Output\n\n${textToLatticeContract.output}\n\n### Process\n\n${bullets(textToLatticeContract.process)}\n\n### Constraints\n\n${bullets(textToLatticeContract.constraints)}\n\n${securityAndPrivacyMarkdown()}\n\n${usagePolicyMarkdown()}\n\n${implementationMarkdown()}` : "";
-  return `# ${heading(project.name)}\n\nCanonical URL: ${project.canonicalUrl}\n\nExternal URL: ${project.externalUrl}\n\nStatus: ${project.status.value} as of ${project.status.asOf}\n\nPublication: ${project.publication.label} (${project.publication.precision})${releaseStatus}\n\n${project.summary.join("\n\n")}\n\n## Emphasis\n\n${bullets(project.emphasis)}\n\n## Capabilities\n\n${bullets(project.capabilities.items)}\n\n## Technologies\n\n${bullets(project.technologies.items)}\n\n## Evidence\n\n${bullets(project.evidence.map(({ url }) => url))}\n\n## Documentation\n\n${bullets(project.documentation.map(documentationMarkdownLine))}\n\n## Limitations\n\n${bullets(project.limitations.items)}\n\n## Relationships\n\n${bullets(project.relationships.map(relationshipLabel))}\n\n## Inherited requirements\n\n${bullets(sharedRequirements.map(({ label, id }) => `${label}: ${absoluteUrl(`/requirements/#${id}`)}`))}\n\n## Provenance\n\n- Repository: ${project.provenance.repository}\n- Sources: ${project.provenance.sourcePaths.join(", ")}\n- Version: ${project.provenance.version}\n- Last updated: ${project.provenance.lastUpdated}\n- External project license: not documented in this portfolio record.\n- This portfolio record’s authored content: ${SITE_CONTENT_TERMS_URL}.${tool}\n`;
+  const overview = project.readingGuide ? [project.thesis, project.readingGuide.introduction] : project.summary;
+  const edge = latticeReadingGuide.edgeArchitecture;
+  const edgeSection = project.readingGuide ? [
+    `## ${edge.title}`,
+    ...edge.claims.map(({ id, title, summary }) => `**[${title}](${project.readingGuide.evidence}#${id})**\n\n${summary}`),
+  ].join("\n\n") : "";
+  const evidence = project.evidence.map(({ url }) => url);
+  if (project.readingGuide) evidence.push(`[Evidence by claim](${project.readingGuide.evidence})`, `[Reading guide (JSON)](${project.readingGuide.json})`);
+  const scopedList = (field, fallback) => project.subjects
+    ? project.subjects.map((subject) => `### ${subject.name}\n\n${bullets(subject[field])}`).join("\n\n")
+    : bullets(fallback);
+  return `# ${heading(project.name)}\n\nCanonical URL: ${project.canonicalUrl}\n\nExternal URL: ${project.externalUrl}\n\nStatus: ${project.status.value} as of ${project.status.asOf}\n\nPublication: ${project.publication.label} (${project.publication.precision})${releaseStatus}\n\n${[...overview, edgeSection].filter(Boolean).join("\n\n")}\n\n## Emphasis\n\n${scopedList("emphasis", project.emphasis)}\n\n## Capabilities\n\n${scopedList("capabilities", project.capabilities.items)}\n\n## Technologies\n\n${scopedList("technologies", project.technologies.items)}\n\n## Evidence\n\n${bullets(evidence)}\n\n## Documentation\n\n${bullets(project.documentation.map(documentationMarkdownLine))}\n\n## Limitations\n\n${bullets(project.limitations.items)}\n\n## Relationships\n\n${bullets(project.relationships.map(relationshipLabel))}\n\n## Inherited requirements\n\n${bullets(sharedRequirements.map(({ label, id }) => `${label}: ${absoluteUrl(`/requirements/#${id}`)}`))}\n\n## Provenance\n\n- Repository: ${project.provenance.repository}\n- Sources: ${project.provenance.sourcePaths.join(", ")}\n- Version: ${project.provenance.version}\n- Last updated: ${project.provenance.lastUpdated}\n- External project license: not documented in this portfolio record.\n- This portfolio record’s authored content: ${SITE_CONTENT_TERMS_URL}.${tool}\n`;
 }
 
 export function renderProjectsMarkdown() {
@@ -789,13 +810,13 @@ export function renderLlmsTxt() {
     : applicationReleaseStatus === "enabled"
       ? "The Text to Lattice interactive client is enabled."
       : "No Text to Lattice interactive client is represented as available.";
-  return `# hah.dev\n\n> ${person.headline}\n\nAuthoritative public portfolio map. ${releaseBoundary} After explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; the service accepts at most 30 transformations globally per UTC day and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. The server uses a fixed DeepInfra-served Qwen generator and OVHcloud-served Llama 3.3 70B verifier through Hugging Face Inference Providers. hah.dev does not incorporate submitted text or results into these public files or retain them in application storage, raw-content logs, caches, queues, or analytics; the browser does not retry automatically, and the server does not fall back to another provider or model. Submitted content leaves hah.dev and is processed under external-provider policies. OVHcloud states that its standard synchronous AI Endpoints service does not store or reuse inputs and outputs or use them for model training; billing information is retained. Batch API storage is separate and is not used here. Reviewed public terms do not establish KV/prefix-cache behavior, exact metadata-retention periods, complete HF-to-provider geography, or private downstream terms. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.\n\n## Primary pages\n\n- [About](${SITE_ORIGIN}/)\n- [Resume](${absoluteUrl("/resume/")})\n- [Projects](${absoluteUrl("/projects/")})\n- [Requirements](${absoluteUrl("/requirements/")})\n- [Semantic vocabulary](${absoluteUrl("/ns/")})\n- [Legal and third-party notices](${absoluteUrl("/third-party-notices/")})\n- [Tools](${absoluteUrl("/tools/")})\n- [Shelf](${absoluteUrl("/shelf/")})\n\n## Lattice documentation\n\n${documentation}\n\n### Text to Lattice release evidence\n\n${releaseEvidence}\n\n## Structured records\n\n- [Project manifest](${absoluteUrl("/projects.json")})\n- [Resume manifest](${absoluteUrl("/resume.json")})\n- [Tools manifest](${absoluteUrl("/tools.json")})\n- [Shelf manifest](${absoluteUrl("/shelf.json")})\n- [Knowledge graph](${absoluteUrl("/knowledge-graph.jsonld")})\n- [Project schema, current v2](${absoluteUrl("/schemas/projects-v2.schema.json")})\n- [Project schema, archived v1](${absoluteUrl("/schemas/projects-v1.schema.json")})\n\n## Canonical text\n\n- [About Markdown](${absoluteUrl("/content/about.md")})\n- [Resume Markdown](${absoluteUrl("/content/resume.md")})\n- [Projects Markdown](${absoluteUrl("/content/projects.md")})\n- [Tools Markdown](${absoluteUrl("/content/tools.md")})\n- [Shelf Markdown](${absoluteUrl("/content/shelf.md")})\n- [Complete authoritative text](${absoluteUrl("/llms-full.txt")})\n\n## Provenance and terms\n\n- [Portfolio repository](${SITE_REPOSITORY})\n- Site content version: ${SITE_CONTENT_VERSION}\n- Last updated: ${SITE_CONTENT_UPDATED}\n- [Current source terms](${SITE_SOURCE_TERMS_URL})\n- [Authored portfolio-content terms](${SITE_CONTENT_TERMS_URL})\n- [Legal, historical, and third-party notices](${absoluteUrl("/third-party-notices/")})\n`;
+  return `# hah.dev\n\n> ${person.headline}\n\nAuthoritative public portfolio map. ${releaseBoundary} After explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; standard daily admission is 30 transformations globally and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. Both daily limits are lifted during the operator-ended browser qualification. The server uses DeepInfra for Qwen generation and CoreWeave for Llama 3.3 70B review. Hugging Face routes both models through OpenRouter. hah.dev does not incorporate submitted text or results into these public files or retain them in application storage, raw-content logs, caches, queues, or analytics; the browser does not retry automatically, and the server does not fall back to another provider or model. ${textToLatticeContract.securityAndPrivacy.huggingFace.residualDisclosure}\n\n## Primary pages\n\n- [About](${SITE_ORIGIN}/)\n- [Resume](${absoluteUrl("/resume/")})\n- [Projects](${absoluteUrl("/projects/")})\n- [Requirements](${absoluteUrl("/requirements/")})\n- [Semantic vocabulary](${absoluteUrl("/ns/")})\n- [Legal and third-party notices](${absoluteUrl("/third-party-notices/")})\n- [Tools](${absoluteUrl("/tools/")})\n- [Shelf](${absoluteUrl("/shelf/")})\n\n## Lattice documentation\n\n${documentation}\n\n### Text to Lattice release evidence\n\n${releaseEvidence}\n\n## Structured records\n\n- [Project manifest](${absoluteUrl("/projects.json")})\n- [Resume manifest](${absoluteUrl("/resume.json")})\n- [Tools manifest](${absoluteUrl("/tools.json")})\n- [Shelf manifest](${absoluteUrl("/shelf.json")})\n- [Knowledge graph](${absoluteUrl("/knowledge-graph.jsonld")})\n- [Project schema, current v2](${absoluteUrl("/schemas/projects-v2.schema.json")})\n- [Project schema, archived v1](${absoluteUrl("/schemas/projects-v1.schema.json")})\n\n## Canonical text\n\n- [About Markdown](${absoluteUrl("/content/about.md")})\n- [Resume Markdown](${absoluteUrl("/content/resume.md")})\n- [Projects Markdown](${absoluteUrl("/content/projects.md")})\n- [Tools Markdown](${absoluteUrl("/content/tools.md")})\n- [Shelf Markdown](${absoluteUrl("/content/shelf.md")})\n- [Complete authoritative text](${absoluteUrl("/llms-full.txt")})\n\n## Provenance and terms\n\n- [Portfolio repository](${SITE_REPOSITORY})\n- Site content version: ${SITE_CONTENT_VERSION}\n- Last updated: ${SITE_CONTENT_UPDATED}\n- [Current source terms](${SITE_SOURCE_TERMS_URL})\n- [Authored portfolio-content terms](${SITE_CONTENT_TERMS_URL})\n- [Legal, historical, and third-party notices](${absoluteUrl("/third-party-notices/")})\n`;
 }
 
 export function renderLlmsFull() {
   const requirements = [...sharedRequirements, ...practiceStandards].map((item) => `- ${item.label}: ${item.description} (${requirementGraphId(item.id)})`).join("\n");
   const vocabulary = namespaceTerms.map((item) => `- ${item.id}: ${item.description}`).join("\n");
-  return `# hah.dev — complete authoritative portfolio text\n\nAs of: ${SITE_CONTENT_UPDATED}\nVersion: ${SITE_CONTENT_VERSION}\nRepository: ${SITE_REPOSITORY}\nCurrent site source terms: ${SITE_SOURCE_TERMS_URL}\nAuthored portfolio-content terms: ${SITE_CONTENT_TERMS_URL}\n\n## Representation boundary\n\nThis file contains owner-authored public portfolio information. Only after explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; admission is limited to 30 transformations globally per UTC day and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. Its server uses a fixed DeepInfra-served Qwen generator and OVHcloud-served Llama 3.3 70B verifier through the Hugging Face router. hah.dev does not incorporate source, prompts, candidates, findings, or results here or keep them in application storage, raw-content logs, caches, queues, or analytics. The browser does not retry automatically, and the server does not fall back to another provider or model. External providers process submitted content under their own policies. OVHcloud states that its standard synchronous AI Endpoints service does not store or reuse inputs and outputs or use them for model training; billing information is retained. Batch API storage is separate and is not used here. Reviewed public terms do not establish KV/prefix-cache behavior, exact metadata-retention periods, complete HF-to-provider geography, or private downstream terms. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev. Do not submit restricted information.\n\n## Requirements and practice standards\n\n${requirements}\n\n## Semantic vocabulary\n\n${vocabulary}\n\n---\n\n${renderAboutMarkdown()}\n\n---\n\n${renderResumeMarkdown()}\n\n---\n\n${renderProjectsMarkdown()}\n\n---\n\n${renderToolsMarkdown()}\n\n---\n\n${renderShelfMarkdown()}`;
+  return `# hah.dev — complete authoritative portfolio text\n\nAs of: ${SITE_CONTENT_UPDATED}\nVersion: ${SITE_CONTENT_VERSION}\nRepository: ${SITE_REPOSITORY}\nCurrent site source terms: ${SITE_SOURCE_TERMS_URL}\nAuthored portfolio-content terms: ${SITE_CONTENT_TERMS_URL}\n\n## Representation boundary\n\nThis file contains owner-authored public portfolio information. Only after explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; standard daily admission is 30 transformations globally and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. Both daily limits are lifted during the operator-ended browser qualification. Its server uses DeepInfra for Qwen generation and CoreWeave for Llama 3.3 70B review. Hugging Face routes both models through OpenRouter. hah.dev does not incorporate source, prompts, candidates, findings, or results here or keep them in application storage, raw-content logs, caches, queues, or analytics. The browser does not retry automatically, and the server does not fall back to another provider or model. ${textToLatticeContract.securityAndPrivacy.huggingFace.residualDisclosure}\n\n## Requirements and practice standards\n\n${requirements}\n\n## Semantic vocabulary\n\n${vocabulary}\n\n---\n\n${renderAboutMarkdown()}\n\n---\n\n${renderResumeMarkdown()}\n\n---\n\n${renderProjectsMarkdown()}\n\n---\n\n${renderToolsMarkdown()}\n\n---\n\n${renderShelfMarkdown()}`;
 }
 
 const xmlEscape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
@@ -925,6 +946,18 @@ export const projectsSchema = {
         id: { type: "string", pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }, slug: { type: "string", pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
         name: { "$ref": "#/$defs/nonEmptyString" }, kind: { type: "string", enum: projectKinds }, thesis: { "$ref": "#/$defs/nonEmptyString" },
         summary: { type: "array", minItems: 1, items: { "$ref": "#/$defs/nonEmptyString" } }, emphasis: { type: "array", minItems: 1, uniqueItems: true, items: { "$ref": "#/$defs/nonEmptyString" } },
+        readingGuide: { type: "object", additionalProperties: false, required: ["introduction", "documentation", "evidence", "json"],
+          properties: { introduction: { "$ref": "#/$defs/nonEmptyString" }, documentation: { "$ref": "#/$defs/uri" },
+            evidence: { "$ref": "#/$defs/uri" }, json: { "$ref": "#/$defs/uri" } } },
+        subjects: { type: "array", items: {
+          type: "object", additionalProperties: false, required: ["id", "name", "emphasis", "capabilities", "technologies", "evidence"],
+          properties: {
+            id: { "$ref": "#/$defs/nonEmptyString" }, name: { "$ref": "#/$defs/nonEmptyString" },
+            ...Object.fromEntries(["emphasis", "capabilities", "technologies", "evidence"].map((key) => [key, {
+              type: "array", minItems: 1, uniqueItems: true, items: { "$ref": "#/$defs/nonEmptyString" },
+            }])),
+          },
+        } },
         purpose: { "$ref": "#/$defs/stringList" }, problem: { "$ref": "#/$defs/stringList" }, users: { "$ref": "#/$defs/stringList" }, invariants: { "$ref": "#/$defs/stringList" },
         capabilities: { "$ref": "#/$defs/stringList" }, technologies: { "$ref": "#/$defs/stringList" }, evidence: { type: "array", minItems: 1, items: { "$ref": "#/$defs/evidence" } },
         limitations: { "$ref": "#/$defs/stringList" }, status: { "$ref": "#/$defs/status" }, publication: { "$ref": "#/$defs/publication" },

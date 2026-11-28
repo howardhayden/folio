@@ -17,7 +17,11 @@ const foreignClientMarkers = [
   "@mlc-ai/web-llm", "CreateWebWorkerMLCEngine", "HF_TOKEN",
   "meta-llama/Llama-3.3-70B-Instruct:scaleway",
   "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+  "meta-llama/Llama-3.3-70B-Instruct:deepinfra",
+  "meta-llama/Llama-3.3-70B-Instruct:coreweave",
   "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
+  "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail",
+  "Qwen/Qwen3-235B-A22B-Instruct-2507:venice",
 ];
 
 function assertResumeClientBoundary(register, names, client) {
@@ -306,7 +310,7 @@ test("the public model contract retains bounded stages without publishing privat
     "the verification null-collection permission stays outside the serialized provider request",
   );
   assert.match(adapter, /const providerUrl = HUGGING_FACE_CHAT_COMPLETIONS_URL;/u);
-  assert.match(adapter, /const providerModel = LATTICE_REMOTE_MODELS\[role\]/u);
+  assert.match(adapter, /const providerModel = role === "generator" && useParasailGenerator\s*\? PARASAIL_GENERATOR : LATTICE_REMOTE_MODELS\[role\]/u);
   assert.match(adapter.slice(providerBodyStart, providerBodyEnd), /model: providerModel/u);
   assert.doesNotMatch(adapter, /CreateMLCEngine|latticeWebllm\.worker/u);
 });

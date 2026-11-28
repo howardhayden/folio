@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -300,6 +301,7 @@ export function ResumeProjectCard({
 }
 
 type LatticeResult = Awaited<ReturnType<typeof requestRemoteLattice>>;
+type LatticeView = "api" | "diagram" | "network";
 type LatticePhase = "idle" | "ready" | "validating" | "submitting" | "processing" | "success" | "canceling" | "error";
 
 function latticeOutcomeLabel(result: LatticeResult | null) {
@@ -353,7 +355,10 @@ function latticeFailureMessage(error: unknown) {
     if (error.code === "visitor_session_required") {
       return "The external provider did not receive your text because hah.dev could not establish its private daily-limit cookie. Allow site cookies for hah.dev, then submit again only if you choose.";
     }
-    if (error.code === "invalid_request" || error.code === "input_too_large") {
+    if (error.code === "input_too_large") {
+      return "This source is too large for one request. Split it at a paragraph or sentence, then submit one section at a time.";
+    }
+    if (error.code === "invalid_request") {
       return "The service rejected this source. Review the limits and submit again only if you choose.";
     }
     if (error.code === "rate_limited") {
@@ -361,7 +366,7 @@ function latticeFailureMessage(error: unknown) {
       return `Text to Lattice is at capacity. You can make a new submission ${retry}.`;
     }
     if (error.code === "client_timeout" || error.code === "upstream_timeout") {
-      return "The external transformation timed out. hah.dev does not retain your sample or a partial result. Submit again only if you choose.";
+      return "The transformation timed out. For a longer passage, split at a paragraph and submit one section at a time. hah.dev keeps no partial result.";
     }
     if (error.code === "network_failure" || error.code === "upstream_unavailable") {
       return "The request could not complete and may have reached the configured external service. hah.dev does not retain your sample or result. Submit again only if you choose.";
@@ -383,9 +388,9 @@ function LatticeServiceDiagram({ state }: Readonly<{
     ["analysis", ["Analyze", "Qwen · DeepInfra"]],
     ["draft", ["Draft", "Qwen · DeepInfra"]],
     ["bind", ["Bind candidate integrity"]],
-    ["verify", ["Verify", "Llama · OVHcloud"]],
+    ["verify", ["Verify", "Llama · CoreWeave"]],
     ["repair", ["Repair / regenerate if needed", "Revisit earlier checks"]],
-    ["certify", ["Certify when needed", "Llama · OVHcloud"]],
+    ["certify", ["Certify when needed", "Llama · CoreWeave"]],
   ];
   const node = (stepId: string, lines: string[]) => (
     <span className={`lattice-service-state teaching-manifest-entry--${tone(stepId)}`}>
@@ -399,7 +404,7 @@ function LatticeServiceDiagram({ state }: Readonly<{
   return (
     <TerminalStateDiagram
       caption={<>Server pipeline<small>Current phase: {state.label}</small></>}
-      description={`Current phase: ${state.label}. The browser checks source and consent, then sends a content-free cookie setup and one text request to hah.dev. The server reports its actual phase through that request: source integrity, DeepInfra analysis and drafting, candidate integrity, OVHcloud verification, bounded repair and certification when needed. The browser receives a checked result or a finite error. Phase names contain no source or generated text.`}
+      description={`Current phase: ${state.label}. The browser checks source and consent, then sends a content-free cookie setup and one text request to hah.dev. The server reports its actual phase through that request: source integrity, DeepInfra analysis and drafting, candidate integrity, CoreWeave verification, bounded repair and certification when needed. The browser receives a checked result or a finite error. Phase names contain no source or generated text.`}
       diagramClassName="lattice-service-diagram"
     >
       <span className={`lattice-service-state teaching-manifest-entry--${tone("input")}`}>
@@ -411,7 +416,7 @@ function LatticeServiceDiagram({ state }: Readonly<{
       </span>
       {"\n                 │\n                 ▼\n"}
       <span className={`lattice-service-state teaching-manifest-entry--${tone("service")}`}>
-        <span className="lattice-state-text signal-fuzz">{center("SERVER · Hugging Face routing", 35)}</span>
+        <span className="lattice-state-text signal-fuzz">{center("SERVER · Hugging Face / OpenRouter", 35)}</span>
       </span>
       {"\n\n"}
       {stages.map(([stepId, lines], index) => (
@@ -425,6 +430,77 @@ function LatticeServiceDiagram({ state }: Readonly<{
         <span className="lattice-state-text signal-fuzz">{center("Browser · result or error", 35)}</span>
       </span>
     </TerminalStateDiagram>
+  );
+}
+
+const networkSteps = [
+  {
+    id: "page", label: "Open page", route: ["pages", "delivery", "policy", "rules", "browser"],
+    explanation: "GitHub Pages serves the résumé. The page Worker tells your browser it can send API requests only to hah.dev. While you type, the passage stays on your device.",
+  },
+  {
+    id: "limits", label: "Check limits", route: ["browser", "exchange", "api", "claim", "counter"],
+    explanation: "When you confirm and submit, the browser sets up a cookie without text, then sends your passage. The API Worker checks the request. All locations share one daily counter, so only one request gets the last place. A full or unavailable counter stops work before any paid model call.",
+  },
+  {
+    id: "models", label: "Use models", route: ["api", "admitted", "router", "fork", "qwen", "llama"],
+    explanation: "Once admitted, the API Worker sends the passage through Hugging Face and OpenRouter. Qwen drafts new wording. Llama checks it against your source. If a draft changes an obligation, the Worker can send it back for repair.",
+  },
+  {
+    id: "result", label: "Return result", route: ["api", "exchange", "browser"],
+    explanation: "The API Worker checks that the reply has the expected parts and fits the size limit. Your browser can show a checked rewrite, your original if it already fits, a draft marked for human review, or a reason the service withheld the text.",
+  },
+];
+
+function LatticeNetworkDiagram() {
+  const [step, setStep] = useState(networkSteps[0]);
+  const node = (area: string, name: string, detail: string) => (
+    <div className="lattice-map-node" style={{ gridArea: area }} data-traced={step.route.includes(area)}>
+      <strong>{name}</strong><small>{detail}</small>
+    </div>
+  );
+  const edge = (area: string, arrow: string, label?: string) => (
+    <span className="lattice-map-edge" style={{ gridArea: area }} data-traced={step.route.includes(area)}>
+      {arrow}{label && <small>{label}</small>}
+    </span>
+  );
+  return (
+    <figure className="lattice-network-figure" tabIndex={0} aria-labelledby="lattice-network-title">
+      <figcaption id="lattice-network-title">Where your text goes</figcaption>
+      <p>Edge Workers are small programs that Cloudflare can run close to visitors. These two run on demand, so hah.dev can offer this tool without keeping an API server running.</p>
+      <RovingStateTabs
+        className="lattice-map-steps"
+        idPrefix="lattice-map-step"
+        items={networkSteps}
+        label="Trace an example request"
+        onSelect={(id) => {
+          const next = networkSteps.find((item) => item.id === id);
+          if (next) setStep(next);
+        }}
+        panelId="lattice-map-step-panel"
+        selected={step.id}
+      />
+      <div id="lattice-map-step-panel" role="tabpanel" aria-labelledby={`lattice-map-step-${step.id}-tab`}>
+        <p className="lattice-map-explanation">{step.explanation}</p>
+        <div className="lattice-map-grid" role="img" aria-label="GitHub Pages delivers the page through Cloudflare’s page Worker to your browser. Your browser exchanges text and results only with the API Worker on hah.dev. The API Worker checks a shared counter that holds no passage text. Only admitted requests reach Hugging Face and OpenRouter, which route drafting to Qwen on DeepInfra and review to Llama on CoreWeave. The result returns through the API Worker to your browser.">
+          {node("pages", "GitHub Pages", "Serves the résumé")}
+          {edge("delivery", "→")}
+          {node("policy", "Page Worker", "Cloudflare · sets browser rules")}
+          {edge("rules", "↓", "page + rules")}
+          {node("browser", "Your browser", "Holds your passage as you type")}
+          {edge("exchange", "↕", "passage / result")}
+          {node("counter", "Shared daily counter", "Full or unavailable → stop here")}
+          {edge("claim", "↔")}
+          {node("api", "API Worker", "Cloudflare · checks each request")}
+          {edge("admitted", "↕", "admitted work")}
+          {node("router", "Hugging Face → OpenRouter", "Routes the Worker’s model calls")}
+          <span className="lattice-map-fork" style={{ gridArea: "fork" }} data-traced={step.route.includes("fork")} />
+          {node("qwen", "Qwen · DeepInfra", "Analyzes and drafts")}
+          {node("llama", "Llama · CoreWeave", "Reviews the meaning")}
+        </div>
+      </div>
+      <p className="chromebook-view-note"><a href="/documentation/text-to-lattice/evidence.html#edge-release-verification">See which page and Worker versions served the browser tests</a>.</p>
+    </figure>
   );
 }
 
@@ -467,7 +543,7 @@ export default function ResumeProjects() {
   const [latticeInputInvalid, setLatticeInputInvalid] = useState(false);
   const [latticeResult, setLatticeResult] = useState<LatticeResult | null>(null);
   const [latticePhase, setLatticePhase] = useState<LatticePhase>("idle");
-  const [latticeView, setLatticeView] = useState<"api" | "diagram">("api");
+  const [latticeView, setLatticeView] = useState<LatticeView>("api");
   const [latticeLastActivePhase, setLatticeLastActivePhase] = useState<LatticePhase | null>(null);
   const [latticeServicePhase, setLatticeServicePhase] = useState<string | null>(null);
   const latticeDialogRef = useRef<HTMLDivElement>(null);
@@ -497,12 +573,18 @@ export default function ResumeProjects() {
   const progressText = serviceState.label;
   const primaryUnavailable = busy || latticeInputInvalid || wordCount === 0 || overLimit || !latticeUseConfirmed;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latticePhaseRef.current = latticePhase;
   }, [latticePhase]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latticeResultRef.current = latticeResult;
+    if (!latticeResult) return;
+
+    const output = latticeOutputRef.current;
+    if (!output || output.closest("[hidden]")) return;
+    output.scrollIntoView({ block: "nearest" });
+    output.focus({ preventScroll: true });
   }, [latticeResult]);
 
   const cancelLattice = useCallback(() => {
@@ -582,7 +664,7 @@ export default function ResumeProjects() {
         && active.getClientRects().length > 0
         && !active.matches(":disabled, [hidden], [aria-hidden='true'], [tabindex='-1']");
       const preferred = preferredFocusTarget();
-      if (activeIsUsable) return;
+      if (activeIsUsable || active === preferred) return;
       preferred?.focus({ preventScroll: true });
     };
     const scheduleFocusContainment = () => {
@@ -637,9 +719,7 @@ export default function ResumeProjects() {
         subtree: true,
       });
     }
-    const focusFrame = window.requestAnimationFrame(() => {
-      preferredFocusTarget()?.focus({ preventScroll: true });
-    });
+    const focusFrame = window.requestAnimationFrame(containFocus);
 
     return () => {
       window.cancelAnimationFrame(focusFrame);
@@ -750,8 +830,9 @@ export default function ResumeProjects() {
     if (latticeOpen && latticeResult) latticeOutputRefreshRef.current?.();
   }, [latticeOpen, latticeResult]);
 
-  const openLattice = useCallback((trigger: HTMLAnchorElement) => {
+  const openLattice = useCallback((trigger: HTMLAnchorElement, view?: LatticeView) => {
     latticeTriggerRef.current = trigger;
+    if (view) setLatticeView(view);
     setLatticeOpen(true);
     setLatticePhase((current) => current === "idle" ? "ready" : current);
   }, []);
@@ -776,7 +857,8 @@ export default function ResumeProjects() {
       window.location.replace("/resume/#text-to-lattice");
       return;
     }
-    if (url.hash !== "#text-to-lattice") return;
+    const openNetwork = url.hash === "#text-to-lattice-network";
+    if (url.hash !== "#text-to-lattice" && !openNetwork) return;
     const trigger = latticeDirectLaunchRef.current;
     if (!trigger) return;
     url.hash = "#project-lattice";
@@ -785,7 +867,8 @@ export default function ResumeProjects() {
       "",
       `${url.pathname}${url.search}${url.hash}`,
     );
-    openLattice(trigger);
+    if (openNetwork) openLattice(trigger, "network");
+    else openLattice(trigger);
   }, [openLattice]);
 
   const updateLatticeInput = (value: string) => {
@@ -850,14 +933,6 @@ export default function ResumeProjects() {
       if (!latticeMountedRef.current || latticeJobRef.current !== jobId || controller.signal.aborted) return;
       setLatticeResult(result);
       setLatticePhase("success");
-      window.requestAnimationFrame(() => {
-        const output = latticeOutputRef.current;
-        const modal = output?.closest(".modal");
-        if (!output || modal?.hasAttribute("hidden") || output.closest("[hidden]")) return;
-        latticeOutputRefreshRef.current?.();
-        output.scrollIntoView({ block: "nearest" });
-        output.focus({ preventScroll: true });
-      });
     } catch (error) {
       if (!latticeMountedRef.current || latticeJobRef.current !== jobId) return;
       if (controller.signal.aborted || error instanceof DOMException && error.name === "AbortError") {
@@ -947,9 +1022,9 @@ export default function ResumeProjects() {
           <RovingStateTabs
             className="chromebook-view-tabs"
             idPrefix="lattice-view"
-            items={[{ id: "api", label: "Use the API" }, { id: "diagram", label: "Service diagram" }]}
+            items={[{ id: "api", label: "Use the API" }, { id: "diagram", label: "Service diagram" }, { id: "network", label: "Network map" }]}
             label="Text to Lattice views"
-            onSelect={(view) => { if (view === "api" || view === "diagram") setLatticeView(view); }}
+            onSelect={(view) => { if (view === "api" || view === "diagram" || view === "network") setLatticeView(view); }}
             panelId="lattice-view-panel"
             selected={latticeView}
           />
@@ -959,7 +1034,7 @@ export default function ResumeProjects() {
 
           <div className="lattice-modal-introduction">
             <p id="lattice-demo-description" className="lattice-modal-description">
-              Enter up to {LATTICE_WORD_LIMIT} words. Meaning remains binding; register may change.
+              Enter up to {LATTICE_WORD_LIMIT} words. One model drafts and another checks the meaning against your source. Follow their progress in the terminal. It can show a rewrite, keep your original, flag a draft for review, or explain why it withheld the text.
             </p>
             <details className="lattice-disclosure">
               <summary id="lattice-processing-summary">External processing, privacy and limits</summary>
@@ -968,7 +1043,8 @@ export default function ResumeProjects() {
               This text leaves hah.dev for processing by the configured external Hugging Face inference service only when you choose <strong>Process with external service</strong>. hah.dev does not retain your sample or result. Do not submit classified, controlled, privileged, export-controlled, operationally sensitive, or otherwise restricted information. <a href="/projects/lattice/text-to-lattice/#text-to-lattice-privacy">Privacy details</a>.
             </p>
             <p id="lattice-model-disclosure" className="lattice-local-note">
-              Model-assisted result: Qwen3-235B-A22B-Instruct-2507 drafts and Llama 3.3 70B Instruct checks through the configured external service. DeepInfra serves the generator and OVHcloud serves the verifier through Hugging Face. OVHcloud states that its standard synchronous service does not store or reuse inputs and outputs or use them for training; billing information is retained. Its cache behavior and exact metadata-retention periods are not established by the reviewed public terms. External processing policies are separate from hah.dev’s application no-retention rule. Known limits: the models and automated checks can alter or omit meaning, introduce bias, or fail to catch unsafe content. Review every result before relying on it. <a href={LLAMA_3_3_PUBLIC_TERMS.licenseUrl}>Built with Llama</a>.
+              Long passages can receive a third review when earlier checks find unresolved wording or meaning. A qualifying long job can run for up to 30 minutes, with five more minutes for browser setup and transfer.
+              Model-assisted result: Qwen3-235B-A22B-Instruct-2507 drafts and Llama 3.3 70B Instruct checks through the configured external service. Hugging Face routes requests through OpenRouter to DeepInfra for the draft and CoreWeave for review. OpenRouter records metadata and may categorize prompts or retain content for safety or legal purposes. Hugging Face’s settings for this route are unknown. DeepInfra deletes ordinary inputs and outputs after inference, with support, legal and temporary caching exceptions. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External processing policies are separate from hah.dev’s application no-retention rule. Known limits: the models and automated checks can alter or omit meaning, introduce bias, or fail to catch unsafe content. Review every result before relying on it. <a href={LLAMA_3_3_PUBLIC_TERMS.licenseUrl}>Built with Llama</a>.
             </p>
             <p className="lattice-usage-note" id="lattice-demonstration-profile">
               Demonstration profile: after explicit confirmation, the browser sends one
@@ -1029,12 +1105,12 @@ export default function ResumeProjects() {
                 }}
               />
               <label className="lattice-use-confirmation-label" htmlFor="lattice-use-confirmation">
-                I confirm that this source is in one of the supported languages, I am authorized to send it to the configured external service, and this conversion has a lawful purpose and will not materially further conduct prohibited by the Llama 3.3 Acceptable Use Policy or OVHcloud AI code of conduct.
+                I confirm that this source is in one of the supported languages, I am authorized to send it through Hugging Face and OpenRouter to DeepInfra and CoreWeave, and this conversion has a lawful purpose and will not materially further conduct prohibited by the Llama 3.3 Acceptable Use Policy or the service terms of DeepInfra or CoreWeave.
               </label>
               <details className="lattice-disclosure lattice-use-confirmation-detail">
                 <summary>Supported languages and use policies</summary>
                 <small id="lattice-use-confirmation-detail" className="lattice-disclosure-content">
-                Supported languages: English, German, French, Italian, Portuguese, Hindi, Spanish, and Thai. See the <a href={LLAMA_3_3_PUBLIC_TERMS.acceptableUseUrl}>Llama 3.3 Acceptable Use Policy</a> and <a href="https://contract.eu.ovhapis.com/1.0/pdf/AI_Code-IE.pdf">OVHcloud AI code of conduct</a>.
+                Supported languages: English, German, French, Italian, Portuguese, Hindi, Spanish, and Thai. See the <a href={LLAMA_3_3_PUBLIC_TERMS.acceptableUseUrl}>Llama 3.3 Acceptable Use Policy</a>, <a href="https://deepinfra.com/terms">DeepInfra terms of service</a>, and <a href="https://docs.coreweave.com/policies/terms-of-service">CoreWeave terms of service</a>.
                 </small>
               </details>
             </div>
@@ -1127,6 +1203,9 @@ export default function ResumeProjects() {
           <div className="lattice-service-view" hidden={latticeView !== "diagram"}>
             <LatticeServiceDiagram state={serviceState} />
             <p className="chromebook-view-note">The highlight follows the live request. Repair can revisit earlier phases; bar position identifies the phase, not time remaining.</p>
+          </div>
+          <div className="lattice-service-view" hidden={latticeView !== "network"}>
+            <LatticeNetworkDiagram />
           </div>
           </div>
           <div className="lattice-actions">

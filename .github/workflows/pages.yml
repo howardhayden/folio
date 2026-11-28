@@ -17,6 +17,11 @@ on:
         required: false
         default: false
         type: boolean
+      use_visitor_mode_for_g06:
+        description: Use operator-ended G06 qualification with the visitor's auto-mode service check
+        required: false
+        default: false
+        type: boolean
       restore_text_to_lattice_qualification:
         description: Restore held API and Pages immediately during qualification
         required: false
@@ -66,19 +71,57 @@ jobs:
     permissions:
       contents: read
     outputs:
+      documentation_only: ${{ steps.editorial.outputs.selected }}
+      long_prose_update: ${{ steps.editorial.outputs.long_prose_update }}
       public_client_status: ${{ steps.release-state.outputs.public_client_status }}
       release_phase: ${{ steps.release-state.outputs.release_phase }}
       qualified_source_set_sha256: ${{ steps.release-state.outputs.qualified_source_set_sha256 }}
     steps:
+      - id: editorial
+        name: Identify the verified Firefox result publication
+        env:
+          SELECTED: ${{ github.event_name == 'push' && github.event.before == 'dd540e19ba89be7b36c1a7fa68491cdb48b8eaed' && contains(github.event.head_commit.message, '[lattice-firefox-result-850]') }}
+          LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
+        run: |
+          echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
+          echo "long_prose_update=$LONG_PROSE_UPDATE" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+      - name: Limit the editorial publication to reviewed files
+        if: steps.editorial.outputs.selected == 'true'
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from "node:child_process";
+          const baseline = "dd540e19ba89be7b36c1a7fa68491cdb48b8eaed";
+          const head = process.env.GITHUB_SHA;
+          const paths = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", baseline, head], { encoding: "utf8" }).split("\0").filter(Boolean);
+          const allowed = new Set([
+            ".github/workflows/pages.yml",
+            "app/projects/lattice/text-to-lattice/page.tsx", "app/resume/projects.js",
+            "scripts/verify-text-to-lattice-release.mjs", "tests/lattice-release-boundary.test.mjs",
+            "tests/lattice-deployment-workflow.test.mjs", "tests/semantic-layer.test.mjs",
+            "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
+            "public/documentation/text-to-lattice/artifact-manifest.json",
+          ]);
+          for (const name of ["TEXT-TO-LATTICE-RELEASE-REGISTER.json", "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"]) {
+            allowed.add("docs/text-to-lattice/" + name);
+            allowed.add("public/documentation/text-to-lattice/" + name);
+          }
+          if (!paths.length || paths.some((path) => !allowed.has(path))) throw new Error("The documentation-only publication includes unapproved files.");
+          NODE
       - id: release-state
         name: Read Text to Lattice publication boundary
         run: node scripts/read-text-to-lattice-release-state.mjs
+      - name: Require an active release for the long-prose update
+        if: steps.editorial.outputs.long_prose_update == 'true'
+        env:
+          PHASE: ${{ steps.release-state.outputs.release_phase }}
+        run: test "$PHASE" = qualified
       - name: Validate exclusive qualification rollback operation
         env:
           LATTICE_OPERATION_EVENT: ${{ github.event_name }}
@@ -87,6 +130,7 @@ jobs:
           LATTICE_RESTORE_QUALIFICATION: ${{ inputs.restore_text_to_lattice_qualification }}
           LATTICE_ACTIVATE_QUALIFICATION: ${{ inputs.activate_text_to_lattice_qualification }}
           LATTICE_DEPLOY_SERVICES: ${{ inputs.deploy_text_to_lattice_services }}
+          LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}
         run: node scripts/plan-text-to-lattice-qualification-window.mjs --validate-operation
 
   build:
@@ -152,6 +196,7 @@ jobs:
           "$RUNNER_TEMP/artifact.tar"
           --github-output
           "$GITHUB_OUTPUT"
+
 
   restore_text_to_lattice_qualification_api:
     name: Immediately restore the qualification API to held
@@ -348,6 +393,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       inputs.restore_text_to_lattice_qualification != true &&
       needs.publication-boundary.result == 'success' &&
+      needs.publication-boundary.outputs.documentation_only != 'true' &&
       needs.build.result == 'success' &&
       (
         (
@@ -386,6 +432,8 @@ jobs:
       cancel-in-progress: false
     needs: [publication-boundary, build, build_qualification_rollback, deploy_held]
     outputs:
+      incumbent_version: ${{ steps.stage-identities.outputs.incumbent }}
+      candidate_version: ${{ steps.stage-identities.outputs.candidate }}
       qualification_cleanup_at: ${{ steps.qualification-window.outputs.qualification_cleanup_at }}
       qualification_expires_at: ${{ steps.qualification-window.outputs.qualification_expires_at }}
     permissions:
@@ -415,6 +463,22 @@ jobs:
           throw new Error("Build and publication boundaries did not prove one exact qualified source-set digest.")'
       - name: Install pinned Worker deployment tooling
         run: npm ci --ignore-scripts --prefix workers
+      - name: Verify the original Pages archive for the G06 browser window
+        if: github.event_name == 'workflow_dispatch' && inputs.use_visitor_mode_for_g06 == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_ID: ${{ needs.build.outputs.pages_artifact_id }}
+          SITE_ARTIFACT_SHA256: ${{ needs.build.outputs.site_artifact_sha256 }}
+          QUALIFIED_SOURCE_SHA256: ${{ needs.build.outputs.qualified_source_set_sha256 }}
+        run: node scripts/build-text-to-lattice-browser-page-receipt.mjs
+      - name: Upload the G06 browser page receipt
+        if: github.event_name == 'workflow_dispatch' && inputs.use_visitor_mode_for_g06 == true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: text-to-lattice-g06-browser-page-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/g06-browser-page.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Require protected Cloudflare deployment configuration
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -439,10 +503,17 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
-        run: >-
-          ./workers/node_modules/.bin/wrangler deploy
-          workers/text-to-lattice-api/held.js
-          --config workers/text-to-lattice-api/wrangler.jsonc
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/text-to-lattice-held-deploy.jsonl
+          LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}
+        run: |
+          if [[ "$LATTICE_G06_VISITOR_MODE" == "true" ]]; then
+            env -u WRANGLER_OUTPUT_FILE_PATH node scripts/read-text-to-lattice-active-version.mjs --capture-incumbent \
+              --wrangler ./workers/node_modules/.bin/wrangler \
+              --config workers/text-to-lattice-api/wrangler.jsonc \
+              --output "$RUNNER_TEMP/text-to-lattice-before-bootstrap.json"
+          fi
+          ./workers/node_modules/.bin/wrangler deploy workers/text-to-lattice-api/held.js \
+            --config workers/text-to-lattice-api/wrangler.jsonc
       - name: Inspect Text to Lattice API encrypted binding names before bootstrap
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -465,6 +536,7 @@ jobs:
           node scripts/bootstrap-text-to-lattice-api-secrets.mjs
           --inventory
           "$RUNNER_TEMP/text-to-lattice-api-secret-bindings-before.raw.json"
+          --held-deployment "$RUNNER_TEMP/text-to-lattice-held-deploy.jsonl"
           --wrangler
           ./workers/node_modules/.bin/wrangler
           --config
@@ -474,7 +546,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
         run: >-
-          ./workers/node_modules/.bin/wrangler secret list --format json
+          node scripts/bootstrap-text-to-lattice-api-secrets.mjs --read-final-inventory
+          --wrangler ./workers/node_modules/.bin/wrangler
           --config workers/text-to-lattice-api/wrangler.jsonc
           > "$RUNNER_TEMP/text-to-lattice-api-secret-bindings.raw.json"
       - name: Require the exact provider and visitor-cookie encrypted bindings
@@ -485,27 +558,74 @@ jobs:
           "$RUNNER_TEMP/text-to-lattice-deployment-evidence/secret-bindings.json"
       - name: Establish the absolute bounded active-service expiry
         id: qualification-window
-        if: ${{ needs.publication-boundary.outputs.release_phase != 'qualified' }}
+        if: ${{ needs.publication-boundary.outputs.release_phase != 'qualified' && inputs.use_visitor_mode_for_g06 != true }}
         run: >-
           node scripts/plan-text-to-lattice-qualification-window.mjs
           --github-output
           "$GITHUB_OUTPUT"
+      - name: Preserve the serving version and upload the long-prose candidate
+        id: stage-identities
+        if: needs.publication-boundary.outputs.long_prose_update == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
+        run: |
+          node scripts/verify-current-main-sha.mjs
+          node scripts/read-text-to-lattice-active-version.mjs --capture-incumbent \
+            --wrangler ./workers/node_modules/.bin/wrangler --config workers/text-to-lattice-api/wrangler.jsonc \
+            --output "$RUNNER_TEMP/text-to-lattice-api-incumbent.json"
+          incumbent="$(jq -er .versionId "$RUNNER_TEMP/text-to-lattice-api-incumbent.json")"
+          node scripts/verify-text-to-lattice-api-production.mjs --prepare-release-smoke
+          IFS= read -r grant < "$RUNNER_TEMP/lattice-release-grant.json"
+          WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/long-prose-upload.jsonl" \
+            ./workers/node_modules/.bin/wrangler versions upload --config workers/text-to-lattice-api/wrangler.jsonc --define "LATTICE_PROTECTED_SMOKE_GRANT:$grant"
+          candidate="$(node scripts/read-text-to-lattice-active-version.mjs --uploaded-version "$RUNNER_TEMP/long-prose-upload.jsonl")"
+          echo "incumbent=$incumbent" >> "$GITHUB_OUTPUT"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+      - name: Promote the identified Worker for its ordinary smoke and private Firefox check
+        if: needs.publication-boundary.outputs.long_prose_update == 'true'
+        env:
+          INCUMBENT: ${{ steps.stage-identities.outputs.incumbent }}
+          CANDIDATE: ${{ steps.stage-identities.outputs.candidate }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/verify-current-main-sha.mjs
+          node scripts/read-text-to-lattice-active-version.mjs --maintenance-traffic staged "$INCUMBENT" "$CANDIDATE"
+          node scripts/verify-current-main-sha.mjs
+          node scripts/read-text-to-lattice-active-version.mjs --maintenance-traffic candidate "$INCUMBENT" "$CANDIDATE"
+        shell: bash
       - name: Require current main before active API deployment
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/verify-current-main-sha.mjs
       - name: Deploy bounded Text to Lattice API
+        if: needs.publication-boundary.outputs.long_prose_update != 'true'
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/text-to-lattice-api-deploy.jsonl
           RELEASE_PHASE: ${{ needs.publication-boundary.outputs.release_phase }}
           QUALIFICATION_EXPIRES_AT: ${{ steps.qualification-window.outputs.qualification_expires_at }}
+          LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}
         run: |
           if [[ "$RELEASE_PHASE" != "qualified" ]]; then
-            ./workers/node_modules/.bin/wrangler deploy \
-              --config workers/text-to-lattice-api/wrangler.jsonc \
-              --var "LATTICE_QUALIFICATION_EXPIRES_AT:$QUALIFICATION_EXPIRES_AT"
+            if [[ "$LATTICE_G06_VISITOR_MODE" == "true" ]]; then
+              ./workers/node_modules/.bin/wrangler deploy \
+                --config workers/text-to-lattice-api/wrangler.jsonc \
+                --var "LATTICE_QUALIFICATION_MODE:operator-ended"
+            else
+              ./workers/node_modules/.bin/wrangler deploy \
+                --config workers/text-to-lattice-api/wrangler.jsonc \
+                --var "LATTICE_QUALIFICATION_EXPIRES_AT:$QUALIFICATION_EXPIRES_AT"
+            fi
           else
+            node scripts/read-text-to-lattice-active-version.mjs --capture-incumbent \
+              --wrangler ./workers/node_modules/.bin/wrangler \
+              --config workers/text-to-lattice-api/wrangler.jsonc \
+              --output "$RUNNER_TEMP/text-to-lattice-api-incumbent.json"
             ./workers/node_modules/.bin/wrangler deploy \
               --config workers/text-to-lattice-api/wrangler.jsonc
           fi
@@ -524,14 +644,31 @@ jobs:
           --config workers/text-to-lattice-response-policy/wrangler.jsonc
       - name: Inspect deployed Worker versions
         env:
+          LONG_PROSE_UPDATE: ${{ needs.publication-boundary.outputs.long_prose_update }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
+          RELEASE_PHASE: ${{ needs.publication-boundary.outputs.release_phase }}
+          LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}
         run: |
-          ./workers/node_modules/.bin/wrangler deployments status --json \
+          SELECTION_ARGUMENTS=()
+          if [[ "$RELEASE_PHASE" != "qualified" ]]; then
+            SELECTION_ARGUMENTS=(--preceding-held-deployment "$RUNNER_TEMP/text-to-lattice-held-deploy.jsonl")
+            if [[ "$LATTICE_G06_VISITOR_MODE" == "true" ]]; then
+              SELECTION_ARGUMENTS+=(--pre-bootstrap-incumbent "$RUNNER_TEMP/text-to-lattice-before-bootstrap.json")
+            fi
+          else
+            SELECTION_ARGUMENTS=(--preceding-incumbent "$RUNNER_TEMP/text-to-lattice-api-incumbent.json")
+          fi
+          EXPECTED=(--expected-deployment "$RUNNER_TEMP/text-to-lattice-api-deploy.jsonl")
+          if [[ "$LONG_PROSE_UPDATE" == "true" ]]; then
+            EXPECTED=(--expected-upload "$RUNNER_TEMP/long-prose-upload.jsonl")
+          fi
+          API_VERSION_ID="$(node scripts/read-text-to-lattice-active-version.mjs --inspect-deployed \
+            "${EXPECTED[@]}" \
+            --wrangler ./workers/node_modules/.bin/wrangler \
             --config workers/text-to-lattice-api/wrangler.jsonc \
-            > "$RUNNER_TEMP/text-to-lattice-api-deployment.raw.json"
-          API_VERSION_ID="$(node scripts/read-text-to-lattice-active-version.mjs \
-            "$RUNNER_TEMP/text-to-lattice-api-deployment.raw.json")"
+            --output "$RUNNER_TEMP/text-to-lattice-api-deployment.raw.json" \
+            "${SELECTION_ARGUMENTS[@]}")"
           ./workers/node_modules/.bin/wrangler versions view "$API_VERSION_ID" --json \
             --config workers/text-to-lattice-api/wrangler.jsonc \
             > "$RUNNER_TEMP/text-to-lattice-api-version.raw.json"
@@ -544,10 +681,15 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
           QUALIFICATION_EXPIRES_AT: ${{ steps.qualification-window.outputs.qualification_expires_at }}
           RELEASE_PHASE: ${{ needs.publication-boundary.outputs.release_phase }}
+          LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}
         run: |
-          EXPIRY_ARGUMENTS=()
+          QUALIFICATION_ARGUMENTS=()
           if [[ "$RELEASE_PHASE" != "qualified" ]]; then
-            EXPIRY_ARGUMENTS=(--qualification-expires-at "$QUALIFICATION_EXPIRES_AT")
+            if [[ "$LATTICE_G06_VISITOR_MODE" == "true" ]]; then
+              QUALIFICATION_ARGUMENTS=(--qualification-mode operator-ended)
+            else
+              QUALIFICATION_ARGUMENTS=(--qualification-expires-at "$QUALIFICATION_EXPIRES_AT")
+            fi
           fi
           node scripts/build-text-to-lattice-deployment-evidence.mjs \
             --inspect-api-environment \
@@ -555,7 +697,7 @@ jobs:
             --api-version "$RUNNER_TEMP/text-to-lattice-api-version.raw.json" \
             --qualified-source-set-sha256 "${{ needs.build.outputs.qualified_source_set_sha256 }}" \
             --output "$RUNNER_TEMP/text-to-lattice-deployment-evidence/api-environment-before.json" \
-            "${EXPIRY_ARGUMENTS[@]}"
+            "${QUALIFICATION_ARGUMENTS[@]}"
       - name: Verify reversible preactivation route ownership
         if: ${{ needs.publication-boundary.outputs.release_phase != 'qualified' }}
         env:
@@ -570,27 +712,39 @@ jobs:
       - name: Verify deployed Text to Lattice API boundary and response policy
         env:
           LATTICE_API_BASE_URL: https://hah.dev
+          LATTICE_RETRY_MAINTENANCE_SMOKE: ${{ needs.publication-boundary.outputs.long_prose_update }}
           LATTICE_API_EVIDENCE_PATH: ${{ runner.temp }}/text-to-lattice-deployment-evidence/live-boundary.json
           LATTICE_REQUIRE_ADMISSION_EVIDENCE: ${{ needs.publication-boundary.outputs.release_phase != 'qualified' }}
+          LATTICE_CANARY_REQUEST_MODE: ${{ inputs.use_visitor_mode_for_g06 && 'auto' || 'operative' }}
         run: node scripts/verify-text-to-lattice-api-production.mjs
       - name: Inspect API deployment after live verification
         env:
+          LONG_PROSE_UPDATE: ${{ needs.publication-boundary.outputs.long_prose_update }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
           QUALIFICATION_EXPIRES_AT: ${{ steps.qualification-window.outputs.qualification_expires_at }}
           RELEASE_PHASE: ${{ needs.publication-boundary.outputs.release_phase }}
+          LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}
         run: |
-          ./workers/node_modules/.bin/wrangler deployments status --json \
+          EXPECTED=(--expected-deployment "$RUNNER_TEMP/text-to-lattice-api-deploy.jsonl")
+          if [[ "$LONG_PROSE_UPDATE" == "true" ]]; then
+            EXPECTED=(--expected-upload "$RUNNER_TEMP/long-prose-upload.jsonl")
+          fi
+          API_VERSION_ID="$(node scripts/read-text-to-lattice-active-version.mjs --inspect-deployed \
+            "${EXPECTED[@]}" \
+            --wrangler ./workers/node_modules/.bin/wrangler \
             --config workers/text-to-lattice-api/wrangler.jsonc \
-            > "$RUNNER_TEMP/text-to-lattice-api-deployment-after.raw.json"
-          API_VERSION_ID="$(node scripts/read-text-to-lattice-active-version.mjs \
-            "$RUNNER_TEMP/text-to-lattice-api-deployment-after.raw.json")"
+            --output "$RUNNER_TEMP/text-to-lattice-api-deployment-after.raw.json")"
           ./workers/node_modules/.bin/wrangler versions view "$API_VERSION_ID" --json \
             --config workers/text-to-lattice-api/wrangler.jsonc \
             > "$RUNNER_TEMP/text-to-lattice-api-version-after.raw.json"
-          EXPIRY_ARGUMENTS=()
+          QUALIFICATION_ARGUMENTS=()
           if [[ "$RELEASE_PHASE" != "qualified" ]]; then
-            EXPIRY_ARGUMENTS=(--qualification-expires-at "$QUALIFICATION_EXPIRES_AT")
+            if [[ "$LATTICE_G06_VISITOR_MODE" == "true" ]]; then
+              QUALIFICATION_ARGUMENTS=(--qualification-mode operator-ended)
+            else
+              QUALIFICATION_ARGUMENTS=(--qualification-expires-at "$QUALIFICATION_EXPIRES_AT")
+            fi
           fi
           node scripts/build-text-to-lattice-deployment-evidence.mjs \
             --inspect-api-environment \
@@ -598,7 +752,7 @@ jobs:
             --api-version "$RUNNER_TEMP/text-to-lattice-api-version-after.raw.json" \
             --qualified-source-set-sha256 "${{ needs.build.outputs.qualified_source_set_sha256 }}" \
             --output "$RUNNER_TEMP/text-to-lattice-deployment-evidence/api-environment-after.json" \
-            "${EXPIRY_ARGUMENTS[@]}"
+            "${QUALIFICATION_ARGUMENTS[@]}"
       - name: Require current main before legacy surface retirement
         if: ${{ needs.publication-boundary.outputs.release_phase == 'qualified' }}
         env:
@@ -638,10 +792,15 @@ jobs:
         env:
           QUALIFICATION_EXPIRES_AT: ${{ steps.qualification-window.outputs.qualification_expires_at }}
           RELEASE_PHASE: ${{ needs.publication-boundary.outputs.release_phase }}
+          LATTICE_G06_VISITOR_MODE: ${{ inputs.use_visitor_mode_for_g06 }}
         run: |
-          EXPIRY_ARGUMENTS=()
+          QUALIFICATION_ARGUMENTS=()
           if [[ "$RELEASE_PHASE" != "qualified" ]]; then
-            EXPIRY_ARGUMENTS=(--qualification-expires-at "$QUALIFICATION_EXPIRES_AT")
+            if [[ "$LATTICE_G06_VISITOR_MODE" == "true" ]]; then
+              QUALIFICATION_ARGUMENTS=(--qualification-mode operator-ended)
+            else
+              QUALIFICATION_ARGUMENTS=(--qualification-expires-at "$QUALIFICATION_EXPIRES_AT")
+            fi
           fi
           node scripts/build-text-to-lattice-deployment-evidence.mjs \
             --api-deployment "$RUNNER_TEMP/text-to-lattice-api-deployment.raw.json" \
@@ -657,7 +816,7 @@ jobs:
             --pages-artifact-id "${{ needs.build.outputs.pages_artifact_id }}" \
             --site-artifact-sha256 "${{ needs.build.outputs.site_artifact_sha256 }}" \
             --qualified-source-set-sha256 "${{ needs.build.outputs.qualified_source_set_sha256 }}" \
-            "${EXPIRY_ARGUMENTS[@]}" \
+            "${QUALIFICATION_ARGUMENTS[@]}" \
             --output "$RUNNER_TEMP/text-to-lattice-deployment-evidence/deployment-index.json"
       - name: Require current main after service verification
         env:
@@ -701,6 +860,7 @@ jobs:
         if: >-
           ${{
             (failure() || cancelled()) &&
+            needs.publication-boundary.outputs.long_prose_update != 'true' &&
             steps.current-main-before-failure-rollback.outcome == 'success'
           }}
         env:
@@ -739,7 +899,14 @@ jobs:
       inputs.restore_text_to_lattice_qualification != true &&
       needs.publication-boundary.result == 'success' &&
       needs.build.result == 'success' &&
-      needs.deploy_text_to_lattice_services.result == 'success' &&
+      (
+        needs.deploy_text_to_lattice_services.result == 'success' ||
+        (
+          needs.publication-boundary.outputs.documentation_only == 'true' &&
+          needs.publication-boundary.outputs.release_phase == 'qualified' &&
+          needs.deploy_text_to_lattice_services.result == 'skipped'
+        )
+      ) &&
       (
         (
           needs.publication-boundary.outputs.release_phase == 'qualified' &&
@@ -784,6 +951,7 @@ jobs:
       always() &&
       github.ref == 'refs/heads/main' &&
       inputs.restore_text_to_lattice_qualification != true &&
+      inputs.use_visitor_mode_for_g06 != true &&
       needs.publication-boundary.result == 'success' &&
       needs.publication-boundary.outputs.release_phase == 'qualification-pending' &&
       needs.deploy_text_to_lattice_services.result == 'success' &&
@@ -815,6 +983,7 @@ jobs:
       needs.publication-boundary.result == 'success' &&
       needs.publication-boundary.outputs.release_phase == 'qualification-pending' &&
       inputs.restore_text_to_lattice_qualification != true &&
+      inputs.use_visitor_mode_for_g06 != true &&
       needs.deploy_text_to_lattice_services.result == 'success' &&
       needs.deploy.result == 'success' &&
       contains(fromJSON('["success", "failure", "cancelled"]'), needs.wait_for_text_to_lattice_qualification_expiry.result)
@@ -910,9 +1079,22 @@ jobs:
         ) ||
         (
           inputs.restore_text_to_lattice_qualification != true &&
+          inputs.use_visitor_mode_for_g06 != true &&
           needs.expire_text_to_lattice_qualification_api.result == 'success' &&
           needs.expire_text_to_lattice_qualification_api.outputs.rollback_authorized == 'true' &&
           needs.expire_text_to_lattice_qualification_api.outputs.held_api_verified == 'true'
+        ) ||
+        (
+          inputs.restore_text_to_lattice_qualification != true &&
+          inputs.use_visitor_mode_for_g06 == true &&
+          inputs.activate_text_to_lattice_qualification == true &&
+          (
+            contains(fromJSON('["failure", "cancelled"]'), needs.deploy_text_to_lattice_services.result) ||
+            contains(fromJSON('["failure", "cancelled"]'), needs.deploy.result)
+          ) &&
+          needs.enforce_text_to_lattice_held_api.result == 'success' &&
+          needs.enforce_text_to_lattice_held_api.outputs.rollback_authorized == 'true' &&
+          needs.enforce_text_to_lattice_held_api.outputs.held_api_verified == 'true'
         )
       )
     needs:
@@ -920,6 +1102,9 @@ jobs:
       - build_qualification_rollback
       - restore_text_to_lattice_qualification_api
       - expire_text_to_lattice_qualification_api
+      - deploy_text_to_lattice_services
+      - deploy
+      - enforce_text_to_lattice_held_api
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -963,11 +1148,52 @@ jobs:
           include-hidden-files: false
           retention-days: 7
 
+  restore_long_prose_incumbent:
+    name: Restore the serving API after an unsuccessful long-prose update
+    if: >-
+      always() &&
+      needs.publication-boundary.outputs.long_prose_update == 'true' &&
+      needs.deploy_text_to_lattice_services.outputs.incumbent_version != '' &&
+      needs.deploy_text_to_lattice_services.outputs.candidate_version != '' &&
+      (needs.deploy_text_to_lattice_services.result != 'success' || needs.deploy.result != 'success')
+    needs: [publication-boundary, deploy_text_to_lattice_services, deploy]
+    environment: text-to-lattice-production
+    runs-on: ubuntu-latest
+    concurrency:
+      group: text-to-lattice-services
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --prefix workers
+      - name: Restore only the versions identified by this release
+        env:
+          INCUMBENT: ${{ needs.deploy_text_to_lattice_services.outputs.incumbent_version }}
+          CANDIDATE: ${{ needs.deploy_text_to_lattice_services.outputs.candidate_version }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/verify-current-main-sha.mjs
+          node scripts/read-text-to-lattice-active-version.mjs --maintenance-traffic incumbent "$INCUMBENT" "$CANDIDATE"
+
   enforce_text_to_lattice_held_api:
     name: Enforce held API after held or failed publication
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
+      !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
+      !(
+        github.event_name == 'push' &&
+        github.event.before == 'dd540e19ba89be7b36c1a7fa68491cdb48b8eaed' &&
+        contains(github.event.head_commit.message, '[lattice-firefox-result-850]')
+      ) &&
       (
         (
           needs.publication-boundary.result != 'success'
@@ -1001,6 +1227,9 @@ jobs:
       group: text-to-lattice-services
       cancel-in-progress: false
     needs: [publication-boundary, build, deploy_held, deploy_text_to_lattice_services, deploy, restore_text_to_lattice_qualification_api]
+    outputs:
+      held_api_verified: ${{ steps.enforced-held-api-verification.outcome == 'success' }}
+      rollback_authorized: ${{ steps.current-main-before-enforced-api.outcome == 'success' }}
     permissions:
       contents: read
     steps:
@@ -1040,6 +1269,7 @@ jobs:
           node -e 'for (const name of ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"])
           if (!process.env[name]) throw new Error(`${name} is not configured in the protected environment.`)'
       - name: Require current main immediately before held API enforcement
+        id: current-main-before-enforced-api
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/verify-current-main-sha.mjs
@@ -1052,6 +1282,7 @@ jobs:
           workers/text-to-lattice-api/held.js
           --config workers/text-to-lattice-api/wrangler.jsonc
       - name: Verify and retain enforced held API disposition
+        id: enforced-held-api-verification
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN }}

@@ -1,3 +1,95 @@
+## G06 standard generation on November 23, 2026
+
+The service check in run 652 received upstream HTTP 400 on the first Qwen analysis call. Neither browser submitted text. Restoration 653 verified the held API at 00:12:42 UTC and the held page at 00:13:49 UTC. Hugging Face subsequently listed DeepInfra as the sole route for the exact Qwen model. The source selects this previously approved standard generator and retains CoreWeave for review and certification. Parasail and Venice remain manual backup choices. [Run 652](https://github.com/howardhayden/folio/actions/runs/45086793680) · [Restoration 653](https://github.com/howardhayden/folio/actions/runs/45087358424)
+
+The prepared Brave and Safari sessions remained unused in run 652. G06 requires their complete native traces on one deployment. Backend run 501 and the fourteen Firefox input checks from run 479 retain their dated scope.
+
+## G06 generation route after run 640
+
+The owner selected Venice as the third manual backup for the same Qwen generator. DeepInfra remains the standard generator and Parasail was the preceding backup. Hugging Face routes drafting through OpenRouter to Venice. CoreWeave continues to verify and certify. Consent names Venice and its possible compute partner before submission. The routed privacy tier and partner are unverified. Each request uses one fixed generator. Backend run 501 and the fourteen Firefox checks from run 479 retain their recorded scope. G06 requires complete native Safari and Brave traces from the same release revision. [Venice privacy tiers](https://venice.ai/privacy) · [Run 640](https://github.com/howardhayden/folio/actions/runs/45074943401)
+
+## G06 generation backup on November 22, 2026
+
+Run 577 stopped on the first DeepInfra Qwen generation request. The owner approved trying Parasail as a non-standard backup for the same model through deployment. The selected release pins Parasail, discloses the processing terms before consent and keeps CoreWeave review. A failed request ends on its selected route. The visitor-mode service check and both native browser traces must pass before final deployment. Backend run 501 and the fourteen Firefox checks from run 479 keep their dated scope. [Run 577](https://github.com/howardhayden/folio/actions/runs/45017299410) · [Restore 578](https://github.com/howardhayden/folio/actions/runs/45017745859)
+
+## G06 following run 539
+
+G06 requires a completed Safari trace and a completed Brave trace from the same revision. The earlier backend acceptance from run 501 and fourteen Firefox input checks from run 479 carry forward. The visitor-mode service check exercises the current certifier before the interactive page opens. [Run 539](https://github.com/howardhayden/folio/actions/runs/44961268132) · [Restore 540](https://github.com/howardhayden/folio/actions/runs/44961614630)
+
+## G06 following run 535
+
+The corrected visitor-mode window was used by run 535. Restoration 536 returned the API and page to held. G06 still requires output, network and reload evidence from native Safari and Brave on the same release revision. The accepted backend checks from run 501 and the fourteen Firefox input checks from run 479 remain current for their recorded scope. [Run 535](https://github.com/howardhayden/folio/actions/runs/44947920264) · [Restoration 536](https://github.com/howardhayden/folio/actions/runs/44948487734)
+
+## G06 following run 532
+
+The owner authorized one corrected G06 window. Its auto-mode service check must pass before Safari and Brave can submit once each. Both browsers must produce output, privacy and reload evidence from the same revision. The earlier backend and Firefox results are retained. On its existing second attempt after a decision or issue conflicts with the reported checks, the verifier records gates, passage checks and supported issues before choosing its verdict. The strict host checks and provider call limits still apply. Before changing the service, the qualification runner authenticates the original GitHub Pages ZIP, verifies the TAR against the build digest and hashes the canonical résumé page inside it. The operator authenticates the small runner receipt during native capture and checks the full original archive after restoration before accepting G06.
+
+# G06 visitor-mode qualification check
+
+The site owner selected the visitor’s auto mode for the single notebook check already included in the next G06 browser window. The original activation must explicitly select it. The check sends the same notebook text, terminal line feed and JSON diagnostic request through the existing service. It applies the existing certification and meaning checks before publishing the interactive page. Other operations use the existing operative check. A refusal keeps the page held.
+
+# CoreWeave-review qualification requirements and phase authority
+
+The canonical release register controls the current source phase. GATE-02 and GATE-03 require actual reviewed backend evidence for the fixed Hugging Face/OpenRouter route with DeepInfra Qwen generation and CoreWeave Llama verification/certification. Only after they close may a separately granted bounded browser window activate a qualification-pending, non-qualified client. GATE-06 requires actual sealed canonical-browser evidence before final qualification. Missing or failed evidence requires immediate held documentation-only rollback. The previously approved API-only, browser and final deployment stages remain distinct, one original each with their stated recovery limits. No local source or test result substitutes for production or browser evidence. All model, processing, strict acceptance, privacy, finite budget and no-fallback requirements below remain unchanged.
+
+The complete preceding requirements follow verbatim as dated history where their phase statements are superseded.
+
+---
+
+# Current CoreWeave stopped-response requirement — November 20
+
+The fixed Hugging Face router uses DeepInfra-qualified Qwen generator and CoreWeave-qualified Llama verifier/certifier targets through OpenRouter. Both CoreWeave review stages retain strict json_schema and the existing stopped single-assistant nonempty string-content channel. Only the actual fixed verification and certification adapter stages additionally admit reasoning:null and refusal:null together as one matched pair. tool_calls must be absent or the already permitted empty array. A single null field, substantive metadata, any other auxiliary or unknown key and a nonempty competing call remain rejected. The private frozen stage and exact fixed router/model checks select this rule. Public helper options cannot enable it. Content bytes, fitted schemas, wire decoding, deterministic host checks, independent semantic judgment, deadlines, calls, quotas, privacy, no automatic retry and no alternate provider or model fallback remain unchanged. The separate historical Scaleway optional-null rule remains unchanged. Certification support is prospective.
+
+Run #473, attempt 1, failed on the first verification request at logical provider call 3 on November 20. The stopped response was withheld at S06 with named shape n-n----- and unknown-count 0. That shape records reasoning:null and refusal:null. It does not record tool_calls, prove a valid answer or identify the sole rejection cause. The existing wire and semantic review did not accept a transformation. Certification was not reached. Complete provider usage and exact cost are unavailable. This original remains spent with one used and zero remaining. GATE-02, GATE-03 and GATE-06 remain open with null acceptance bases. The client remains held.
+
+The root interprets the actual standing direction to do everything necessary through deployment and the later CoreWeave choice as covering one separately reviewed corrected-source backend original. This is an operational scope decision, not a new owner reply or a replay of #473. Four prior operator pipelines (#465, #468, #469 and #473) remain separately spent. #462 remains a spent pre-provider refusal. One corrected backend original, the existing single browser window with one backend canary and at most one synthetic submission in each of Safari and Brave, and one final check permit at most nine cumulative operator pipelines. Firefox remains input-only for its fourteen checks. Existing models, routing, HF billing, processing terms, dated rates, per-pipeline call and time limits, shared quotas and acceptance criteria remain unchanged. No credit purchase, automatic retry, replacement window, allowance transfer or alternate provider/model fallback is selected. This source preparation is not an operational reservation, request, browser readiness or gate acceptance.
+
+The canonical register controls the current phase. A corrected source needs a new guarded original and successful existing criteria. Prior observations remain historical.
+
+The complete preceding requirements follow verbatim as dated history where superseded.
+
+---
+
+# Current CoreWeave review-role requirement — November 20
+
+The fixed Hugging Face router uses DeepInfra-qualified Qwen generator and CoreWeave-qualified Llama verifier/certifier targets through OpenRouter. Both CoreWeave review stages require strict json_schema and the existing stopped single-assistant nonempty string-content channel, with tool_calls absent or the already permitted empty array. Auxiliary metadata, including reasoning:null and refusal:null, is rejected by this baseline. The historical DeepInfra joint-null exception and separate Scaleway optional-null rule remain scoped to their original providers and are not enabled for CoreWeave. Content bytes, fitted schemas, wire decoding, deterministic host checks, independent semantic judgment, deadlines, calls, quotas, privacy, no automatic retry and no alternate provider or model fallback remain unchanged.
+
+The November 20 public catalog advertises the CoreWeave Llama route as live, FP16 with a 128,000-token context window and USD 0.71 input / 0.71 output per million tokens. These are dated public metadata, not measured serving identity, guaranteed availability, successful input fit, billing or an invoice ceiling. DeepInfra Qwen generation remains USD 0.09 input / 0.55 output per million at the retained catalog basis.
+
+Hugging Face routes both models through OpenRouter. DeepInfra serves Qwen generation and CoreWeave serves Llama verification and certification. OpenRouter metadata, prompt categorization and applicable safety or legal retention remain disclosed; its Hugging Face route settings are unknown. DeepInfra ordinary deletion has temporary caching, support, legal and elected-feature exceptions. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.
+
+The owner selected CoreWeave for both review roles and directed implementation through deployment after the existing gates pass. Three prior operator transformations (#465, #468 and #469) remain separately spent; #462 remains a spent pre-provider refusal. The newly selected scope is one backend original, the existing single browser window (one backend canary and at most one synthetic submission per Safari and Brave, Firefox input only), and one final production check. This permits at most eight cumulative operator transformations including the three spent ones. Existing finite call, time, quota and acceptance limits remain unchanged. No credit purchase, automatic retry, allowance transfer or alternate provider/model fallback is selected. This source change is not a reservation, hosted request, browser readiness or gate acceptance.
+
+The canonical release register controls the current phase. Hold the client until fresh exact-source production evidence closes the current backend and browser gates. All earlier provider results and scope records remain dated history and do not qualify CoreWeave.
+
+The complete preceding requirements follow verbatim as dated history where superseded.
+
+---
+
+# Current DeepInfra review-envelope requirement — November 20
+
+The fixed Hugging Face router uses DeepInfra-qualified Qwen generator and DeepInfra-qualified Llama verifier/certifier targets through OpenRouter. The reviewed outer-envelope rule applies only to the actual fixed DeepInfra Llama verification and certification adapter stages with strict json_schema, one stopped assistant response and one nonempty string content channel. It additionally admits reasoning:null and refusal:null only as a matched pair. tool_calls must be absent or the already permitted empty array. A single null field, substantive metadata, another auxiliary key, an unknown key or any nonempty competing call remains rejected. The separate Scaleway exception remains unchanged. Content bytes, fitted schemas, wire decoding, deterministic host checks, independent semantic judgment, caps, deadlines and no-fallback policy remain unchanged. Certification support is prospective.
+
+Run #465 failed at initial verification call 3. Its finite shape records the matched null fields, while tool_calls and content validity remain unresolved. Qualification must establish a successful result under the existing production criteria. The three production gates remain open.
+
+The continuing through-deployment direction covers one separately recorded backend original on this corrected held source. The scope counts at most six operator transformations through deployment, including #465, the next backend original, the unchanged three browser-window pipelines and the final check. Existing models, processing terms, dated catalog rates, shared daily quotas and finite per-pipeline limits remain unchanged. No credit purchase is selected. The #462 and #465 spent records remain separate.
+
+The canonical release register governs the current phase. The complete preceding requirements follow verbatim as dated history where superseded.
+
+---
+
+# Current November 20 DeepInfra release requirement
+
+This current section supersedes provider and release-state claims in the dated requirements below. The site owner approved the scoped DeepInfra sequence in `work/proposals/nov20-deepinfra-reviewer-decision/owner-approval.json`. Hold the public client while GATE-02, GATE-03 and GATE-06 remain open for this changed provider. Historical OVH production results do not satisfy these gates for DeepInfra.
+
+Use the fixed Hugging Face router through OpenRouter to DeepInfra, with `Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra` generation and `meta-llama/Llama-3.3-70B-Instruct:deepinfra` verification/certification. Preserve the strict closed role/content envelope, optional empty tool_calls, strict JSON Schema, deterministic and independent semantic acceptance, existing prompt policy, calls, timeouts, output/byte/input ceilings, daily quotas, no automatic retry and no alternate provider or model fallback. Keep the Scaleway-only optional-null metadata flag disabled. A changed provider is an acknowledged external processing boundary, not browser-local processing or a provider non-retention guarantee. Current authenticated availability, managed input fit, behavior and billing remain unproved until bounded evidence exists.
+
+The approved scope permits one original API qualification with held Pages, one later browser window after GATE-02 and GATE-03 close, and one final deployment after all three gates close, with only the specified included recoveries. Old OVH `U13-AFTER-RUN454-A1` remains unused and inapplicable. No source-only or local test result substitutes for production or browser evidence.
+
+The canonical release register and qualification dossier govern the current state. All preceding requirements and evidence follow verbatim as dated history.
+
+---
+
 # Text to Lattice resume demonstrator requirements
 
 This file records the public contract for the Lattice project card and its capability-scoped **Text to Lattice** demonstrator. The browser may connect only to the same-origin `/api/lattice` capability; that Worker performs the declared external model processing. This file does not restate or redistribute the Relational Systems Register profile.

@@ -1,5 +1,5 @@
 import { NetworkPolicyError, capabilityFetch } from "../../privacy/networkCapabilities.js";
-import { latticeUtf8Length, validateLatticeInput } from "./inputPolicy.js";
+import { countLatticeWords, latticeUtf8Length, validateLatticeInput } from "./inputPolicy.js";
 import {
   LATTICE_SERVICE_EVENTS_MIME,
   LATTICE_SERVICE_PHASE_LIMIT,
@@ -7,6 +7,9 @@ import {
 } from "./serviceTelemetry.js";
 import {
   LATTICE_API_PATH,
+  LATTICE_CLIENT_TIMEOUT_MS,
+  LATTICE_LONG_CLIENT_TIMEOUT_MS,
+  LATTICE_LONG_JOB_POLICY,
   LATTICE_API_SCHEMA_VERSION,
   LATTICE_REQUEST_MODES,
   LATTICE_VISITOR_SESSION_ACCEPT,
@@ -21,7 +24,7 @@ export {
   LATTICE_REQUEST_MODES,
   LATTICE_VISITOR_SESSION_ACCEPT,
 };
-export const LATTICE_CLIENT_TIMEOUT_MS = 240_000;
+export { LATTICE_CLIENT_TIMEOUT_MS };
 export const LATTICE_RESPONSE_BYTE_LIMIT = 262_144;
 export const LATTICE_BROWSER_QUOTA_LOCK_NAME = "text-to-lattice-browser-quota-cookie-v1";
 
@@ -435,6 +438,10 @@ async function boundedServiceEvents(response, signal, onServicePhase) {
     declaredResponseLength(response);
     if (!response.body || typeof response.body.getReader !== "function"
       || typeof TextDecoder !== "function") throw invalidResponse(response.status);
+    // Chromium can report a streamed fetch as canceled after the reader reaches EOF.
+    // Cloning the Response preserves its native completion event. Discard the extra
+    // branch immediately so only the original consumes the phase and result bytes.
+    if (typeof response.clone === "function") cancelReadable(response.clone().body);
     reader = response.body.getReader();
   } catch (cause) {
     cancelReadable(response.body);
@@ -541,14 +548,17 @@ export async function requestRemoteLattice(text, options = {}) {
     onServicePhase,
     fetchImpl,
     baseOrigin,
-    timeoutMs = LATTICE_CLIENT_TIMEOUT_MS,
+    timeoutMs: requestedTimeoutMs,
   } = options;
   if (onServicePhase !== undefined && typeof onServicePhase !== "function") {
     throw new LatticeRemoteError("invalid_request");
   }
   onState?.("validating");
   const payload = makeLatticeRequest(text, requestedMode);
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > LATTICE_CLIENT_TIMEOUT_MS) {
+  const maximumTimeout = countLatticeWords(payload.text) >= LATTICE_LONG_JOB_POLICY.minimumWords
+    ? LATTICE_LONG_CLIENT_TIMEOUT_MS : LATTICE_CLIENT_TIMEOUT_MS;
+  const timeoutMs = requestedTimeoutMs === undefined ? maximumTimeout : requestedTimeoutMs;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > maximumTimeout) {
     throw new LatticeRemoteError("invalid_request");
   }
   if (signal?.aborted) throw abortReason(signal);

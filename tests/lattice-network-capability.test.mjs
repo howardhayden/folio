@@ -73,6 +73,23 @@ async function withBrowserWindow(windowValue, operation) {
   }
 }
 
+test("long browsers advertise the extended wait only on the content submission", async () => {
+  const receipt = await requestRemoteLattice(words(500), {
+    baseOrigin: ORIGIN, timeoutMs: 2_100_000,
+    fetchImpl: async (_url, init) => {
+      if (!init.body) { assert.equal(init.headers.Prefer, undefined); return visitorSessionResponse(); }
+      assert.equal(init.headers.Prefer, "wait=1800");
+      return jsonResponse({ schema_version: 1, result });
+    },
+  });
+  assert.equal(receipt.status, "translated");
+  for (const [text, timeoutMs] of [[words(499), 1_200_001], [words(500), 2_100_001]]) {
+    await assert.rejects(requestRemoteLattice(text, { baseOrigin: ORIGIN, timeoutMs,
+      fetchImpl: () => assert.fail("An excessive wait must stop before the network") }),
+      error => error.code === "invalid_request");
+  }
+});
+
 test("fixed cors mode sends setup and content only to the canonical browser route under one lock", async () => {
   let held = false;
   let lockCalls = 0;
@@ -109,7 +126,7 @@ test("fixed cors mode sends setup and content only to the canonical browser rout
           return streamedVisitorSessionResponse(new ReadableStream({ start(controller) { controller.close(); } }));
         }
         assert.equal(init.signal, calls[0].signal);
-        assert.deepEqual(init.headers, { Accept: "application/json", "Content-Type": "application/json" });
+        assert.deepEqual(init.headers, { Accept: "application/json", "Content-Type": "application/json", "X-Lattice-Processing-Notice": "qwen-deepinfra-coreweave-v1", "X-Lattice-Review-Passes": "3" });
         assert.deepEqual(JSON.parse(init.body), makeLatticeRequest("Source"));
         return jsonResponse({ result, schema_version: 1 });
       },
@@ -265,6 +282,7 @@ test("capabilityFetch fixes an exact browser-owned origin and allows only its sa
   assert.equal(observed.init.referrer, "");
   assert.equal(observed.init.referrerPolicy, "same-origin");
   assert.deepEqual(observed.init.headers, {
+    "X-Lattice-Processing-Notice": "qwen-deepinfra-coreweave-v1", "X-Lattice-Review-Passes": "3",
     Accept: "application/json",
     "Content-Type": "application/json",
   });
@@ -1080,6 +1098,28 @@ test("service events negotiate only on the existing content request and preserve
   }
 });
 
+test("the streamed response discards its unused branch before delivering progress", async () => {
+  const response = eventResponse(eventBytes([phaseFrame(1), terminalFrame(2)]));
+  const cloneResponse = response.clone.bind(response);
+  let unused;
+  let copies = 0;
+  response.clone = () => {
+    copies += 1;
+    unused = cloneResponse();
+    return unused;
+  };
+  const progress = [];
+  const actual = await streamRequest(response, {
+    onServicePhase: (phase) => progress.push([phase, unused?.bodyUsed]),
+  });
+  assert.deepEqual(actual, result);
+  assert.equal(copies, 1);
+  assert.deepEqual(progress, [["atomizing", true]]);
+  const reader = unused.body.getReader();
+  assert.deepEqual(await reader.read(), { value: undefined, done: true });
+  reader.releaseLock();
+});
+
 test("service phases arrive before terminal, remain closed, and decode across every byte boundary", async () => {
   const phases = [];
   const unicodeResult = { ...result, text: "A returned café 🌊." };
@@ -1218,4 +1258,23 @@ test("abort or timeout after a phase or terminal never publishes a result and re
     signal: controller.signal, onServicePhase(phase) { seen.push(phase); controller.abort(); },
   }), (error) => error.name === "AbortError");
   assert.deepEqual(seen, ["atomizing"]);
+});
+
+test("a slow connection can deliver a complete result after the old four-minute deadline", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let stream;
+  let sawPhase;
+  const phase = new Promise(resolve => { sawPhase = resolve; });
+  const response = new Response(new ReadableStream({ start(controller) { stream = controller; } }),
+    { headers: { "Content-Type": LATTICE_SERVICE_EVENTS_MIME } });
+  const pending = streamRequest(response, { onServicePhase: sawPhase });
+  stream.enqueue(eventBytes([phaseFrame(1)]));
+  await phase;
+  t.mock.timers.tick(16 * 60_000);
+  const terminal = eventBytes([terminalFrame(2)]);
+  stream.enqueue(terminal.slice(0, 5));
+  t.mock.timers.tick(60_000);
+  stream.enqueue(terminal.slice(5));
+  stream.close();
+  assert.deepEqual(await pending, result);
 });

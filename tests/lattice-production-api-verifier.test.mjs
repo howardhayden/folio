@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { LATTICE_SERVICE_EVENTS_MIME } from "../app/resume/lattice/serviceTelemetry.js";
 import { LATTICE_RESULT_VERSION } from "../app/resume/lattice/remoteProtocol.js";
 import {
   LATTICE_PRODUCTION_EVIDENCE_SCHEMA,
   LATTICE_PRODUCTION_NEGATIVE_PROBE_CONTRACT,
   LATTICE_PRODUCTION_NEGATIVE_PROBE_IDS,
   LATTICE_PRODUCTION_ADMISSION_NEGATIVE_PROBE_IDS,
+  withCanaryTransport,
   parseLatticeQualificationAdmissionHeaders,
   parseLatticeRequireAdmissionEvidence,
   verifyLatticeProductionAdmissionEvidence,
@@ -323,7 +325,7 @@ test("the production verifier emits separate exact-byte-bound usage evidence wit
   assert.equal(sidecars[0].observation.status, "complete");
   assert.equal(sidecars[0].observation.generator.calls, 2);
   assert.equal(sidecars[0].observation.verifier.calls, 2);
-  assert.equal(sidecars[0].cost.total_usd, "0.001754000");
+  assert.equal(sidecars[0].cost.total_usd, "0.001691000");
   assert.equal(JSON.stringify(sidecars[0]).includes(LATTICE_PRODUCTION_CANARY_TEXT), false);
   assert.equal(JSON.stringify(sidecars[0]).includes(validResult().text), false);
   assert.equal(fixture.canaryRequests, 1);
@@ -365,6 +367,38 @@ test("invalid or out-of-scope qualification usage fails without a sidecar or con
   });
 });
 
+test("the G06 visitor-mode check sends one unchanged notebook in auto and records that case", async () => {
+  const fixture = successfulFixture();
+  const evidence = await verifyTextToLatticeApiProduction({
+    fetchImpl: fixture.fetchImpl, context, now: fixedNow, wait: noWait, canaryRequestedMode: "auto",
+  });
+  const canary = fixture.calls.at(-3).init;
+  assert.equal(canary.body, JSON.stringify({ ...LATTICE_PRODUCTION_CANARY_REQUEST, requested_mode: "auto" }));
+  assert.equal(canary.headers.Accept, "application/json");
+  assert.equal(canary.headers[LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER], LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE);
+  assert.equal(evidence.transformation_canary.input_id, "synthetic-notebook-auto-certification-v2");
+  assert.equal(evidence.transformation_canary.strict_result_valid, true);
+  assert.equal(fixture.canaryRequests, 1);
+});
+
+test("a withheld G06 visitor-mode check reports the verifier diagnostic and stops after one request", async () => {
+  const result = unableResult([{ id: "candidate-withheld", passageId: "", atomIds: [], message: "Withheld." }]);
+  const fixture = successfulFixture({ canaryResponse: apiJson({ result, schema_version: 1 }, 200, withheldDiagnosticHeaders()) });
+  await assert.rejects(verifyTextToLatticeApiProduction({
+    fetchImpl: fixture.fetchImpl, context, now: fixedNow, wait: noWait, canaryRequestedMode: "auto",
+  }), /verification=unavailable/u);
+  assert.equal(fixture.canaryRequests, 1);
+  assert.equal(fixture.tamperedCookieRequests, 0);
+});
+
+test("invalid canary mode or auto outside qualification refuses before contacting the service", async () => {
+  const fixture = successfulFixture();
+  for (const options of [{ canaryRequestedMode: "experiential" }, { canaryRequestedMode: "auto", requireAdmissionEvidence: false }]) {
+    await assert.rejects(verifyTextToLatticeApiProduction({ fetchImpl: fixture.fetchImpl, context, ...options }), /canary mode/u);
+  }
+  assert.equal(fixture.calls.length, 0);
+});
+
 test("the production verifier preserves one setup and one canary before separate backend postflight probes", async () => {
   const fixture = successfulFixture();
   let preflightCallbacks = 0;
@@ -383,7 +417,7 @@ test("the production verifier preserves one setup and one canary before separate
       assert.equal(preflightEvidence.declared_provider_contract.verification_endpoint,
         "https://router.huggingface.co/v1/chat/completions");
       assert.equal(preflightEvidence.declared_provider_contract.verification_request_model,
-        "meta-llama/Llama-3.3-70B-Instruct:ovhcloud");
+        "meta-llama/Llama-3.3-70B-Instruct:coreweave");
     },
   });
 
@@ -392,15 +426,15 @@ test("the production verifier preserves one setup and one canary before separate
   assert.deepEqual(evidence.declared_provider_contract, {
     endpoint: "https://router.huggingface.co/v1/chat/completions",
     verification_endpoint: "https://router.huggingface.co/v1/chat/completions",
-    verification_request_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+    verification_request_model: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
     verification_response_format: "json_schema",
     verification_schema_strict: true,
     certification_endpoint: "https://router.huggingface.co/v1/chat/completions",
-    certification_request_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+    certification_request_model: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
     certification_response_format: "json_schema",
     certification_schema_strict: true,
     generator_model: "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
-    verifier_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+    verifier_model: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
     automatic_retry: false,
     alternate_provider_or_model_fallback: false,
   });
@@ -511,20 +545,23 @@ test("the production verifier preserves one setup and one canary before separate
   assert.ok(Number.isSafeInteger(evidence.transformation_canary.elapsed_ms));
   assert.ok(evidence.transformation_canary.response_bytes > 0);
   assert.deepEqual(evidence.declared_hard_limits, {
-    api_request_timeout_ms: 240_000,
+    api_request_timeout_ms: 900_000,
     api_request_bytes: 65_536,
     api_response_bytes: 262_144,
     provider_stage_call_timeout_ms: {
-      analysis: 120_000,
+      analysis: 300_000,
       candidate: 120_000,
       verification: 180_000,
       certification: 120_000,
       repair: 120_000,
     },
-    maximum_provider_call_timeout_ms: 180_000,
+    maximum_provider_call_timeout_ms: 300_000,
     provider_request_bytes: 1_048_576,
     provider_response_bytes: 262_144,
-    provider_calls_per_request: 32,
+    provider_calls_per_request: 64,
+    default_provider_calls_per_request: 32,
+    long_job_minimum_words: 500,
+    long_job_minimum_batches: 7,
     provider_stage_max_output_tokens: {
       analysis: 2_048,
       candidate: 800,
@@ -533,13 +570,13 @@ test("the production verifier preserves one setup and one canary before separate
       repair: 800,
     },
     maximum_requested_output_tokens_per_provider_call: 2_048,
-    maximum_requested_output_tokens_per_admitted_request: 65_536,
+    maximum_requested_output_tokens_per_admitted_request: 131_072,
     accepted_transformations_per_utc_day: 30,
     accepted_transformations_per_cooperating_ordinary_persistent_browser_cookie_jar_utc_day: 3,
-    maximum_provider_calls_from_accepted_transformations_per_utc_day: 960,
-    maximum_requested_output_tokens_from_accepted_transformations_per_utc_day: 1_966_080,
+    maximum_provider_calls_from_accepted_transformations_per_utc_day: 1920,
+    maximum_requested_output_tokens_from_accepted_transformations_per_utc_day: 3_932_160,
     maximum_requested_output_tokens_from_one_cooperating_ordinary_persistent_browser_cookie_jar_per_utc_day:
-      196_608,
+      393_216,
   });
   assert.equal(
     fixture.calls.length,
@@ -581,6 +618,7 @@ test("the production verifier preserves one setup and one canary before separate
   assert.equal(canaryCall.url, "https://hah.dev/api/lattice");
   assert.equal(canaryCall.init.method, "POST");
   assert.deepEqual(canaryCall.init.headers, {
+    "X-Lattice-Processing-Notice": "qwen-deepinfra-coreweave-v1", "X-Lattice-Review-Passes": "3",
     Accept: "application/json",
     "Content-Type": "application/json",
     Origin: "https://hah.dev",
@@ -2678,6 +2716,61 @@ function stripAdmissionFixture(fetchImpl) {
   };
 }
 
+test("ordinary maintenance retries only the smoke check, once, using the same visitor cookie", async () => {
+  for (const failures of [0, 1, 2]) {
+    const fixture = successfulFixture();
+    const ordinaryFetch = stripAdmissionFixture(fixture.fetchImpl);
+    const sessions = [];
+    const smoke = verifyTextToLatticeApiProduction({
+      context, now: fixedNow, wait: noWait, requireAdmissionEvidence: false, retryMaintenanceSmoke: true,
+      fetchImpl: async (url, init) => {
+        if (init.body === JSON.stringify(LATTICE_PRODUCTION_CANARY_REQUEST)
+          && init.headers[LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]) {
+          sessions.push(init.headers.Cookie);
+          if (sessions.length <= failures) return apiJson({ error: "upstream_timeout" }, 504);
+        }
+        return ordinaryFetch(url, init);
+      },
+    });
+    if (failures === 2) await assert.rejects(smoke, /synthetic transformation canary/u);
+    else assert.equal((await smoke).transformation_canary.http_status, 200);
+    assert.equal(sessions.length, failures === 0 ? 1 : 2);
+    assert.ok(sessions[0]);
+    assert.equal(new Set(sessions).size, 1);
+  }
+  const fixture = successfulFixture();
+  await assert.rejects(verifyTextToLatticeApiProduction({
+    context, fetchImpl: fixture.fetchImpl, retryMaintenanceSmoke: true,
+  }), /ordinary maintenance/u);
+  assert.equal(fixture.calls.length, 0);
+});
+
+test("protected maintenance preserves its prepared signed visitor for the smoke and retry", async () => {
+  const fixture = successfulFixture();
+  const normal = stripAdmissionFixture(fixture.fetchImpl);
+  const cookies = [];
+  const registered = quotaSetCookie.split(";")[0];
+  let marker;
+  const result = await verifyTextToLatticeApiProduction({
+    context, now: fixedNow, wait: noWait, requireAdmissionEvidence: false, retryMaintenanceSmoke: true,
+    maintenanceVisitorCookie: registered, onMaintenanceAdmission: receipt => { marker = receipt; },
+    fetchImpl: async (url,init) => {
+      if (init.body === JSON.stringify(LATTICE_PRODUCTION_CANARY_REQUEST) && init.headers[LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]) {
+        cookies.push(init.headers.Cookie);
+        if (cookies.length === 1) return apiJson({ error: "rate_limited" }, 429);
+        const response = await normal(url,init);
+        response.headers.set("X-Lattice-Release-Admission", "targeted-smoke");
+        return response;
+      }
+      return normal(url,init);
+    },
+  });
+  assert.equal(result.transformation_canary.http_status, 200);
+  assert.equal(marker.admission, "targeted-release");
+  assert.deepEqual(cookies, [registered, registered]);
+  assert.equal(JSON.stringify(marker).includes(registered), false);
+});
+
 test("already-qualified absence is explicitly not-observed while qualification requires all actual observations", async () => {
   const fixture = successfulFixture();
   const evidence = await verifyTextToLatticeApiProduction({
@@ -3049,4 +3142,63 @@ test("negative failure diagnostics refuse invalid status without getters, coerci
     const { message } = await captureNegativeProbeFailure(() => response);
     assert.equal(message, "Text to Lattice live API verification failed: negative probe invalid-text-type returned an invalid response");
   });
+});
+
+test("the staged long-prose check retains only a terminal status, identity, counts and latency", async () => {
+  const { verifyLongProseCandidate } = await import("../scripts/verify-text-to-lattice-api-production.mjs");
+  const version = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  let contents = 0;
+  const check = (accept, batchCount = 11) => verifyLongProseCandidate(version, async (_url, init) => {
+    assert.equal(init.headers.get("Cloudflare-Workers-Version-Overrides"), 'hahdev-text-to-lattice-api="' + version + '"');
+    assert.equal(init.headers.get("origin"), "https://hah.dev");
+    if (!init.body) {
+      const now = Date.now();
+      const maxAge = Math.ceil((86400000 - now % 86400000) / 1000);
+      const setup = cookieSetupResponse(quotaSetCookie.replace("41104", String(maxAge)));
+      for (const header of Object.values(LATTICE_QUALIFICATION_ADMISSION_RESPONSE_HEADERS)) setup.headers.delete(header);
+      return setup;
+    }
+    contents += 1;
+    assert.ok(init.headers.get("cookie"));
+    const { text } = JSON.parse(init.body);
+    const r = { ...validResult(), text, status: "conformant-for-context", wordCount: 688,
+      passageCount: 35, batchCount, revisedPassageCount: 0, retainedPassageCount: 35 };
+    assert.equal(init.headers.get("accept"), LATTICE_SERVICE_EVENTS_MIME);
+    const frames = [
+      { sequence: 1, type: "phase", phase: "atomizing" },
+      { sequence: 2, type: "terminal", status: 200, body: { schema_version: 1, result: accept ? r : unableResult([]) } },
+    ];
+    return new Response(" " + frames.map((frame) => JSON.stringify(frame) + "\n").join(""), {
+      status: 200, headers: { ...apiHeaders, "Content-Type": `${LATTICE_SERVICE_EVENTS_MIME}; charset=utf-8` },
+    });
+  });
+  const receipt = await check(true);
+  assert.deepEqual(Object.keys(receipt).sort(), ["batches", "candidateVersion", "elapsedMs", "inputWords", "status"]);
+  assert.equal(receipt.inputWords, 688);
+  await assert.rejects(check(false), /ended with unable-to-attempt/u);
+  assert.equal(receipt.batches, 11);
+  assert.equal((await check(true, 31)).batches, 31);
+  await assert.rejects(check(true, 32), /32 groups/u);
+  await assert.rejects(check(true, 6), /6 groups/u);
+  assert.equal(contents, 5);
+});
+
+test("the Node qualification transport allows the entire client deadline and disposes on failure", async (t) => {
+  let disposed = false;
+  class Agent {
+    constructor(options) {
+      assert.deepEqual(options, { headersTimeout: 2_100_000, bodyTimeout: 2_100_000 });
+    }
+    async destroy() { disposed = true; }
+  }
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    assert.ok(init.dispatcher instanceof Agent);
+    assert.equal(init.signal, signal);
+    throw new Error("disconnected");
+  });
+  await assert.rejects(withCanaryTransport(
+    (fetchImpl) => fetchImpl("https://hah.dev/api/lattice", { signal }), Agent,
+  ), /disconnected/u);
+  assert.equal(disposed, true);
 });

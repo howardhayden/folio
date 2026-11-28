@@ -1,10 +1,13 @@
+import { releaseSmokeGrant } from "../scripts/verify-text-to-lattice-api-production.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import Ajv from "ajv";
+import { LATTICE_SERVICE_EVENTS_MIME } from "../app/resume/lattice/serviceTelemetry.js";
 
-import { getLatticeVerificationPriorRejection, preflightLatticeInput, runTextToLattice } from "../app/resume/latticeDemo.js";
+import { balanceLongLatticePlan, getLatticeVerificationPriorRejection, preflightLatticeInput, runTextToLattice } from "../app/resume/latticeDemo.js";
 import {
+  latticeProviderCallLimitForPlan,
   LATTICE_RESULT_VERSION,
   LATTICE_VISITOR_SESSION_ACCEPT,
   isLatticeApiError,
@@ -26,7 +29,8 @@ import {
 import { isClosedPriorVerificationRejection, getLatticeAnalysisRetentionDowngrade } from "../app/resume/lattice/qualificationDiagnostics.js";
 import { getLatticeAnalysisPassageRetentionDowngrade } from "../app/resume/lattice/analysisProvenance.js";
 import { hasInvalidLatticeBidiIsolates } from "../app/resume/lattice/inputPolicy.js";
-import { deterministicBatchReview } from "../app/resume/lattice/validators.js";
+import { rememberLatticeVerificationMissingUnitError, withLatticeVerificationCorrection } from "../app/resume/lattice/verificationCorrection.js";
+import { deterministicBatchReview, latticeBoundaryChoiceCost } from "../app/resume/lattice/validators.js";
 import {
   LATTICE_REJECTION_CATEGORIES,
   rejectedErrorDiagnostic,
@@ -77,7 +81,10 @@ import {
 import {
   LATTICE_TRANSFORMATIONS_PER_UTC_DAY,
   LATTICE_TRANSFORMATIONS_PER_VISITOR_UTC_DAY,
+  isOperatorEndedQualification,
   claimLatticeTransformation,
+  claimEnrolledLatticeReleaseSmoke,
+  LATTICE_RELEASE_SMOKE_LEASE_MS,
   latticeTransformationStateExpiresAt,
 } from "../workers/text-to-lattice-api/capacityPolicy.js";
 import {
@@ -106,6 +113,7 @@ import {
 import {
   LATTICE_PRODUCTION_CANARY_REQUEST,
   LATTICE_PRODUCTION_CANARY_TEXT,
+  makeLongProseFixture,
 } from "../scripts/text-to-lattice-production-canary.mjs";
 import {
   LATTICE_API_VISITOR_COOKIE_NAME,
@@ -238,12 +246,16 @@ function apiRequest(body = validPayload, {
   method = "POST",
   origin = LATTICE_API_ORIGIN,
   accept = "application/json",
+  processingNotice = "qwen-deepinfra-coreweave-v1",
+  reviewPasses = "3",
   contentType = "application/json",
   headers = {},
   visitorCookie = TEST_VISITOR_COOKIE_VALUE,
   raw = false,
 } = {}) {
   const requestHeaders = new Headers(headers);
+  if (reviewPasses !== null) requestHeaders.set("X-Lattice-Review-Passes", reviewPasses);
+  if (processingNotice !== null) requestHeaders.set("X-Lattice-Processing-Notice", processingNotice);
   if (visitorCookie !== null && !requestHeaders.has("Cookie")) {
     requestHeaders.set("Cookie", `${LATTICE_API_VISITOR_COOKIE_NAME}=${visitorCookie}`);
   }
@@ -490,9 +502,9 @@ function acceptingCertificationWire(certificateId, obligationIds) {
   });
 }
 
-function canaryAnalysisWire(body, { retain = false } = {}) {
+function canaryAnalysisWire(body, { retain = false, expectedMode = "operative" } = {}) {
   const payload = inertModelPayload(body);
-  assert.equal(payload.requestedMode, "operative");
+  assert.equal(payload.requestedMode, expectedMode);
   assert.equal(Object.hasOwn(payload, "clarificationAnswers"), false);
   assert.match(body.messages[0].content, /never ask a public question/u);
   assert.equal(payload.passages.length, 1);
@@ -587,7 +599,7 @@ function isCandidateBody(body) {
 }
 
 const TEST_REVIEW_URL = "https://router.huggingface.co/v1/chat/completions";
-const TEST_REVIEW_MODEL = "meta-llama/Llama-3.3-70B-Instruct:ovhcloud";
+const TEST_REVIEW_MODEL = "meta-llama/Llama-3.3-70B-Instruct:coreweave";
 
 function isVerificationBody(body) {
   return body.model === TEST_REVIEW_MODEL
@@ -595,8 +607,8 @@ function isVerificationBody(body) {
     && body.response_format.json_schema.name === VERIFICATION_TOOL_NAME;
 }
 
-function strictReviewSchema(body, expectedName) {
-  assert.equal(body.model, TEST_REVIEW_MODEL);
+function strictReviewSchema(body, expectedName, expectedModel = TEST_REVIEW_MODEL) {
+  assert.equal(body.model, expectedModel);
   assert.equal(body.response_format.type, "json_schema");
   assert.equal(body.response_format.json_schema.name, expectedName);
   assert.equal(body.response_format.json_schema.strict, true);
@@ -607,12 +619,28 @@ function strictReviewSchema(body, expectedName) {
   return body.response_format.json_schema.schema;
 }
 
-function fittedVerificationSchemaForBody(body) {
+function fittedVerificationSchemaForBody(body, order = ["d", "g", "p", "i"]) {
   assert.equal(isVerificationBody(body), true);
   const schema = strictReviewSchema(body, VERIFICATION_TOOL_NAME);
-  assert.deepEqual(schema.required, ["d", "g", "p", "i"]);
+  assert.deepEqual(schema.required, order);
+  assert.deepEqual(Object.keys(schema.properties), order);
   assert.equal(schema.additionalProperties, false);
   return schema;
+}
+
+function assertVerificationCorrectionPresentation(first, second, evidenceFirst) {
+  const original = fittedVerificationSchemaForBody(first);
+  const order = evidenceFirst ? ["g", "p", "i", "d"] : original.required;
+  const correction = fittedVerificationSchemaForBody(second, order);
+  assert.deepEqual(correction, { ...original, required: order });
+  assert.deepEqual(inertModelPayload(second).wireLayout.rootFields, order);
+  if (evidenceFirst) {
+    assert.match(second.messages[0].content, /Choose d last from that fresh assessment/u);
+    assert.match(second.messages[0].content, /four root fields g, p, i, and d/u);
+    assert.doesNotMatch(second.messages[0].content, /four root fields d, g, p, and i/u);
+  } else {
+    assert.doesNotMatch(second.messages[0].content, /Choose d last from that fresh assessment/u);
+  }
 }
 
 test("Inherited review schema projection preserves exhaustive legal binary masks without mutating fitted constraints", async () => {
@@ -664,7 +692,7 @@ test("projected strict schemas retain decoder rejection of nonbinary and wrong-w
   }
 });
 
-test("OVHcloud review stages use closed strict-schema content on the fixed unified route", async (context) => {
+test("CoreWeave review stages use closed strict-schema content on the fixed unified route", async (context) => {
   for (const [method, request, name, wire, limit] of [
     ["verify", minimalVerificationRequest(), VERIFICATION_TOOL_NAME, acceptingVerificationWire(minimalVerificationRequest()), 2_048],
     ["certify", minimalCertificationRequest(), CERTIFICATION_TOOL_NAME,
@@ -675,14 +703,14 @@ test("OVHcloud review stages use closed strict-schema content on the fixed unifi
       calls += 1;
       const body = JSON.parse(init.body);
       assert.equal(url, HUGGING_FACE_CHAT_COMPLETIONS_URL);
-      assert.equal(body.model, "meta-llama/Llama-3.3-70B-Instruct:ovhcloud");
+      assert.equal(body.model, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
       assert.equal(body.response_format.type, "json_schema");
       assert.equal(body.response_format.json_schema.name, name);
       assert.equal(body.response_format.json_schema.strict, true);
       assert.equal(body.response_format.json_schema.schema.additionalProperties, false);
       assert.equal(body.max_tokens, limit);
       for (const field of ["tools", "tool_choice", "parallel_tool_calls"]) assert.equal(Object.hasOwn(body, field), false);
-      assert.doesNotMatch(JSON.stringify(body), /deepinfra|Meta-Llama-3.1|LATTICE_RESPONSE_SCHEMA/u);
+      assert.doesNotMatch(JSON.stringify(body), /ovhcloud|Meta-Llama-3.1|LATTICE_RESPONSE_SCHEMA/u);
       return successfulProviderResponse(wire);
     } });
     await adapter[method]({ ...request, ...(corrected ? { protocolFeedback: {
@@ -693,7 +721,7 @@ test("OVHcloud review stages use closed strict-schema content on the fixed unifi
   });
 });
 
-test("production verifier uses its fixed OVHcloud route and fitted strict schema on initial and correction calls", async (t) => {
+test("production verifier uses its fixed CoreWeave route and fitted strict schema on initial and correction calls", async (t) => {
   for (const corrected of [false, true]) {
     await t.test(corrected ? "correction" : "initial", async () => {
       const calls = [];
@@ -859,7 +887,8 @@ test("issue scope schemas preserve actual host exhaustion, retained negatives an
         wire.p["0"].f = checks.map((name) => name === check ? "1" : "0").join("");
         if (kind !== "negative-without-issue") wire.i = [{ c: issueChecks.indexOf(check), p: 0 }];
       }
-      const validate = new Ajv({ strict: false }).compile(fittedVerificationSchemaForBody(body));
+      const order = current.protocolFeedback ? ["g", "p", "i", "d"] : ["d", "g", "p", "i"];
+      const validate = new Ajv({ strict: false }).compile(fittedVerificationSchemaForBody(body, order));
       assert.equal(validate(wire), kind !== "document-scope");
       if (current.protocolFeedback) {
         assert.equal(current.protocolFeedback.attempt, 2);
@@ -997,6 +1026,7 @@ test("the exact same-origin API accepts the three-field v1 request and returns t
   assert.equal(events.length, 2);
   assert.equal(events[0].options.token, "server_only_token");
   assert.equal(events[0].options.requestedMode, "operative");
+  assert.equal(events[0].options.providerCallLimit, 32);
   assert.equal(events[0].options.observeQualificationUsage, false);
   assert.equal(events[0].options.observeQualificationRetentionDowngrade, false);
   assert.equal(Object.hasOwn(events[0].options, "claimProviderCall"), false);
@@ -1075,6 +1105,21 @@ test("the qualification API fails closed at its absolute evidence expiry", async
   assert.equal(response.headers.has("set-cookie"), false);
   assert.equal(response.headers.has("access-control-allow-origin"), false);
   assert.equal(downstreamCalls, 0);
+});
+
+test("only the operator-ended deployment binding opens G06 without a service expiry", async () => {
+  const open = { LATTICE_QUALIFICATION_MODE: "operator-ended" };
+  const conflicting = {
+    ...open,
+    [LATTICE_QUALIFICATION_EXPIRES_AT_BINDING]: "2099-09-17T12:00:00.000Z",
+  };
+  assert.equal(isOperatorEndedQualification(open), true);
+  const worker = createLatticeApiWorker();
+  for (const env of [conflicting, { LATTICE_QUALIFICATION_MODE: "" }, { LATTICE_QUALIFICATION_MODE: "unknown" }]) {
+    assert.equal(isOperatorEndedQualification(env), false);
+    assert.equal((await worker.fetch(apiRequest(), env)).status, 503);
+  }
+  assert.equal(isOperatorEndedQualification({}), false);
 });
 
 test("an admitted stalled pipeline is cut off at qualification expiry without output or cookie leakage", async () => {
@@ -1418,7 +1463,7 @@ test("explicit caller credential headers fail closed before body parsing, admiss
   assert.equal(executions, 0);
 });
 
-test("the dedicated API cookie is opaque, signed, day-expiring, and the only permitted cookie", async () => {
+test("the dedicated API cookie is opaque, signed, day-expiring, and the only application identity", async () => {
   const dayStart = Date.UTC(2026, 8, 14);
   assert.equal(await resolveLatticeApiVisitor(new Headers(), TEST_VISITOR_SECRET), null);
   const first = await establishLatticeApiVisitor(new Headers(), TEST_VISITOR_SECRET);
@@ -1652,6 +1697,48 @@ test("a cookie-less transformation requires setup before any limiter, quota, tok
   assert.equal(hfTokenReads, 0);
 });
 
+test("edge clearance coexists with the signed quota cookie and cannot establish quota identity", async () => {
+  const admittedVisitors = [];
+  const worker = createProductionLatticeApiWorker({
+    enforceRateLimit: async () => {},
+    admitTransformation: async (_namespace, visitorId) => {
+      admittedVisitors.push(visitorId);
+      return { allowed: true, retryAfterSeconds: null };
+    },
+    createAdapter: () => ({}),
+    runTextToLatticeImpl: async () => validLatticeResult(),
+  });
+  const env = { VISITOR_COOKIE_SECRET: TEST_VISITOR_SECRET, HF_TOKEN: "unused" };
+  const clearance = "cf_clearance=" + "x".repeat(350);
+  const setup = await worker.fetch(visitorSessionRequest({ headers: { Cookie: clearance } }), env);
+  assert.equal(setup.status, 204);
+  const [signed] = setup.headers.get("set-cookie").split(";");
+  assert.ok(signed.startsWith(LATTICE_API_VISITOR_COOKIE_NAME + "="));
+  assert.equal(setup.headers.get("set-cookie").includes("cf_clearance"), false);
+  const visitor = await resolveLatticeApiVisitor(new Headers({ Cookie: signed }), TEST_VISITOR_SECRET);
+  const missing = await worker.fetch(apiRequest(validPayload, { headers: { Cookie: clearance } }), env);
+  assert.equal(missing.status, 428);
+  for (const header of [clearance + "; " + signed, signed + "; " + clearance]) {
+    const headers = { Cookie: header };
+    const returning = await worker.fetch(visitorSessionRequest({ headers }), env);
+    assert.equal(returning.status, 204);
+    assert.equal(returning.headers.get("set-cookie").split(";")[0], signed);
+    const content = await worker.fetch(apiRequest(validPayload, { headers }), env);
+    assert.equal(content.status, 200);
+    assert.equal(content.headers.has("set-cookie"), false);
+  }
+  for (const invalid of [clearance + "; " + clearance, signed + "; " + signed, signed + "x; " + clearance,
+    clearance + "; other=1", "cf_clearance=", "cf_clearance=x y", "cf_clearance=" + "x".repeat(4096)]) {
+    for (const request of [visitorSessionRequest({ headers: { Cookie: invalid } }),
+      apiRequest(validPayload, { headers: { Cookie: invalid } })]) {
+      const rejection = await worker.fetch(request, env);
+      assert.equal(rejection.status, 403);
+      assert.equal(rejection.headers.has("set-cookie"), false);
+    }
+  }
+  assert.deepEqual(admittedVisitors, [visitor.visitorId, visitor.visitorId]);
+});
+
 test("visitor-session setup rejects an invalid cookie without rotating it or touching downstream work", async () => {
   let downstreamCalls = 0;
   const worker = createProductionLatticeApiWorker({
@@ -1844,6 +1931,1049 @@ test("the content-free rate limiter allows, denies, and fails closed before prov
   }
   assert.equal(adapterCreations, 1);
   assert.equal(executions, 1);
+});
+
+test("long draft keys expand only explicit claims for their own passage", async () => {
+  const base = minimalVerificationRequest();
+  const first = base.analysis.passages[0];
+  const second = { ...first, passageId: "p002", atoms: [{ ...first.atoms[0], id: "ar0002:a3" }] };
+  const request = { ...base,
+    batch: { ...base.batch, passages: [...base.batch.passages, { ...base.batch.passages[0], id: second.passageId }] },
+    analysis: { ...base.analysis, passages: [first, second] } };
+  for (const stage of ["generate", "repair"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      assert.deepEqual(payload.draftAtomKeys, [[first.passageId, ["A"]], [second.passageId, ["B"]]]);
+      assert.equal(body.response_format.type, "json_object");
+      return successfulProviderResponse({ passages: [
+        { passageId: first.passageId, layer: first.layer, text: first.rationale, preservedAtomIds: ["A", "B", "A"] },
+        { passageId: second.passageId, layer: second.layer, text: second.rationale, preservedAtomIds: [] },
+      ] });
+    } });
+    const reply = await adapter[stage](request);
+    assert.deepEqual(reply.passages.map(p => p.preservedAtomIds), [[first.atoms[0].id, "B", first.atoms[0].id], []]);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("the reviewer receives disputed atom positions only for its bound correction", async () => {
+  const base = minimalVerificationRequest();
+  const stage = "verification";
+  const request = Object.freeze({ ...base, protocolFeedback: Object.freeze({ stage, attempt: 2 }) });
+  const error = rememberLatticeVerificationMissingUnitError(new Error(), request.batch, request.analysis, request.candidate, stage,
+    [Object.freeze([0, Object.freeze([0])])]);
+  const bodies = [];
+  const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async (_url, init) => {
+    bodies.push(JSON.parse(init.body)); return successfulProviderResponse(acceptingVerificationWire(base));
+  } });
+  await withLatticeVerificationCorrection(request, error, () => adapter.verify(request));
+  await adapter.verify({ ...request, disputedAtomPositions: [[999]], missingPositions: [[999]] });
+  assert.deepEqual(inertModelPayload(bodies[0]).disputedAtomPositions, [[0, [0]]]);
+  assert.match(bodies[0].messages[0].content, /missing or changed commitment must keep status 2/u);
+  assert.equal(inertModelPayload(bodies[1]).disputedAtomPositions, undefined);
+  assert.deepEqual(bodies[0].response_format, bodies[1].response_format);
+});
+
+test("a copied short frame can select only an explicit valid local replacement around the fixed source", async () => {
+  const quote = "“" + validPayload.text + "”";
+  const editable = "xxx";
+  const base = minimalVerificationRequest(quote + " " + editable);
+  const previous = { passages: [{ ...base.candidate.passages[0], text: base.batch.passages[0].text }] };
+  const findings = deterministicBatchReview(base.batch, base.analysis, previous);
+  assert.equal(findings.length, 1);
+  const id = previous.passages[0].passageId;
+  for (const scenario of ["second-valid", "both-copy", "unclaimed", "wrong-width", "wrong-passage"]) {
+    const request = { ...base, candidate: previous, deterministicFindings: findings, correctCopiedLongDraft: true, verification: null };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.response_format.json_schema.name, "lattice_quoted_draft_v1");
+      const payload = inertModelPayload(body);
+      assert.deepEqual(payload.frames[0].slice(0, 5), [id, base.analysis.passages[0].layer, quote + " ", editable, ""]);
+      return successfulProviderResponse({ [scenario === "wrong-passage" ? "unrelated" : id]: [
+        { wording: editable, coverage: "1" },
+        { wording: scenario === "both-copy" ? editable.toUpperCase() : "yyy", coverage: scenario === "unclaimed" ? "0" : scenario === "wrong-width" ? "11" : "1" },
+      ] });
+    } });
+    const result = await adapter.repair(request);
+    if (scenario === "wrong-passage" || scenario === "wrong-width") assert.deepEqual(result, {});
+    else {
+      assert.equal(result.passages[0].text, scenario === "second-valid" ? quote + " yyy" : previous.passages[0].text);
+      assert.deepEqual(result.passages[0].preservedAtomIds, previous.passages[0].preservedAtomIds);
+      assert.equal(deterministicBatchReview(base.batch, base.analysis, result).length, scenario === "second-valid" ? 0 : 1);
+    }
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("quoted clauses can rewrite one selected phrase or use an exact complete frame without duplicating dialogue", async () => {
+  const fixed = "“" + validPayload.text + "”";
+  const [actor, verb, manner, replacement] = Array.from({ length: 4 }, (_, i) => "u" + String(i).padStart(4, "0"));
+  for (const scenario of ["edit", "complete-prefix", "complete-suffix", "ambiguous", "partial-word", "missing", "foreign", "bad-mask"]) {
+    const after = scenario === "complete-suffix";
+    const punctuation = after ? "," : ".";
+    const words = [actor, verb, scenario === "ambiguous" ? verb : manner].join(" ") + punctuation;
+    const revised = [actor, replacement, manner].join(" ") + punctuation;
+    const sentence = text => after ? text + " " + fixed : fixed + " " + text;
+    const base = minimalVerificationRequest(sentence(words));
+    const id = base.batch.passages[0].id;
+    const previous = { passages: [{ ...base.candidate.passages[0], text: sentence(words) }] };
+    const findings = deterministicBatchReview(base.batch, base.analysis, previous);
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(inertModelPayload(body).clauseEdits, [id], scenario);
+      assert.deepEqual(body.response_format.json_schema.schema.properties[id].required, ["edit", "clause"]);
+      const edit = { from: scenario === "partial-word" ? verb.slice(1) : scenario.startsWith("complete") ? fixed : verb,
+        to: replacement, coverage: scenario === "missing" ? "0" : scenario === "bad-mask" ? "11" : "1" };
+      const clause = { wording: scenario.startsWith("complete") ? sentence(revised) : words, coverage: "1" };
+      return successfulProviderResponse({ [id]: { edit, clause, ...(scenario === "foreign" ? { extra: true } : {}) } });
+    } });
+    const result = await adapter.repair({ ...base, candidate: previous, correctCopiedLongDraft: true, deterministicFindings: findings });
+    assert.equal(adapter.completionCapacity().used, 1);
+    if (["foreign", "bad-mask"].includes(scenario)) { assert.deepEqual(result, {}); continue; }
+    const valid = scenario === "edit" || scenario.startsWith("complete");
+    assert.equal(result.passages[0].text, valid ? sentence(revised) : previous.passages[0].text);
+    assert.equal(deterministicBatchReview(base.batch, base.analysis, result).length === 0, valid);
+  }
+});
+
+test("reviewed groups draft against the current graph and keep explicit coverage for exact retention", async () => {
+  const [word, replacement] = [1, 2].map(i => "u" + String(i).padStart(4, "0"));
+  const quote = "“" + validPayload.text + "” ";
+  const base = minimalVerificationRequest(quote + word + ".");
+  const first = base.batch.passages[0];
+  const second = { ...first, id: "p002", text: validPayload.text };
+  const batch = { ...base.batch, passages: [first, second] };
+  const original = base.analysis.passages[0];
+  const plans = [first, second].map((p, i) => ({ ...original, passageId: p.id,
+    disposition: i ? "retain-if-conformant" : "rewrite", atoms: [{ ...original.atoms[0], id: "new" + i }] }));
+  const candidate = { passages: [first, second].map((p, i) => ({ ...base.candidate.passages[0],
+    passageId: p.id, text: word, preservedAtomIds: ["superseded" + i] })) };
+  const verification = { available: true, decision: "repair", gates: { registerFit: false }, issues: [], passages: [
+    { passageId: first.id, missingAtomIds: ["new0", "superseded0"], unsupportedClaims: [], unmodeledSpanIds: [],
+      conformanceEvidenceSpanIds: [], independentLayer: plans[0].layer, layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] },
+    { passageId: second.id, missingAtomIds: ["superseded1"], unsupportedClaims: [], unmodeledSpanIds: [],
+      conformanceEvidenceSpanIds: [], independentLayer: plans[1].layer, layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] },
+  ] };
+  for (const stage of ["generate", "repair"]) {
+    for (const scenario of ["valid", "prior-current", "unchanged", "incomplete", "invalid-mask", "foreign", "final-targets", "group-truncated"]) {
+      const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch), candidate, verification,
+        analysis: { ...base.analysis, passages: plans }, regenerationFromReanalysis: stage === "generate",
+        ...(scenario === "prior-current" ? { priorReviewedDraft: { candidate, verification } } : {}),
+        ...(scenario === "final-targets" ? { finalDraftPassageIds: [first.id, second.id] } : {}),
+        ...(scenario === "group-truncated" ? { finalGroupDraft: true } : {}) };
+      const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        const prompt = inertModelPayload(body);
+        assert.deepEqual(prompt.clauseEdits, [first.id]);
+        assert.deepEqual(prompt.retainedPassages, [second.id]);
+        const hasCurrentReview = stage === "repair" || scenario === "prior-current";
+        assert.equal(Boolean(prompt.previouslyReviewed), hasCurrentReview);
+        assert.deepEqual(prompt.missingMeaningUnits, hasCurrentReview ? [[first.id, [0]]] : undefined);
+        assert.deepEqual(body.response_format.json_schema.schema.properties[second.id].required, ["coverage"]);
+        if (scenario === "group-truncated") return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+        const choice = { edit: { from: word, to: scenario === "unchanged" ? word : replacement, coverage: "1" },
+          clause: { wording: word + ".", coverage: "1" } };
+        return successfulProviderResponse({ [first.id]: choice, [second.id]: {
+          coverage: scenario === "incomplete" ? "0" : scenario === "invalid-mask" ? "11" : "1",
+          ...(scenario === "foreign" ? { wording: replacement } : {}),
+        } });
+      } });
+      if (scenario === "group-truncated") {
+        await assert.rejects(adapter[stage](request), error => error.code === "provider_output_limit");
+        assert.equal(adapter.completionCapacity().used, 1);
+        continue;
+      }
+      const result = await adapter[stage](request);
+      assert.equal(adapter.completionCapacity().used, 1);
+      if (["foreign", "invalid-mask"].includes(scenario)) { assert.deepEqual(result, {}); continue; }
+      assert.deepEqual(result.passages.map(p => p.preservedAtomIds), [["new0"], scenario === "incomplete" ? [] : ["new1"]]);
+      assert.equal(result.passages[0].text, quote + (scenario === "unchanged" ? word : replacement) + ".");
+      assert.equal(result.passages[1].text, second.text);
+      const findings = deterministicBatchReview(batch, request.analysis, result);
+      assert.deepEqual(findings.map(f => f.id), scenario === "unchanged" ? ["candidate-not-material"]
+        : scenario === "incomplete" ? ["candidate-atom-claim"] : []);
+    }
+  }
+});
+
+test("short-dialogue conformance is proposed only by the selected long planner and still needs genuine evidence", async () => {
+  const base = minimalVerificationRequest("“" + validPayload.text + "” " + "x".repeat(3) + ".");
+  for (const limit of [48, 64]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: limit, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(inertModelPayload(body).shortDialogue, limit === 64 ? [base.batch.passages[0].id] : undefined);
+      assert.equal(body.messages[0].content.includes("five conformance criteria have positive source evidence"), limit === 64);
+      return successfulProviderResponse({});
+    } });
+    const response = await adapter.analyze(base);
+    assert.equal(response.passages?.some(p => p.disposition === "retain-if-conformant") ?? false, false);
+  }
+});
+
+test("automatic long-job analysis and review distinguish quoted speech from its narrative context", async () => {
+  const base = minimalVerificationRequest("“" + validPayload.text + "” " + "u".repeat(3) + ".");
+  const cue = "Distinguish the speaker's act inside the quotation";
+  for (const [providerCallLimit, requestedMode] of [[64, "auto"], [48, "auto"], [64, "operative"]]) {
+    const selected = providerCallLimit === 64 && requestedMode === "auto";
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit, requestedMode,
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        assert.equal(body.messages[0].content.includes(cue), selected);
+        return successfulProviderResponse({});
+      } });
+    await adapter.analyze(base);
+    await adapter.verify(base);
+    assert.equal(adapter.completionCapacity().used, 2);
+  }
+});
+
+test("quoted drafting fits each editable clause and repairs other copied passages in the same call", async () => {
+  const quote = "“" + validPayload.text + "” ";
+  for (const stage of ["generate", "repair"]) {
+    const texts = [quote + "x", quote + Array(16).fill("x").join(" ")];
+    if (stage === "repair") texts.push(validPayload.text);
+    const base = minimalVerificationRequest(texts[0]);
+    const passages = texts.map((text, i) => ({
+      ...base.batch.passages[0], text, id: "p00" + (i + 1), separatorBefore: "", separatorAfter: "",
+    }));
+    const batch = { ...base.batch, passages };
+    const plans = passages.map(p => ({ ...base.analysis.passages[0], passageId: p.id }));
+    const analysis = { ...base.analysis, passages: plans };
+    const previous = { passages: passages.map(p => ({ ...base.candidate.passages[0], passageId: p.id, text: p.text })) };
+    const findings = deterministicBatchReview(batch, analysis, previous);
+    assert.equal(findings.length, passages.length);
+    const request = { ...base, batch, analysis, sourceSpans: latticeSourceSpansForBatch(batch),
+      candidate: stage === "repair" ? previous : undefined, correctCopiedLongDraft: stage === "repair",
+      deterministicFindings: findings };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      assert.deepEqual(payload.wholePassages, stage === "repair" ? ["p003"] : []);
+      assert.equal(payload.frames[1][3], texts[1].slice(quote.length));
+      const choices = Object.fromEntries(passages.map((p, i) => [p.id, i === 2
+        ? [{ wording: base.candidate.passages[0].text, coverage: "1" }]
+        : [{ wording: "y", coverage: "0" }, { wording: "z", coverage: "1" }]]));
+      return successfulProviderResponse(choices);
+    } });
+    const result = await adapter[stage](request);
+    assert.equal(result.passages[0].text, quote + "z");
+    assert.equal(result.passages[1].text, quote + "z");
+    if (stage === "repair") assert.equal(result.passages[2].text, base.candidate.passages[0].text);
+    assert.deepEqual(deterministicBatchReview(batch, analysis, result), []);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a long prose repair can reword a phrase while carrying the remaining source commitments", async () => {
+  const words = Array.from({ length: 30 }, (_, i) => "unit" + String(i).padStart(5, "0"));
+  const source = words.join(" ");
+  const base = minimalVerificationRequest(source);
+  const id = base.batch.passages[0].id;
+  const atom = base.analysis.passages[0].atoms[0];
+  const replacement = "v0000";
+  const revised = source.replace(words[0], replacement);
+  for (const scenario of ["copy", "missing", "register", "unaccounted", "fallback", "partial-word", "incomplete"]) {
+    const missing = scenario === "missing";
+    const candidate = { passages: [{ ...base.candidate.passages[0], text: missing ? words[0] : source }] };
+    const request = { ...base, candidate,
+      ...(["missing", "register", "unaccounted"].includes(scenario) ? { verification: { available: true, decision: "repair", gates: {}, issues: [],
+        passages: [{ passageId: id, missingAtomIds: missing ? [atom.id] : [], checkedAtomIds: scenario === "register" ? [atom.id] : [],
+          registerFit: scenario !== "register", unsupportedClaims: [], unmodeledSpanIds: [],
+          conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] }] } }
+      : { verification: null, correctCopiedLongDraft: true, deterministicFindings: deterministicBatchReview(base.batch, base.analysis, candidate) }) };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      assert.deepEqual(payload.proseEdits, [id]);
+      assert.deepEqual(payload.missingMeaningUnits, missing ? [[id, [0]]] : undefined);
+      assert.deepEqual(payload.unaccountedMeaningUnits, scenario === "unaccounted" ? [[id, [0]]] : undefined);
+      assert.deepEqual(body.response_format.json_schema.schema.properties[id].required, ["edit", "passage"]);
+      const from = scenario === "partial-word" ? words[0].slice(1) : scenario === "fallback" ? replacement : words[0];
+      return successfulProviderResponse({ [id]: {
+        edit: { from, to: replacement, coverage: scenario === "incomplete" ? "0" : "1" },
+        passage: { wording: scenario === "fallback" ? revised : source, coverage: "1" },
+      } });
+    } });
+    const result = await adapter.repair(request);
+    assert.equal(result.passages[0].text, ["partial-word", "incomplete"].includes(scenario) ? source : revised);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a qualifying first prose draft can select a complete rewrite in a single generator call", async () => {
+  const base = minimalVerificationRequest();
+  const source = base.batch.passages[0];
+  const plan = base.analysis.passages[0];
+  const request = { ...base, candidate: undefined };
+  for (const complete of [true, false]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      assert.deepEqual(payload.wholePassages, [source.id]);
+      assert.equal(body.max_tokens, 800);
+      assert.equal(payload.frames[0].at(-1), 2);
+      return successfulProviderResponse({ [source.id]: [
+        { wording: source.text, coverage: "1".repeat(plan.atoms.length) },
+        { wording: base.candidate.passages[0].text, coverage: (complete ? "1" : "0").repeat(plan.atoms.length) },
+      ] });
+    } });
+    const draft = await adapter.generate(request);
+    assert.equal(adapter.completionCapacity().used, 1);
+    assert.equal(draft.passages[0].text, complete ? base.candidate.passages[0].text : source.text);
+    assert.equal(deterministicBatchReview(base.batch, base.analysis, draft).length === 0, complete);
+  }
+});
+
+test("a final group of plain passages receives one covered rendering per passage in one call", async () => {
+  const base = minimalVerificationRequest();
+  const first = base.batch.passages[0];
+  const batch = { ...base.batch, passages: [first, { ...first, id: "p002" }] };
+  const plans = batch.passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+    atoms: [{ ...base.analysis.passages[0].atoms[0], id: "group-" + i }] }));
+  const candidate = { passages: batch.passages.map(p => ({ ...base.candidate.passages[0], passageId: p.id })) };
+  const verification = { available: true, decision: "repair", gates: {}, issues: [], passages: plans.map(p => ({
+    passageId: p.passageId, checkedAtomIds: [p.atoms[0].id], missingAtomIds: [], unmodeledSpanIds: [], unsupportedClaims: [],
+    conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [],
+  })) };
+  for (const incomplete of [false, true]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const schema = body.response_format.json_schema.schema;
+      assert.deepEqual(schema.required, batch.passages.map(p => p.id));
+      for (const p of batch.passages) assert.equal(schema.properties[p.id].maxItems, 1);
+      return successfulProviderResponse(Object.fromEntries(candidate.passages.map((p, i) => [p.passageId,
+        [{ wording: p.text, coverage: incomplete && i === 1 ? "0" : "1" }]])));
+    } });
+    const reply = await adapter.repair({ ...base, batch, analysis: { ...base.analysis, passages: plans },
+      candidate, verification, sourceSpans: latticeSourceSpansForBatch(batch), finalGroupDraft: true });
+    assert.equal(adapter.completionCapacity().used, 1);
+    assert.deepEqual(reply.passages.map(p => p.preservedAtomIds), [["group-0"], incomplete ? [] : ["group-1"]]);
+  }
+});
+
+test("a paired first draft anchors multi-commitment prose to its own line and graph", async () => {
+  const words = Array.from({ length: 12 }, (_, i) => "w" + String(i).padStart(4, "0"));
+  const base = minimalVerificationRequest(words.join(" "));
+  const first = { ...base, candidate: undefined, sourceFingerprint: "same-document" };
+  const source = { ...base.batch.passages[0], id: "p002" };
+  const batch = { ...base.batch, passages: [source] };
+  const plan = base.analysis.passages[0];
+  const atoms = ["second-x", "second-y"].map(id => ({ ...plan.atoms[0], id }));
+  const second = { ...first, batch, sourceSpans: latticeSourceSpansForBatch(batch),
+    analysis: { ...base.analysis, passages: [{ ...plan, passageId: source.id, atoms }] } };
+  const replacement = words.slice(0, 2).reverse().join(" ");
+  const rewritten = source.text.replace(words.slice(0, 2).join(" "), replacement);
+  for (const mode of ["anchored", "unmatched", "unclaimed", "local-choice"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const [a, b] = inertModelPayload(body).groups;
+      assert.equal(a.proseEdits, undefined);
+      assert.deepEqual(b.proseEdits, [source.id]);
+      assert.equal(b.wholePassageAlternatives, undefined);
+      assert.match(body.messages[0].content, /unique whole phrase or clause/u);
+      const simple = { wording: base.candidate.passages[0].text, coverage: "1" };
+      return successfulProviderResponse({
+        [first.batch.passages[0].id]: [simple, simple],
+        [source.id]: { edit: { from: mode === "unmatched" ? "x9" : words.slice(0, 2).join(" "), to: replacement,
+          coverage: mode === "unclaimed" ? "10" : "11" }, passage: { wording: simple.wording, coverage: "11" } },
+      });
+    } });
+    const request = { ...second, boundaryChoiceCost: (_id, text) => Number(mode === "local-choice" && text === rewritten) };
+    const [, result] = await adapter.generatePair(first, request);
+    assert.equal(result.passages[0].text, mode === "anchored" ? rewritten : base.candidate.passages[0].text);
+    assert.deepEqual(result.passages[0].preservedAtomIds, atoms.map(a => a.id));
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("one copied ordinary passage can choose a complete explicitly covered alternative", async () => {
+  const base = minimalVerificationRequest();
+  const id = base.batch.passages[0].id;
+  const source = base.batch.passages[0].text;
+  const previous = { passages: [{ ...base.candidate.passages[0], text: source }] };
+  const findings = deterministicBatchReview(base.batch, base.analysis, previous);
+  for (const coverage of ["0", "1"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.response_format.json_schema.schema.properties[id].maxItems, 2);
+      assert.deepEqual(inertModelPayload(body).wholePassages, [id]);
+      return successfulProviderResponse({ [id]: [
+        { wording: source, coverage: "1" }, { wording: base.candidate.passages[0].text, coverage },
+      ] });
+    } });
+    const result = await adapter.repair({ ...base, correctCopiedLongDraft: true, candidate: previous, deterministicFindings: findings });
+    assert.equal(result.passages[0].text, coverage === "1" ? base.candidate.passages[0].text : source);
+  }
+});
+
+test("paired initial drafts share one fetch and preserve each original group's evidence and claims", async () => {
+  const base = minimalVerificationRequest();
+  const first = { ...base, candidate: undefined, sourceFingerprint: "same-document" };
+  const source = { ...base.batch.passages[0], id: "p002" };
+  const batch = { ...base.batch, passages: [source] };
+  const second = { ...first, batch, sourceSpans: latticeSourceSpansForBatch(batch),
+    analysis: { ...base.analysis, passages: [{ ...base.analysis.passages[0], passageId: source.id,
+      atoms: [{ ...base.analysis.passages[0].atoms[0], id: "second-group-atom" }] }] } };
+  const firstId = first.batch.passages[0].id;
+  for (const scenario of ["valid", "missing-coverage", "foreign-key", "wrong-layout"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const { groups } = inertModelPayload(body);
+      assert.deepEqual(groups.map(group => group.wholePassages), [[firstId], [source.id]]);
+      assert.equal(body.max_tokens, 800);
+      const wording = base.candidate.passages[0].text;
+      const result = {
+        [firstId]: [{ wording, coverage: scenario === "missing-coverage" ? "0" : "1" }, { wording: source.text, coverage: "1" }],
+        [source.id]: [{ wording, coverage: "1" }, { wording: source.text, coverage: "1" }],
+      };
+      if (scenario === "foreign-key") result.unknown = [];
+      if (scenario === "wrong-layout") result[firstId] = [];
+      return successfulProviderResponse(result);
+    } });
+    assert.equal(await adapter.generatePair(first, { ...second, sourceFingerprint: "other-document" }), null);
+    assert.equal(await adapter.generatePair(first, first), null);
+    assert.equal(await adapter.generatePair(first, { ...second, signal: new AbortController().signal }), null);
+    assert.equal(adapter.completionCapacity().used, 0);
+    const [left, right] = await adapter.generatePair(first, second);
+    assert.equal(adapter.completionCapacity().used, 1);
+    if (scenario === "foreign-key") { assert.deepEqual([left, right], [{}, {}]); continue; }
+    assert.deepEqual(right.passages[0].preservedAtomIds, ["second-group-atom"]);
+    assert.equal(deterministicBatchReview(second.batch, second.analysis, right).length, 0);
+    if (scenario === "wrong-layout") assert.deepEqual(left, {});
+    else assert.equal(deterministicBatchReview(first.batch, first.analysis, left).length === 0, scenario === "valid");
+  }
+  const measured = [];
+  const admission = { token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+    measured.push(Buffer.byteLength(init.body));
+    return successfulProviderResponse({});
+  } };
+  const measuring = createHuggingFaceLatticeAdapter(admission);
+  await measuring.generate(first);
+  await measuring.generate(second);
+  await measuring.generatePair(first, second);
+  const maximumRequestBytes = Math.max(measured[0], measured[1]);
+  assert.ok(maximumRequestBytes < measured[2]);
+  measured.length = 0;
+  const bounded = createHuggingFaceLatticeAdapter({ ...admission, maximumRequestBytes });
+  assert.equal(await bounded.generatePair(first, second), null);
+  assert.equal(measured.length, 0);
+  await bounded.generate(first);
+  await bounded.generate(second);
+  assert.equal(measured.length, 2);
+  let calls = 0;
+  const truncated = createHuggingFaceLatticeAdapter({ ...admission, fetchImpl: async () => {
+    if (++calls === 1) return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+    return successfulProviderResponse({});
+  } });
+  assert.equal(await truncated.generatePair(first, second), null);
+  await truncated.generate(first);
+  await truncated.generate(second);
+  assert.equal(calls, 3);
+  assert.equal(truncated.completionCapacity().used, calls);
+});
+
+test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
+  const base = minimalVerificationRequest();
+  const names = ["operative", "experiential", "interpretive", "mixed", "accessibility"];
+  for (const value of [...names, "unknown", 1, null]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.response_format.json_schema.schema.properties.p.properties[0].properties.l.enum, names);
+      assert.equal(body.messages[0].content.includes("Layer indices are zero-based"), false);
+      const wire = structuredClone(acceptingVerificationWire(base)); wire.p[0].l = value ?? "operative";
+      if (value === null) wire.p[0].x = "0";
+      return successfulProviderResponse(wire);
+    } });
+    const reply = await adapter.verify(base);
+    if (names.includes(value)) assert.equal(reply.passages[0].independentLayer, value);
+    else assert.notEqual(reply.decision, "accept");
+  }
+});
+
+test("packed reviews require an explicit decision and one named judgment per original commitment", async () => {
+  const base = minimalVerificationRequest();
+  const make = offset => {
+    const passages = Array.from({ length: 3 }, (_, i) => ({ ...base.batch.passages[0], id: "p00" + (offset + i) }));
+    const batch = { ...base.batch, id: "b00" + offset, passages };
+    const sourceSpans = latticeSourceSpansForBatch(batch);
+    const analysis = { ...base.analysis, passages: passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+      atoms: [0, 1].map(j => ({ ...base.analysis.passages[0].atoms[0], id: p.id + "-" + j,
+        evidenceSpanIds: sourceSpans[i].spans.map(s => s.id) })) })) };
+    const candidate = { passages: passages.map((p, i) => ({ ...base.candidate.passages[0], passageId: p.id,
+      preservedAtomIds: analysis.passages[i].atoms.map(a => a.id) })) };
+    return { ...base, batch, analysis, candidate, sourceSpans, sourceFingerprint: "same-source", candidateFingerprint: "same-draft" };
+  };
+  const left = make(1), right = make(4);
+  for (const mode of ["pass", "missing", "unaccounted", "short", "unknown", "old-mask", "old-verdict", "paired"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body), paired = mode === "paired", spec = body.response_format.json_schema;
+      assert.equal(spec.name, paired ? "lattice_paired_named_atom_verification_v1" : "lattice_named_atom_verification_v1");
+      const schema = paired ? spec.schema.properties[left.batch.id] : spec.schema;
+      assert.deepEqual(schema.properties.d.enum, ["accept", "repair", "reject"]);
+      assert.equal(schema.properties.p.properties[0].properties.a.minItems, 2);
+      const wireLayout = (paired ? inertModelPayload(body)[left.batch.id] : inertModelPayload(body)).wireLayout;
+      const corrected = verificationMessages({ ...left, protocolFeedback: { attempt: 3 } }, {
+        responseDialect: "compact-wire-v2", wireLayout, wireCorrection: "atom-verdict", missingPositions: [[0, [0]]],
+      });
+      assert.match(corrected[0].content, /Write d last as accept/u);
+      assert.doesNotMatch(corrected[0].content, /0 for accept/u);
+      assert.equal(body.max_tokens, 2048);
+      const wire = req => {
+        const template = acceptingVerificationWire(req);
+        const a = mode === "short" ? ["preserved"] : mode === "old-mask" ? "11"
+          : ["preserved", { unknown: "yes", missing: "missing", unaccounted: "unaccounted" }[mode] ?? "preserved"];
+        return { ...template, d: mode === "old-verdict" ? 0 : mode === "missing" ? "repair" : "accept",
+          p: Object.fromEntries(req.batch.passages.map((_, i) => [i, { ...template.p[0], a, l: "operative" }])) };
+      };
+      return successfulProviderResponse(paired ? { [left.batch.id]: wire(left), [right.batch.id]: wire(right) } : wire(left));
+    } });
+    const result = mode === "paired" ? await adapter.verifyPair(left, right) : [await adapter.verify(left)];
+    if (["short", "unknown", "old-mask", "old-verdict"].includes(mode)) assert.deepEqual(result, [{}]);
+    else {
+      for (const [i, item] of result.entries()) {
+        const ids = [left, right][i].analysis.passages[0].atoms.map(a => a.id);
+        assert.equal(item.decision, mode === "missing" ? "repair" : "accept");
+        assert.deepEqual(item.passages[0].checkedAtomIds, ["missing", "unaccounted"].includes(mode) ? ids.slice(0, 1) : ids);
+        assert.deepEqual(item.passages[0].missingAtomIds, mode === "missing" ? ids.slice(1) : []);
+      }
+    }
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("equally valid wording choices favor source-line ownership without accepting an invalid alternative", async () => {
+  const [home, away, neutral] = [1, 2, 3].map(i => "z" + i);
+  const base = minimalVerificationRequest(home + ".");
+  const a = base.batch.passages[0], b = { ...a, id: "p002", text: away + ".", startUtf16: a.text.length + 2 };
+  const cost = latticeBoundaryChoiceCost(a.text + "\r\n" + b.text, [{ ...a, startUtf16: 0 }, b]);
+  assert.equal(cost(a.id, away + "."), 1);
+  assert.equal(cost(b.id, away + "."), 0);
+  for (const coverage of ["0", "1"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async () =>
+      successfulProviderResponse({ [a.id]: [{ wording: away + ".", coverage: "1" }, { wording: neutral + ".", coverage }] }) });
+    const result = await adapter.generate({ ...base, candidate: undefined, boundaryChoiceCost: cost });
+    assert.equal(result.passages[0].text, (coverage === "1" ? neutral : away) + ".");
+  }
+});
+
+test("paired reviewer replies bind each verdict and evidence to its own group and assembly", async () => {
+  const base = minimalVerificationRequest();
+  const first = { ...base, sourceFingerprint: "one-source", candidateFingerprint: "one-assembly" };
+  const passage = { ...base.batch.passages[0], id: "p002" };
+  const batch = { ...base.batch, id: "b002", passages: [passage] };
+  const spans = latticeSourceSpansForBatch(batch);
+  const second = { ...first, batch, sourceSpans: spans,
+    analysis: { ...base.analysis, passages: [{ ...base.analysis.passages[0], passageId: passage.id,
+      atoms: [{ ...base.analysis.passages[0].atoms[0], id: "second", evidenceSpanIds: [spans[0].spans[0].id] }] }] },
+    candidate: { passages: [{ ...base.candidate.passages[0], passageId: passage.id, preservedAtomIds: ["second"] }] } };
+  for (const scenario of ["accepted", "refused", "foreign", "invalid-second", "truncated", "upstream"]) {
+    let calls = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      calls++;
+      const body = JSON.parse(init.body);
+      assert.equal(body.max_tokens, 2048);
+      assert.equal(body.response_format.json_schema.name, "lattice_paired_named_register_v1");
+      const payload = inertModelPayload(body);
+      assert.deepEqual(Object.keys(payload), [first.batch.id, second.batch.id]);
+      assert.equal(payload[second.batch.id].batchId, second.batch.id);
+      assert.deepEqual(payload[second.batch.id].wireLayout.rootFields, ["g", "p", "i", "d"]);
+      assert.equal(payload[second.batch.id].candidate[0][0], passage.id);
+      if (scenario === "truncated") return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+      if (scenario === "upstream") return new Response(null, { status: 429 });
+      const result = structuredClone({ [first.batch.id]: acceptingVerificationWire(first), [second.batch.id]: acceptingVerificationWire(second) });
+      result[first.batch.id].p[0].l = "operative";
+      result[second.batch.id].p[0].l = "experiential";
+      if (scenario === "foreign") result.another = {};
+      if (scenario === "invalid-second") result[second.batch.id] = {};
+      if (scenario === "refused") result[second.batch.id] = { ...result[second.batch.id], d: 2, g: "1" + "0".repeat(10) };
+      return successfulProviderResponse(result);
+    } });
+    assert.equal(await adapter.verifyPair(first, { ...second, candidateFingerprint: "old" }), null);
+    assert.equal(await adapter.verifyPair(first, { ...second, signal: new AbortController().signal }), null);
+    assert.equal(await adapter.verifyPair(first, { ...second, verification: {} }), null);
+    assert.equal(await adapter.verifyPair(first, { ...second, protocolFeedback: { attempt: 2 } }), null);
+    assert.equal(calls, 0);
+    if (scenario === "upstream") {
+      await assert.rejects(adapter.verifyPair(first, second), err => err.code === "provider_http_error");
+    } else {
+      const replies = await adapter.verifyPair(first, second);
+      if (scenario === "truncated") assert.equal(replies, null);
+      else if (scenario === "foreign") assert.deepEqual(replies, [{}, {}]);
+      else {
+        assert.equal(replies[0].decision, "accept");
+        assert.deepEqual(replies[0].passages[0].checkedAtomIds, ["a1"]);
+        if (scenario === "invalid-second") assert.notEqual(replies[1].decision, "accept");
+        else {
+          assert.equal(replies[1].decision, scenario === "refused" ? "reject" : "accept");
+          assert.equal(replies[1].passages[0].independentLayer, "experiential");
+          assert.deepEqual(replies[1].passages[0].checkedAtomIds, ["second"]);
+        }
+      }
+    }
+    assert.equal(calls, 1);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a packed writer recasts one exact phrase per passage and carries only its own checked claims", async () => {
+  const words = Array.from({ length: 6 }, (_, i) => "w" + String(i).padStart(4, "0"));
+  const base = minimalVerificationRequest(words.join(" "));
+  const passages = [1, 2, 3].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
+  const batch = { ...base.batch, passages };
+  const plans = passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+    disposition: i === 2 ? "retain-if-conformant" : "rewrite",
+    atoms: [{ ...base.analysis.passages[0].atoms[0], id: "claim-" + i }] }));
+  const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch), candidate: undefined,
+    analysis: { ...base.analysis, passages: plans } };
+  for (const mode of ["rewrite", "partial", "unmatched", "bad-mask", "unclaimed", "truncated"]) {
+    let calls = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      calls++;
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      const schema = body.response_format.json_schema.schema;
+      assert.deepEqual(schema.properties.p003.required, ["coverage"]);
+      if (mode === "truncated" && calls === 2) {
+        assert.equal(payload.compactEdits, undefined);
+        assert.equal(schema.properties.p001.maxItems, 1);
+        return successfulProviderResponse({ p001: [{ wording: words.toReversed().join(" "), coverage: "1" }],
+          p002: [{ wording: words.toReversed().join(" "), coverage: "1" }], p003: { coverage: "1" } });
+      }
+      assert.deepEqual(payload.compactEdits, ["p001", "p002"]);
+      assert.deepEqual(payload.retainedPassages, ["p003"]);
+      assert.deepEqual(schema.properties.p001.required, ["from", "options"]);
+      if (mode === "truncated") return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+      const from = mode === "partial" ? words[0].slice(2) : mode === "unmatched" ? "w9999" : words.slice(0, 2).join(" ");
+      const edit = { from, options: [
+        { wording: words.slice(0, 2).join(" "), coverage: "1" },
+        { wording: words.slice(0, 2).reverse().join(" "), coverage: mode === "bad-mask" ? "11" : "1" },
+      ] };
+      return successfulProviderResponse({ p001: edit, p002: edit, p003: { coverage: mode === "unclaimed" ? "0" : "1" } });
+    } });
+    const result = await adapter.generate(request);
+    if (["partial", "unmatched", "bad-mask"].includes(mode)) assert.deepEqual(result, {});
+    else {
+      const changed = mode === "truncated" ? words.toReversed() : [words[1], words[0], ...words.slice(2)];
+      assert.deepEqual(result.passages.map(p => p.text), [changed.join(" "), changed.join(" "), words.join(" ")]);
+      assert.deepEqual(result.passages.map(p => p.preservedAtomIds), [["claim-0"], ["claim-1"], mode === "unclaimed" ? [] : ["claim-2"]]);
+    }
+    assert.equal(calls, mode === "truncated" ? 2 : 1);
+  }
+});
+
+test("a localized omission receives its cited source and a changed proposal with neighboring claims intact", async () => {
+  const [first, prior, fresh] = [0, 1, 2].map(i => "w" + String(i).padStart(4, "0"));
+  const fixed = "“" + validPayload.text + "” ";
+  const base = minimalVerificationRequest(fixed + first);
+  const a = base.batch.passages[0], b = { ...a, id: "p002" };
+  const batch = { ...base.batch, passages: [a, b] };
+  const sourceSpans = latticeSourceSpansForBatch(batch);
+  const plan = base.analysis.passages[0];
+  const analysis = { ...base.analysis, passages: [plan, { ...plan, passageId: b.id }] };
+  const neighbor = { ...base.candidate.passages[0], passageId: b.id };
+  const candidate = { passages: [{ ...base.candidate.passages[0], text: fixed + prior }, neighbor] };
+  const verification = { available: true, decision: "repair", gates: {}, issues: [], passages: [
+    { passageId: a.id, missingAtomIds: [plan.atoms[0].id], unsupportedClaims: [], unmodeledSpanIds: [],
+      conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] },
+  ] };
+  for (const mode of ["fresh", "repeated", "truncated-fresh", "truncated-repeated"]) {
+    const valid = mode.endsWith("fresh"), truncated = mode.startsWith("truncated");
+    let calls = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body), payload = inertModelPayload(body);
+      if (++calls === 2) return successfulProviderResponse({ wording: fixed + (valid ? fresh : prior), coverage: "1" });
+      assert.deepEqual(body.response_format.json_schema.schema.required, [a.id]);
+      assert.deepEqual(payload.meaningComparisons[0].slice(0, 2), [a.id, fixed + prior]);
+      assert.deepEqual(payload.meaningComparisons[0][3].map(row => row[2]), sourceSpans[0].spans.map(span => span.text));
+      if (truncated) return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+      return successfulProviderResponse({ [a.id]: { edit: { from: first, to: prior, coverage: "1" },
+        clause: { wording: valid ? fresh : prior, coverage: "1" } } });
+    } });
+    const result = await adapter.repair({ ...base, batch, analysis, candidate, verification, sourceSpans,
+      localizedMeaningIds: [a.id], finalDraftPassageIds: [a.id] });
+    if (valid) {
+      assert.equal(result.passages[0].text, fixed + fresh);
+      assert.strictEqual(result.passages[1], neighbor);
+    } else assert.deepEqual(result, {});
+    assert.equal(adapter.completionCapacity().used, truncated ? 2 : 1);
+  }
+});
+
+test("a truncated long draft recovers whole passages with explicit coverage and no partial result", async () => {
+  const base = minimalVerificationRequest();
+  const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
+  const batch = { ...base.batch, passages };
+  const analysis = { ...base.analysis, passages: passages.map(p => ({ ...base.analysis.passages[0], passageId: p.id })) };
+  const previous = { passages: passages.map(p => ({ ...base.candidate.passages[0], passageId: p.id })) };
+  for (const scenario of ["generate", "repair", "second-truncated", "bad-mask", "unclaimed", "ordinary", "foreign-error"]) {
+    const targeted = [];
+    let calls = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: scenario === "ordinary" ? 32 : 48,
+      fetchImpl: async (_url, init) => {
+        calls++;
+        const body = JSON.parse(init.body);
+        assert.equal(body.max_tokens, 800);
+        if (scenario === "foreign-error") return new Response(null, { status: 429 });
+        if (calls === 1 || scenario === "second-truncated" && calls === 3) {
+          return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+        }
+        const payload = inertModelPayload(body);
+        assert.equal(body.response_format.json_schema.name, "lattice_single_passage_draft_v1");
+        assert.deepEqual(payload.groupSources.map(p => p[0]), passages.map(p => p.id));
+        targeted.push(payload.targetPassage);
+        return successfulProviderResponse({ wording: base.candidate.passages[0].text,
+          coverage: scenario === "bad-mask" ? "11" : scenario === "unclaimed" ? "0" : "1" });
+      } });
+    const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch), analysis,
+      candidate: scenario === "repair" ? previous : undefined };
+    const run = () => adapter[scenario === "repair" ? "repair" : "generate"](request);
+    if (["ordinary", "second-truncated", "foreign-error"].includes(scenario)) {
+      await assert.rejects(run, error => error.code === (scenario === "foreign-error" ? "provider_http_error" : "provider_output_limit"));
+      assert.equal(calls, scenario === "second-truncated" ? 3 : 1);
+    } else if (scenario === "bad-mask") {
+      assert.deepEqual(await run(), {});
+      assert.equal(calls, 2);
+    } else {
+      const result = await run();
+      assert.deepEqual(targeted, passages.map(p => p.id));
+      assert.deepEqual(result.passages.map(p => p.passageId), targeted);
+      assert.ok(result.passages.every(p => p.text === base.candidate.passages[0].text));
+      assert.deepEqual(result.passages.map(p => p.preservedAtomIds), scenario === "unclaimed" ? [[], []] : [["a1"], ["a1"]]);
+    }
+    assert.equal(adapter.completionCapacity().used, calls);
+  }
+});
+
+test("a long draft starts its recovery only when every requested passage can be funded", async () => {
+  const base = minimalVerificationRequest();
+  const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
+  const batch = { ...base.batch, passages };
+  const analysis = { ...base.analysis, passages: passages.map(p => ({ ...base.analysis.passages[0], passageId: p.id })) };
+  let calls = 0;
+  const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async () => {
+    if (++calls === 47) return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+    return successfulProviderResponse({ passages: [] });
+  } });
+  const request = { ...base, batch, analysis, sourceSpans: latticeSourceSpansForBatch(batch), candidate: undefined };
+  for (let i = 0; i < 46; i++) await adapter.generate(request);
+  await assert.rejects(() => adapter.generate(request), error => error.code === "provider_output_limit");
+  assert.deepEqual(adapter.completionCapacity(), { used: 47, remaining: 1, limit: 48 });
+});
+
+test("document repair selects a locally valid alternative that removes the misplaced word", async () => {
+  const base = minimalVerificationRequest();
+  const id = base.batch.passages[0].id;
+  const word = "x".repeat(7);
+  const wording = base.candidate.passages[0].text;
+  const previous = { passages: [{ ...base.candidate.passages[0], text: wording + " " + word }] };
+  for (const includesCorrection of [false, true]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(inertModelPayload(body).documentBoundaryMoves, [[word, "p999", id]]);
+      return successfulProviderResponse({ [id]: [
+        { wording: wording + " " + word.toUpperCase(), coverage: "1" },
+        { wording: includesCorrection ? wording : wording + " " + word + " " + word, coverage: "1" },
+      ] });
+    } });
+    const result = await adapter.repair({ ...base, candidate: previous, deterministicFindings: [],
+      documentBoundaryRepairPassageIds: [id], documentBoundaryMoves: [[word, "p999", id]] });
+    assert.equal(result.passages[0].text, includesCorrection ? wording : previous.passages[0].text);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a boundary repair edits only the marked occurrences in the actual draft", async () => {
+  const base = minimalVerificationRequest();
+  const { id } = base.batch.passages[0];
+  const [marked, other, first, last] = [1, 2, 3, 4].map(i => "z" + i.toString().repeat(4));
+  const wording = base.candidate.passages[0].text;
+  const text = marked.toUpperCase() + " " + wording + " " + other;
+  const previous = { passages: [{ ...base.candidate.passages[0], text }] };
+  for (const scenario of ["valid", "new-collision", "alternate", "still-moved", "missing", "bad-width", "wrong-size", "truncated", "compact", "compact-extra"]) {
+    const compact = scenario.startsWith("compact");
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(inertModelPayload(body).boundaryDrafts, [[id, text, [marked.toUpperCase(), other]]]);
+      assert.deepEqual(inertModelPayload(body).wholePassages, []);
+      assert.equal(inertModelPayload(body).wholePassageSources[0][0], id);
+      assert.match(body.messages[0].content, compact ? /one short equivalent per occurrence/u : /one natural replacement word or short phrase/u);
+      assert.doesNotMatch(body.messages[0].content, /two natural alternatives/u);
+      const schema = body.response_format.json_schema.schema.properties[id];
+      assert.equal(schema.minItems, compact ? 1 : 2);
+      assert.equal(schema.maxItems, compact ? 1 : 2);
+      assert.deepEqual(schema.items.required, ["replacements", "coverage"]);
+      if (scenario === "truncated") return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+      const option = { replacements: scenario === "wrong-size" ? [first]
+        : [scenario === "still-moved" ? other : first, last], coverage: scenario === "missing" ? "0" : scenario === "bad-width" ? "11" : "1" };
+      const initial = scenario === "alternate" ? { ...option, replacements: [other, last] }
+        : scenario === "new-collision" ? { ...option, replacements: [last, last] } : option;
+      return successfulProviderResponse({ [id]: scenario === "compact" ? [option] : [initial, option] });
+    } });
+    const request = { ...base, candidate: previous, documentBoundaryRepairPassageIds: [id], compactBoundaryRepair: compact,
+      documentBoundaryMoves: [[other, "p009", id], [marked, "p008", id]],
+      scoreBoundaryEdit: (passageId, candidate) => {
+        assert.equal(passageId, id);
+        return candidate.startsWith(last) ? Infinity : 0;
+      } };
+    if (scenario === "truncated") {
+      await assert.rejects(adapter.repair(request), error => error.code === "provider_output_limit");
+      assert.equal(adapter.completionCapacity().used, 1);
+      continue;
+    }
+    const result = await adapter.repair(request);
+    if (["bad-width", "wrong-size", "compact-extra"].includes(scenario)) assert.deepEqual(result, {});
+    else assert.equal(result.passages[0].text, ["valid", "alternate", "new-collision", "compact"].includes(scenario) ? first + " " + wording + " " + last : text);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a targeted smoke grant is limited to its signed visitor, revision and lease", async () => {
+  const data = new Map();
+  const tx = { get: async key => data.get(key), put: async (key,value) => data.set(key,value) };
+  const visitor = capacityVisitor(1), other = capacityVisitor(2), revision = "a".repeat(40), time = 1_800_000_000_000;
+  const cookie = id => LATTICE_API_VISITOR_COOKIE_NAME + "=v1." + id + "." + "s".repeat(43);
+  const grant = releaseSmokeGrant(cookie(visitor), revision, time);
+  const claim = (id,now,binding = grant) => claimEnrolledLatticeReleaseSmoke(tx,id,now,binding);
+  assert.equal(grant.includes(visitor), false);
+  assert.equal(await claim(other,time), false);
+  assert.equal(await claim(visitor,time - 1), false);
+  assert.equal(await claim(visitor,time + LATTICE_RELEASE_SMOKE_LEASE_MS), false);
+  assert.equal(await claim(visitor,time,null), false);
+  assert.equal(await claim(visitor,time,grant + "x"), false);
+  assert.equal(await claim(visitor,time), true);
+  const reissued = releaseSmokeGrant(cookie(other),revision,time + 1);
+  assert.equal(await claim(other,time + 1,reissued), true);
+  assert.equal(await claim(visitor,time + 2), false);
+  assert.equal(await claim(other,time + 2,reissued), false);
+  assert.equal(await claim(other,time + 2,releaseSmokeGrant(cookie(other), "b".repeat(40), time)), true);
+  assert.throws(() => releaseSmokeGrant("invalid", revision, time));
+});
+
+test("long dialogue drafting distinguishes editable frames and grounds missing meaning in the same passage", async () => {
+  const text = "“" + validPayload.text + "” " + "x".repeat(3);
+  const base = minimalVerificationRequest(text);
+  const group = base.sourceSpans[0];
+  const fixed = group.spans.find(span => span.literalType === "protected-dialogue");
+  const editable = group.spans.filter(span => span.kind === "source");
+  assert.ok(fixed && editable.length);
+  const atom = base.analysis.passages[0].atoms[0];
+  const review = { passageId: group.passageId, missingAtomIds: [atom.id], unmodeledSpanIds: [],
+    unsupportedClaims: [], conformanceEvidenceSpanIds: [], layerEvidenceAtomIds: [], layerEvidenceSpanIds: [] };
+  const request = { ...base, verification: { decision: "repair", gates: {}, passages: [review], issues: [] } };
+  const options = { analysisPlanDialect: "compact-wire-v2", draftAtomKeys: [[group.passageId, ["A"]]] };
+  for (const factory of [candidateMessages, repairMessages]) {
+    const payload = inertModelPayload({ messages: factory(request, options) });
+    assert.deepEqual(payload.dialogueFrames, [[group.passageId, group.spans.map(span =>
+      span.kind === "literal" ? ["fixed", span.id] : ["edit", span.text])]]);
+    assert.equal(inertModelPayload({ messages: factory(request) }).dialogueFrames, undefined);
+  }
+  const repair = passage => inertModelPayload({ messages: repairMessages({
+    ...request, verification: { ...request.verification, passages: [passage] },
+  }, options) });
+  assert.deepEqual(repair(review).analysis[1][0][5][0][5], atom.evidenceSpanIds);
+  assert.deepEqual(repair(review).feedbackSourceSpans, [[group.passageId, editable.map(span => [span.id, span.text])]]);
+  const foreign = repair({ ...review, passageId: "unrelated" });
+  assert.deepEqual(foreign.analysis[1][0][5][0][5], []);
+  assert.equal(foreign.feedbackSourceSpans, undefined);
+});
+
+test("a long relation correction binds its positions to the original emitted graph size", async () => {
+  for (const changedRevision of [false, true]) {
+    const base = { ...minimalAnalysisRequest(makeLongProseFixture(choices => choices[0]).split("\n\n")[0]), analysisRevisionId: "ar0001" };
+    let calls = 0;
+    let previousMaximum;
+    let previousLinkLimit;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 48, fetchImpl: async (_url, init) => {
+      calls++;
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      const schema = body.response_format.json_schema.schema;
+      const groups = schema.properties.p.prefixItems.map(passage => passage.prefixItems[2]);
+      const links = schema.properties.l.items.prefixItems;
+      const p = payload.passages.map(([, spans, literals]) => {
+        const width = spans.length + literals.length;
+        const nodes = Array.from({ length: width }, (_, index) => [index % 3, 0, 1, [index]]);
+        return [0, 0, nodes, Array(5).fill("0".repeat(width))];
+      });
+      const actual = p.reduce((sum, passage) => sum + passage[2].length, 0);
+      const wire = { d: 2, p, l: [] };
+      if (calls === 1) {
+        assert.ok(links[0].maximum >= actual);
+        previousMaximum = links[0].maximum;
+        previousLinkLimit = schema.properties.l.maxItems;
+        wire.l = [[0, 0, actual]];
+      } else {
+        const endpoint = changedRevision ? previousMaximum : actual - 1;
+        assert.equal(body.messages[0].content.includes("On this relation correction"), !changedRevision);
+        assert.equal(links[0].maximum, endpoint);
+        assert.equal(links[2].maximum, endpoint);
+        assert.equal(schema.properties.l.maxItems, previousLinkLimit);
+        if (!changedRevision) groups.forEach((group, index) => {
+          assert.equal(group.minItems, p[index][2].length);
+          assert.equal(group.maxItems, p[index][2].length);
+        });
+      }
+      return successfulProviderResponse(wire);
+    } });
+    const first = await adapter.analyze(base);
+    assert.equal(first[LATTICE_FITTED_ANALYSIS_CONTEXT].decoderFailureCategory, "relation");
+    const next = await adapter.analyze({ ...base, analysisRevisionId: changedRevision ? "ar0002" : base.analysisRevisionId,
+      protocolFeedback: { category: "relation", attempt: 2, stage: "re-atomization" } });
+    assert.equal(next.passages.length, base.batch.passages.length);
+    assert.equal(adapter.completionCapacity().used, 2);
+  }
+});
+
+test("long review capacity negotiates independently of the processing notice", async () => {
+  const text = makeLongProseFixture(choices => choices[0]);
+  for (const [processingNotice, reviewPasses, limit] of [
+    ["qwen-deepinfra-coreweave-v1", "3", 64],
+    ["qwen-deepinfra-coreweave-v1", null, 48],
+    ["qwen-deepinfra-coreweave-v1", "unrecognized", 48],
+    ["qwen-parasail-coreweave-v1", "3", 48],
+    [null, "3", 48],
+  ]) {
+    let selected;
+    const worker = createLatticeApiWorker({
+      createAdapter(options) { selected = [options.providerCallLimit, options.outboundCallLimit]; return {}; },
+      async runTextToLatticeImpl() { return validLatticeResult(); },
+    });
+    const response = await worker.fetch(apiRequest({ ...validPayload, text }, { processingNotice, reviewPasses }),
+      { HF_TOKEN: "fixture" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(selected, [limit, Math.min(limit, 50)]);
+  }
+});
+
+test("only negotiated long jobs extend their absolute deadline, within any qualification expiry", async () => {
+  const long = makeLongProseFixture(choices => choices[0]);
+  const start = Date.UTC(2026, 10, 28);
+  for (const [text, prefer, elapsed, expiry, scheduled, status] of [
+    [long, true, 60_000, null, [900_000, 1_740_000], 200],
+    [long, false, 60_000, null, [900_000], 200],
+    [validPayload.text, true, 60_000, null, [900_000], 200],
+    [long, true, 60_000, 1_080_000, [900_000, 1_020_000], 200],
+    [long, true, 900_000, null, [900_000], 504],
+  ]) {
+    let time = start;
+    const timers = [];
+    const worker = createLatticeApiWorker({
+      now: () => time,
+      scheduleTimeout(fn, milliseconds) { const timer = { fn, milliseconds, canceled: false }; timers.push(timer); return timer; },
+      cancelTimeout(timer) { timer.canceled = true; },
+      preflightLatticeInputImpl(value, options) { time += elapsed; return preflightLatticeInput(value, options); },
+      createAdapter: () => ({}), runTextToLatticeImpl: async () => validLatticeResult(),
+    });
+    const env = { HF_TOKEN: "fixture" };
+    if (expiry) env[LATTICE_QUALIFICATION_EXPIRES_AT_BINDING] = new Date(start + expiry).toISOString();
+    const reply = await worker.fetch(apiRequest({ ...validPayload, text }, { headers: prefer ? { Prefer: "wait=1800" } : {} }), env);
+    assert.equal(reply.status, status);
+    assert.deepEqual(timers.map(t => t.milliseconds), scheduled);
+    assert.ok(timers.every(t => t.canceled));
+  }
+});
+
+test("688-word narrative fits the production Worker, strict provider adapters and whole-document proof", async () => {
+  const source = makeLongProseFixture((choices) => choices[0]);
+  const oldPlan = preflightLatticeInput(source);
+  const initialPlan = preflightLatticeInput(source, { providerCallLimit: LATTICE_PROVIDER_CALL_LIMIT });
+  const plan = balanceLongLatticePlan(initialPlan, latticeProviderCallLimitForPlan(initialPlan));
+  assert.strictEqual(plan, initialPlan);
+  assert.equal(plan.wordCount, 688);
+  assert.ok(plan.batches.length >= 7);
+  assert.ok(oldPlan.batches.length * 3 > LATTICE_PROVIDER_CALL_LIMIT);
+  const byId = new Map(plan.passages.map((passage) => [passage.id, passage.text]));
+  const counts = { analysis: 0, draft: 0, verification: 0, certification: 0 };
+  let admissions = 0;
+  const worker = createLatticeApiWorker({
+    async admitTransformation(...args) { admissions += 1; return allowTransformation(...args); },
+    createAdapter(options) {
+      assert.equal(options.providerCallLimit, 64);
+      return createHuggingFaceLatticeAdapter(options);
+    },
+    async fetchImpl(_url, init) {
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      if (isAnalysisBody(body)) {
+        counts.analysis += 1;
+        const p = payload.passages.map(([, spans, literals]) => {
+          const evidence = [...spans, ...literals];
+          const atoms = evidence.map((_, position) => [position % 3, 0, 1, [position]]);
+          const masks = Array.from({ length: 5 }, (_, i) => evidence.map((_, position) =>
+            (i === 4 || position === i % evidence.length ? "1" : "0")).join(""));
+          return [0, 1, atoms, masks];
+        });
+        return successfulProviderResponse({ d: 2, p, l: [] });
+      }
+      if (isCandidateBody(body)) {
+        counts.draft += 1;
+        return successfulProviderResponse({ passages: payload.analysis[1].map((plan) => ({
+          passageId: plan[0], layer: "operative", text: byId.get(plan[0]), preservedAtomIds: plan[5].map(([id]) => id),
+        })) });
+      }
+      const verifierName = body.response_format?.json_schema?.name;
+      if (["lattice_named_atom_verification_v1", "lattice_named_register_verification_v1"].includes(verifierName)) {
+        const named = verifierName === "lattice_named_atom_verification_v1";
+        counts.verification += 1;
+        assert.deepEqual(body.response_format.json_schema.schema.required, ["g", "p", "i", "d"]);
+        assert.deepEqual(payload.wireLayout.rootFields, ["g", "p", "i", "d"]);
+        assert.match(body.messages[0].content, /record any issues, then derive the verdict/u);
+        assert.match(body.messages[0].content, /narrated action alone is not an instruction/u);
+        const p = Object.fromEntries(payload.analysisClaims[1].map((plan, i) => {
+          const group = payload.sourcePassages[i];
+          const evidenceIds = [...group[1], ...group[2]].map(([id]) => id);
+          const count = evidenceIds.length;
+          assert.deepEqual(payload.wireLayout.passages[i].sourcePositionsByAtom,
+            plan[5].map((atom) => atom[5].map((id) => evidenceIds.indexOf(id))));
+          const inverse = payload.wireLayout.passages[i].sourceAtomsByPosition;
+          assert.deepEqual(inverse, evidenceIds.map((id) => plan[5].flatMap((atom, j) => atom[5].includes(id) ? [j] : [])));
+          assert.match(body.messages[0].content, /sourceAtomsByPosition/u);
+          const atoms = "1".repeat(plan[5].length);
+          const evidence = "1".repeat(count);
+          return [String(i), { a: named ? plan[5].map(() => "preserved") : atoms, u: false, s: "0".repeat(count), f: "000000000", l: "operative",
+            x: atoms, y: evidence, c: { v: true, s: evidence, k: plan[7].map(() => ({ v: true, s: evidence })) } }];
+        }));
+        if (counts.verification === 1) {
+          assert.ok(p["0"].x.length > 1 && p["0"].y.length > 1);
+          p["0"].x = "1" + "0".repeat(p["0"].x.length - 1);
+        }
+        return successfulProviderResponse({ d: named ? "accept" : 0, g: "00000000000", p, i: [] });
+      }
+      assert.equal(body.response_format.json_schema.name, CERTIFICATION_TOOL_NAME);
+      counts.certification += 1;
+      assert.ok(payload.source === source && payload.candidate === source, "certification must cover the complete fixture");
+      return successfulProviderResponse(acceptingCertificationWire(payload.certificateId, payload.obligationIds));
+    },
+  });
+  const response = await worker.fetch(apiRequest({ ...validPayload, text: source, requested_mode: "auto" }), { HF_TOKEN: "fixture" });
+  const envelope = await json(response);
+  assert.equal(response.status, 200, JSON.stringify({ counts, error: envelope.error }));
+  assert.equal(envelope.result.status, "conformant-for-context", JSON.stringify({ counts, findings: envelope.result.findings }));
+  assert.ok(envelope.result.text === source, "the retained result must match the fixture");
+  assert.equal(envelope.result.batchCount, plan.batches.length);
+  assert.equal(admissions, 1);
+  assert.deepEqual(counts, { analysis: plan.batches.length, draft: 0, verification: plan.batches.length + 1, certification: 1 });
+  assert.ok(Object.values(counts).reduce((used, count) => used + count, 0) <= latticeProviderCallLimitForPlan(initialPlan));
+});
+
+test("a plan too fragmented for one admission is refused before rate limit, visitor charge or provider work", async () => {
+  const text = Array.from({ length: 48 }, () => "A new page.").join("\n\n");
+  assert.ok(preflightLatticeInput(text).wordCount < 700);
+  const calls = [];
+  const worker = createLatticeApiWorker({
+    enforceRateLimit: () => { calls.push("rate"); },
+    admitTransformation: () => { calls.push("claim"); },
+    createAdapter: () => { calls.push("provider"); },
+  });
+  for (const accept of ["application/json", LATTICE_SERVICE_EVENTS_MIME]) {
+    const request = apiRequest({ ...validPayload, text });
+    request.headers.set("Accept", accept);
+    const response = await worker.fetch(request, { HF_TOKEN: "unused" });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await json(response), { error: "input_too_large" });
+  }
+  assert.deepEqual(calls, []);
 });
 
 test("the 700-word boundary is accepted and 701 words is input_too_large", async () => {
@@ -2124,7 +3254,9 @@ test("actual layer, conformance and issue corrections precede material repair wi
               "issue-mask-index": /Rebuild issue\/check\/scope alignment/u,
               "issue-global-scope": /Rebuild issue\/check\/scope alignment/u };
             assert.match(body.messages[0].content, hints[firstFailure]);
-            if (firstFailure !== "V01F") assert.match(body.messages[0].content, /Replace the complete d\/g\/p\/i result/u);
+            if (firstFailure !== "V01F" && !firstFailure.startsWith("issue-")) {
+              assert.match(body.messages[0].content, /Replace the complete d\/g\/p\/i result/u);
+            }
             if (correctionFailure === "V01F") delete wire.i;
             if (correctionFailure === "V19") wire.p["0"].c.s = "100";
             if (correctionFailure === "V24O") wire.i = [0];
@@ -2172,7 +3304,7 @@ test("actual layer, conformance and issue corrections precede material repair wi
           assert.match(prompt, /Never invent or erase a failure or change the independent verdict/u);
         } else assert.doesNotMatch(prompt, /Rebuild issue\/check\/scope alignment/u);
       }
-      assert.deepEqual(fittedVerificationSchemaForBody(bodies[0]), fittedVerificationSchemaForBody(bodies[1]));
+      assertVerificationCorrectionPresentation(bodies[0], bodies[1], firstFailure.startsWith("issue-"));
       for (const body of bodies.slice(0, 2)) {
         assert.deepEqual(inertModelPayload(body).deterministicFindings.map(({ id }) => id), ["candidate-not-material"]);
         assert.doesNotMatch(JSON.stringify(body), /V17M|V19|V01F|V24O|D14/u);
@@ -2249,7 +3381,7 @@ test("actual decision-alignment corrections preserve independent judgment, exhau
       assert.equal(Boolean(inertModelPayload(target[0]).deterministicFindings?.length), false);
       assert.equal(Object.hasOwn(inertModelPayload(target[0]), "retry"), false);
       assert.equal(inertModelPayload(target[1]).retry, "private-verification-wire-invalid");
-      assert.deepEqual(fittedVerificationSchemaForBody(target[0]), fittedVerificationSchemaForBody(target[1]));
+      assertVerificationCorrectionPresentation(target[0], target[1], true);
       for (let index = 0; index < bodies.length; index += 1) {
         const body = bodies[index], prompt = body.messages[0].content;
         assert.equal(body.model, TEST_REVIEW_MODEL);
@@ -2273,6 +3405,42 @@ test("actual decision-alignment corrections preserve independent judgment, exhau
       }
     });
   }
+});
+
+test("visitor auto and qualification use the same verifier correction for conflicting evidence", async () => {
+  const repairText = "A guest sets a blue notebook on the desk, reads the first page, then shuts it.";
+  const corrections = [];
+  for (const mode of ["qualification", "ordinary JSON", "ordinary stream"]) {
+    const reviews = [];
+    const worker = createLatticeApiWorker({ fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      if (isAnalysisBody(body)) return successfulProviderResponse(canaryAnalysisWire(body, { expectedMode: "auto" }));
+      if (isCandidateBody(body)) return successfulProviderResponse(canaryCandidateFromProviderBody(body, repairText));
+      assert.ok(isVerificationBody(body), "contradictory reviews must withhold before certification");
+      reviews.push(body);
+      const wire = canaryVerificationWire(body);
+      wire.d = 2;
+      return successfulProviderResponse(wire);
+    } });
+    const stream = mode === "ordinary stream";
+    const response = await worker.fetch(apiRequest({ ...LATTICE_PRODUCTION_CANARY_REQUEST, requested_mode: "auto" }, {
+      accept: stream ? LATTICE_SERVICE_EVENTS_MIME : "application/json",
+      headers: mode === "qualification" ? {
+        [LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]: LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE,
+      } : {},
+    }), { HF_TOKEN: "server-token", [LATTICE_QUALIFICATION_EXPIRES_AT_BINDING]: "2099-10-04T14:00:00.000Z" });
+    assert.equal(response.status, 200);
+    const result = stream
+      ? JSON.parse((await response.text()).trimEnd().split("\n").at(-1)).body.result
+      : (await json(response)).result;
+    assert.equal(result.status, "unable-to-attempt");
+    assert.equal(result.text, null);
+    assert.equal(reviews.length, 2);
+    assertVerificationCorrectionPresentation(reviews[0], reviews[1], true);
+    corrections.push(reviews);
+  }
+  assert.deepEqual(corrections[0], corrections[1]);
+  assert.deepEqual(corrections[0], corrections[2]);
 });
 
 test("independent acceptance cannot clear a candidate atom claim mismatch", async (context) => {
@@ -2493,7 +3661,7 @@ test("reverification corrections preserve fixed strict-schema transport, decisio
             if (toolName === VERIFICATION_TOOL_NAME) {
               verifies += 1;
               assert.equal(url, TEST_REVIEW_URL);
-              fittedVerificationSchemaForBody(body);
+              fittedVerificationSchemaForBody(body, verifies === 3 ? ["g", "p", "i", "d"] : ["d", "g", "p", "i"]);
               const wire = structuredClone(canaryVerificationWire(body));
               if (verifies === 1) {
                 wire.d = 1;
@@ -2533,7 +3701,7 @@ test("reverification corrections preserve fixed strict-schema transport, decisio
         assert.equal(calls.length, recover ? 7 : 6);
         assert.equal(envelope.result.status === "translated", recover);
         const verifyBodies = calls.filter(isVerificationBody);
-        assert.deepEqual(fittedVerificationSchemaForBody(verifyBodies[1]), fittedVerificationSchemaForBody(verifyBodies[2]));
+        assertVerificationCorrectionPresentation(verifyBodies[1], verifyBodies[2], true);
         for (const body of verifyBodies) {
           assert.equal(body.model, TEST_REVIEW_MODEL);
           assert.equal(body.max_tokens, 2_048);
@@ -2619,6 +3787,75 @@ test("repair and reject wire records still require grounded layer support and ev
   }
 });
 
+test("repair feedback legend describes only outgoing negative passage tuples", async (context) => {
+  const base = minimalVerificationRequest();
+  const passageId = base.batch.passages[0].id;
+  const atomId = base.analysis.passages[0].atoms[0].id;
+  const spanId = base.sourceSpans[0].spans[0].id;
+  const criterion = LATTICE_CONFORMANCE_CRITERIA.universal[0];
+  const negativePassage = {
+    passageId, missingAtomIds: [atomId],
+    unsupportedClaims: [{ claim: "PRIVATE-UNSUPPORTED-CLAIM", evidence: "PRIVATE-CLAIM-EVIDENCE" }],
+    unmodeledSpanIds: [spanId], semanticFidelity: false,
+    conformanceEvidenceSpanIds: [spanId], requiresPositiveConformance: true,
+    conformanceConfirmed: false, independentLayer: "operative",
+    layerEvidenceAtomIds: [atomId], layerEvidenceSpanIds: [spanId],
+    criterionChecks: [{ criterion, passed: false, evidenceSpanIds: [spanId] }],
+  };
+  const emptyPassage = {
+    ...negativePassage, missingAtomIds: [], unsupportedClaims: [], unmodeledSpanIds: [],
+    semanticFidelity: true, conformanceEvidenceSpanIds: [], requiresPositiveConformance: false,
+    conformanceConfirmed: true, criterionChecks: [],
+  };
+  const feedback = (decision, passages) => ({
+    decision, gates: { semanticFidelity: decision === "accept" }, passages,
+    issues: decision === "accept" ? [] : [{ check: "semanticFidelity", passageId }], questions: [],
+  });
+  const cases = [
+    ["repair", feedback("repair", [negativePassage]), true],
+    ["reject", feedback("reject", [negativePassage]), true],
+    ["empty feedback passages", feedback("repair", []), false],
+    ["passage filtered out of outgoing feedback", feedback("repair", [emptyPassage]), false],
+    ["no feedback", null, false],
+    ["positive feedback with an encoded passage", feedback("accept", [{
+      ...emptyPassage, conformanceEvidenceSpanIds: [spanId],
+    }]), false],
+  ];
+  for (const [name, verification, expectLegend] of cases) {
+    await context.test(name, async () => {
+      const calls = [];
+      const adapter = createHuggingFaceLatticeAdapter({ token: "server-token", fetchImpl: async (_url, init) => {
+        calls.push(JSON.parse(init.body));
+        return successfulProviderResponse({ passages: [] });
+      } });
+      await adapter.repair({ ...base, verification });
+      assert.equal(calls.length, 1);
+      assert.equal(adapter.completionCapacity().used, 1);
+      const body = calls[0];
+      const encoded = inertModelPayload(body).verification;
+      const system = body.messages[0].content;
+      if (expectLegend) {
+        assert.deepEqual(encoded, [name, ["semanticFidelity"], [[
+          passageId, [atomId], ["unsupported-meaning"], [spanId], ["semanticFidelity"],
+          [spanId], true, "operative", [atomId], [spanId], [[criterion, [spanId]]],
+        ]], [["semanticFidelity", passageId]]]);
+        assert.match(system, /Feedback passage tuples are \[passage ID, missing atom IDs, unsupported marker list, unmodeled span IDs, failed check names, conformance evidence span IDs, conformance-failed boolean, independent layer, layer-evidence atom IDs, layer-evidence span IDs, failed criterion checks\]/u);
+        assert.match(system, /unsupported marker list is \[\] or \["unsupported-meaning"\], never claim prose/u);
+        assert.match(system, /failed criterion check is \[criterion name, evidence span IDs\]/u);
+      } else {
+        assert.doesNotMatch(system, /Feedback passage tuples are/u);
+        if (verification === null) assert.equal(encoded, null);
+        else assert.equal(encoded[2].length, name.startsWith("positive") ? 1 : 0);
+      }
+      assert.doesNotMatch(JSON.stringify(body), /PRIVATE-UNSUPPORTED-CLAIM|PRIVATE-CLAIM-EVIDENCE/u);
+      assert.deepEqual(body.response_format, { type: "json_object" });
+      assert.equal(body.model, LATTICE_REMOTE_MODELS.generator);
+      assert.equal(body.max_tokens, LATTICE_PROVIDER_OUTPUT_TOKEN_LIMITS.repair);
+      assert.match(system, /repair every finding/u);
+    });
+  }
+});
+
 test("compact drafting and repair derive concrete plans from source rather than generic layer labels", async () => {
   const base = minimalAnalysisRequest("A visitor places a blue notebook on the desk, reads the first page, and closes it.");
   const request = { ...base, sourceSpans: latticeSourceSpansForBatch(base.batch), analysisAtomLimit: 12 };
@@ -2673,6 +3910,93 @@ test("host-schema drafting and repair preserve detailed plans by default and exp
     assert.doesNotMatch(JSON.stringify(factory(request)), /requiredRewritePassagePositions/u);
     assert.throws(() => factory(request, { analysisPlanDialect: "untrusted" }), /invalid analysis plan dialect/u);
   }
+});
+
+test("compact repair grounds serialized feedback IDs in host source without changing dense plans or privacy", async () => {
+  const base = minimalVerificationRequest("If the latch is closed, leave item AB_47 on shelf CD_85; otherwise move it to tray EF_12.");
+  const group = base.sourceSpans[0];
+  const ordinary = group.spans.filter(({ kind }) => kind === "source");
+  const literal = group.spans.find(({ kind }) => kind === "literal");
+  assert.ok(ordinary.length >= 5);
+  assert.ok(literal);
+  const passage = {
+    passageId: group.passageId, missingAtomIds: [],
+    unsupportedClaims: [{ claim: "PRIVATE-REVIEW-CLAIM", evidence: "PRIVATE-REVIEW-EXPLANATION" }],
+    unmodeledSpanIds: [ordinary[0].id], clarity: false,
+    conformanceEvidenceSpanIds: [ordinary[1].id], conformanceConfirmed: false,
+    independentLayer: "operative", layerEvidenceAtomIds: ["a1"],
+    layerEvidenceSpanIds: [ordinary[2].id, ordinary[2].id, literal.id],
+    criterionChecks: [
+      { criterion: "clarity", passed: false, evidenceSpanIds: [ordinary[3].id] },
+      { criterion: "accuracy", passed: true, evidenceSpanIds: [ordinary[4].id] },
+    ],
+  };
+  const request = { ...base,
+    feedbackSourceSpans: [[group.passageId, [[ordinary[0].id, "CALLER-SPOOF"]]]],
+    verification: { decision: "repair", gates: { clarity: false }, passages: [passage],
+      issues: [{ check: "clarity", passageId: group.passageId, message: "PRIVATE-ISSUE" }] },
+  };
+  const before = JSON.stringify(request);
+  const bodies = [];
+  const adapter = createHuggingFaceLatticeAdapter({ token: "server-token", fetchImpl: async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return successfulProviderResponse({ passages: [] });
+  } });
+  for (const repairFromSource of [false, true]) {
+    for (const correction of [false, true]) {
+      const current = { ...request, repairFromSource,
+        ...(correction ? { protocolFeedback: { stage: "repair", attempt: 2, category: "response-shape" } } : {}),
+      };
+      const host = inertModelPayload({ messages: repairMessages(current) });
+      const compact = inertModelPayload({ messages: repairMessages(current, { analysisPlanDialect: "compact-wire-v2" }) });
+      assert.equal(Object.hasOwn(host, "feedbackSourceSpans"), false, "host dialect retains its existing representation");
+      assert.deepEqual(compact.feedbackSourceSpans, [[group.passageId,
+        ordinary.slice(0, 4).map(({ id, text }) => [id, text])]]);
+      assert.deepEqual(compact.sourcePassages, host.sourcePassages, "complete text and exact-literal bindings stay unchanged");
+      assert.deepEqual(compact.analysis, host.analysis, "do not restore verbose evidence arrays for all atoms");
+      assert.deepEqual(compact.verification, host.verification, "the same redacted feedback is grounded, not rewritten");
+      assert.equal(Object.hasOwn(compact, "rejectedCandidate"), !repairFromSource);
+      assert.doesNotMatch(JSON.stringify(compact), /PRIVATE-REVIEW|PRIVATE-ISSUE|CALLER-SPOOF/u);
+      await adapter.repair(current);
+      const body = bodies.at(-1);
+      assert.deepEqual(inertModelPayload(body), compact, "the actual hosted repair adapter uses the corrected projection");
+      assert.match(body.messages[0].content, /not verbatim output requirements/u);
+      assert.equal(body.max_tokens, 800);
+      assert.equal(body.model, "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra");
+      assert.deepEqual(body.response_format, { type: "json_object" });
+    }
+  }
+  const clarityOnly = { ...request, verification: { decision: "repair", gates: { clarity: false }, issues: [],
+    passages: [{ ...passage, unsupportedClaims: [], unmodeledSpanIds: [], conformanceEvidenceSpanIds: [],
+      layerEvidenceSpanIds: [ordinary[0].id], criterionChecks: [] }],
+  } };
+  assert.deepEqual(inertModelPayload({ messages: repairMessages(clarityOnly, { analysisPlanDialect: "compact-wire-v2" }) })
+    .feedbackSourceSpans, [[group.passageId, [[ordinary[0].id, ordinary[0].text]]]], "ordinary clarity-only repair reproduces the disconnected-reference defect");
+  for (const verification of [null, { decision: "repair", gates: {}, passages: [], issues: [] },
+    { ...clarityOnly.verification, passages: [{ ...clarityOnly.verification.passages[0], layerEvidenceSpanIds: [literal.id] }] }]) {
+    const projected = repairMessages({ ...request, verification }, { analysisPlanDialect: "compact-wire-v2" });
+    assert.equal(Object.hasOwn(inertModelPayload({ messages: projected }), "feedbackSourceSpans"), false);
+    assert.doesNotMatch(projected[0].content, /feedbackSourceSpans/u);
+  }
+  for (const layerEvidenceSpanIds of [["unknown-span"], [`other-passage:${ordinary[0].id}`]]) {
+    const invalid = { ...clarityOnly, verification: { ...clarityOnly.verification,
+      passages: [{ ...clarityOnly.verification.passages[0], layerEvidenceSpanIds }],
+    } };
+    assert.throws(() => repairMessages(invalid, { analysisPlanDialect: "compact-wire-v2" }), /unavailable source evidence/u);
+  }
+  const measuredBytes = Buffer.byteLength(JSON.stringify(bodies[0]), "utf8");
+  assert.ok(measuredBytes < LATTICE_PROVIDER_REQUEST_BYTE_LIMIT);
+  let exactCalls = 0;
+  await createHuggingFaceLatticeAdapter({ token: "server-token", maximumRequestBytes: measuredBytes,
+    fetchImpl: async () => { exactCalls += 1; return successfulProviderResponse({ passages: [] }); },
+  }).repair({ ...request, repairFromSource: false });
+  assert.equal(exactCalls, 1);
+  await assert.rejects(createHuggingFaceLatticeAdapter({ token: "server-token", maximumRequestBytes: measuredBytes - 1,
+    fetchImpl: async () => { assert.fail("oversized grounded repair must refuse before transport"); },
+  }).repair({ ...request, repairFromSource: false }), (error) => error instanceof LatticeProviderError
+    && error.code === "provider_request_too_large" && error.qualificationStage === "repair");
+  assert.equal(JSON.stringify(request), before);
+  assert.equal(adapter.completionCapacity().used, 4);
 });
 
 test("compact rewrite checklist follows serialized passage IDs and ignores supplied positions", async () => {
@@ -3226,14 +4550,14 @@ test("compact verifier and certifier dialects replace host-shape output and priv
 test("the adapter uses strict JSON Schema analysis and certification", async () => {
   assert.equal(LATTICE_PROVIDER_CALL_TIMEOUT_MS, 120_000);
   assert.deepEqual(LATTICE_PROVIDER_STAGE_CALL_TIMEOUTS_MS, {
-    analysis: 120_000,
+    analysis: 300_000,
     candidate: 120_000,
     verification: 180_000,
     certification: 120_000,
     repair: 120_000,
   });
   assert.equal(Object.isFrozen(LATTICE_PROVIDER_STAGE_CALL_TIMEOUTS_MS), true);
-  assert.equal(LATTICE_PROVIDER_MAX_CALL_TIMEOUT_MS, 180_000);
+  assert.equal(LATTICE_PROVIDER_MAX_CALL_TIMEOUT_MS, 300_000);
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init, body: JSON.parse(init.body) });
@@ -3276,7 +4600,7 @@ test("the adapter uses strict JSON Schema analysis and certification", async () 
   );
   assert.equal(
     LATTICE_REMOTE_MODELS.verifier,
-    "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+    "meta-llama/Llama-3.3-70B-Instruct:coreweave",
   );
   assert.deepEqual(calls.map(({ body }) => body.max_tokens), [768, 520]);
   assert.deepEqual(calls.map(({ body }) => body.temperature), [0.7, 0]);
@@ -3596,6 +4920,28 @@ test("analysis schemas fit canary, one-word, and multipassage atom and evidence 
   );
   assert.equal(terminalSchema.properties.l.maxItems, 0);
   assert.doesNotMatch(JSON.stringify(schemas[2]), /"maxItems":(?:24|60)/u);
+});
+
+test("production analysis can finish after the previous two-minute cutoff", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let started;
+  let finish;
+  const request = new Promise(resolve => { started = resolve; });
+  const response = new Promise(resolve => { finish = resolve; });
+  const adapter = createHuggingFaceLatticeAdapter({
+    token: "fixture",
+    fetchImpl: async (_url, init) => {
+      started(init.signal);
+      await response;
+      return successfulProviderResponse({ d: "instruction", p: [], q: [] });
+    },
+  });
+  const analysis = adapter.analyze(minimalAnalysisRequest());
+  const signal = await request;
+  t.mock.timers.tick(299_999);
+  assert.equal(signal.aborted, false);
+  finish();
+  await analysis;
 });
 
 test("all five production stages use their exact provider response transport", async () => {
@@ -5197,6 +6543,60 @@ test("analysis evidence rejection codes bind only to the actual fitted rejecting
   assert.equal(malformed[LATTICE_FITTED_ANALYSIS_CONTEXT].decoderFailureCategory, "response-shape");
 });
 
+test("qualifying long analysis anchors source coverage while preserving shared evidence and genuine refusal", async () => {
+  const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
+  const request = { ...base, sourceSpans: latticeSourceSpansForBatch(base.batch), analysisAtomLimit: 12 };
+  const evidenceCount = request.sourceSpans[0].spans.length;
+  assert.equal(evidenceCount, 3);
+  const masks = Array(5).fill("000");
+  async function analyze(providerCallLimit, positions, analysisAtomLimit = 12) {
+    let body;
+    const atoms = positions.map((selections, index) => [index % 3, 0, 1, selections]);
+    const adapter = createHuggingFaceLatticeAdapter({
+      token: "fixture", providerCallLimit,
+      fetchImpl: async (_url, init) => {
+        body = JSON.parse(init.body);
+        return successfulProviderResponse({ d: 2, p: [[0, 0, atoms, masks]], l: atoms.length > 1 ? [[0, 0, 1]] : [] });
+      },
+    });
+    const result = await adapter.analyze({ ...request, analysisAtomLimit });
+    const schema = body.response_format.json_schema.schema.properties.p.prefixItems[0].prefixItems[2];
+    return { result, schema, guide: body.messages[0].content };
+  }
+  const positions = [[0, 2], [1], [2, 1], [0]];
+  const ordinary = await analyze(32, positions);
+  const long = await analyze(48, positions);
+  assert.deepEqual(long.result, ordinary.result);
+  assert.equal(long.result.passages[0].atoms.length, 4);
+  assert.equal(long.schema.minItems, evidenceCount);
+  assert.equal(long.schema.prefixItems.length, evidenceCount);
+  for (const [index, atom] of long.schema.prefixItems.entries()) {
+    const evidence = atom.prefixItems[3];
+    assert.deepEqual(evidence.prefixItems, [{ const: index }]);
+    assert.equal(evidence.maxItems, 3);
+    assert.equal(evidence.items.maximum, evidenceCount - 1);
+  }
+  assert.match(long.guide, /fitted evidence anchors/u);
+  assert.doesNotMatch(ordinary.guide, /fitted evidence anchors/u);
+  assert.match(long.guide, /narrated action alone is not an instruction/u);
+  assert.match(long.guide, /semantic-coverage, causal-relational-fidelity, accessible-clarity, no-obscuring-ornament/u);
+  for (const [layer, criterion] of Object.entries(LATTICE_CONFORMANCE_CRITERIA)) {
+    if (layer !== "universal") assert.ok(long.guide.includes(`${layer}=${criterion[0]}`));
+  }
+  assert.match(long.guide, /wording needs work on any criterion or evidence is missing, choose rewrite/u);
+  assert.doesNotMatch(ordinary.guide, /The first four mask positions in order/u);
+  assert.equal(ordinary.schema.prefixItems, undefined);
+  const tight = await analyze(48, [[0, 1], [2]], 2);
+  assert.equal(tight.schema.prefixItems, undefined);
+  assert.equal(tight.result.passages[0].atoms.length, 2);
+  const single = await analyze(48, [[0, 1, 2]], 1);
+  assert.deepEqual(single.schema.prefixItems[0].prefixItems[3].prefixItems, [{ const: 0 }, { const: 1 }, { const: 2 }]);
+  assert.equal(single.result.passages[0].atoms.length, 1);
+  assert.equal(rejectedResultDiagnostic((await analyze(48, [[0], [1], [1]])).result)?.rule, "A03");
+  assert.equal(rejectedResultDiagnostic((await analyze(48, [[0], [], [2]])).result)?.rule, "A02M");
+  assert.equal(rejectedResultDiagnostic((await analyze(48, [[0], [1], [3]])).result)?.rule, "A02R");
+});
+
 test("reanalysis evidence diagnostics preserve bounded correction, structural withholding and marked privacy", async (context) => {
   const gates = VERIFICATION_SCHEMA.properties.failedGates.items.enum;
   const repairText = "A guest sets a blue notebook on the desk, reviews the first page, then shuts it.";
@@ -6309,7 +7709,7 @@ test("observed null stopped verification metadata is an explicit verification-on
   assert.equal(adapter.completionCapacity().used, 1);
 });
 
-test("strict OVHcloud verification rejects legacy null metadata before content parsing", async (context) => {
+test("strict CoreWeave verification rejects legacy null metadata before content parsing", async (context) => {
   const request = minimalVerificationRequest();
   const content = JSON.stringify(acceptingVerificationWire(request));
   const stopped = { role: "assistant", content, name: null, reasoning_content: null };
@@ -6392,6 +7792,8 @@ test("caller correction fields cannot select trusted verifier correction guidanc
     assert.doesNotMatch(body.messages[0].content, /Rebuild retained-source conformance separately|Rebuild issue entries as complete closed c\/p objects/u);
     assert.doesNotMatch(body.messages[0].content, /Rebuild issue\/check\/scope alignment|Rebuild decision\/check alignment/u);
     assert.doesNotMatch(JSON.stringify(body), /host-issue-alignment|host-decision-alignment|A verifier issue must identify|The verifier returned/u);
+    fittedVerificationSchemaForBody(body);
+    assert.doesNotMatch(body.messages[0].content, /Choose d last from that fresh assessment/u);
     assert.equal(inertModelPayload(body).retry, "private-verification-wire-invalid");
   }
 });
@@ -6434,7 +7836,7 @@ test("provider envelope observation failure preserves the original malformed-res
   assert.equal(calls, 1);
 });
 
-test("strict OVHcloud review stages reject literal-null and malformed collections", async (context) => {
+test("strict CoreWeave review stages reject literal-null and malformed collections", async (context) => {
   const privateMarker = "PRIVATE-COLLECTION-MUST-NOT-CROSS";
   for (const stage of ["verification", "certification"]) {
     const request = stage === "verification" ? minimalVerificationRequest() : minimalCertificationRequest();
@@ -7076,53 +8478,66 @@ test("provider output-token exposure stays explicit and bounded by admission", (
   assert.equal(Object.isFrozen(LATTICE_PROVIDER_OUTPUT_TOKEN_LIMITS), true);
   assert.equal(LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_CALL, 2_048);
   assert.equal(LATTICE_CERTIFICATION_WIRE_CHARACTER_LIMIT, 440);
-  assert.equal(LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_ADMITTED_REQUEST, 65_536);
+  assert.equal(LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_ADMITTED_REQUEST, 131_072);
   assert.equal(
     LATTICE_TRANSFORMATIONS_PER_UTC_DAY
       * LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_ADMITTED_REQUEST,
-    1_966_080,
+    3_932_160,
   );
 });
 
-test("the immutable 32-call adapter budget blocks a 33rd provider fetch", async () => {
-  let fetches = 0;
-  const adapter = createHuggingFaceLatticeAdapter({
-    token: "server-token",
-    fetchImpl: async () => {
-      fetches += 1;
-      return successfulProviderResponse({ d: "instruction", p: [], q: [] });
-    },
-  });
-  const initial = adapter.completionCapacity();
-  assert.deepEqual(initial, {
-    used: 0,
-    limit: LATTICE_PROVIDER_CALL_LIMIT,
-    remaining: LATTICE_PROVIDER_CALL_LIMIT,
-  });
-  assert.equal(Object.isFrozen(initial), true);
-
-  const request = minimalAnalysisRequest();
-  for (let index = 0; index < LATTICE_PROVIDER_CALL_LIMIT; index += 1) {
-    await adapter.analyze(request);
+test("long-job capacity requires both word count and planned batch thresholds", () => {
+  for (const [words, groups, limit] of [[499, 7, 32], [500, 6, 32], [500, 7, 64], [700, 9, 64]]) {
+    assert.equal(latticeProviderCallLimitForPlan({ wordCount: words, batches: Array(groups) }), limit);
   }
-  assert.deepEqual(adapter.completionCapacity(), {
-    used: LATTICE_PROVIDER_CALL_LIMIT,
-    limit: LATTICE_PROVIDER_CALL_LIMIT,
-    remaining: 0,
-  });
-  await assert.rejects(
-    adapter.analyze(request),
-    (error) => {
-      assert.ok(error instanceof LatticeProviderError);
-      assert.equal(error.code, "provider_call_limit");
-      assert.equal(error.qualificationStage, undefined);
-      assert.equal(error.qualificationCallOrdinal, undefined);
-      assert.equal(LATTICE_PROVIDER_FAILURE_CLASSES.includes(error.code), false);
-      return true;
-    },
-  );
-  assert.equal(fetches, LATTICE_PROVIDER_CALL_LIMIT);
+  for (const limit of [31, 33, 47, 49, Infinity, "48"]) {
+    assert.throws(() => createHuggingFaceLatticeAdapter({ providerCallLimit: limit }), /invalid call limit/u);
+  }
 });
+
+for (const limit of [32, 48, 50, 64]) {
+  test("adapter stops before the first fetch over its " + limit + "-call budget", async () => {
+    let fetches = 0;
+    const adapter = createHuggingFaceLatticeAdapter({
+      token: "server-token",
+      ...(limit === 50 ? { providerCallLimit: 64, outboundCallLimit: 50 }
+        : limit === 32 ? {} : { providerCallLimit: limit }),
+      fetchImpl: async () => {
+        fetches += 1;
+        return successfulProviderResponse({ d: "instruction", p: [], q: [] });
+      },
+    });
+    const initial = adapter.completionCapacity();
+    assert.deepEqual(initial, {
+      used: 0,
+      limit: limit,
+      remaining: limit,
+    });
+    assert.equal(Object.isFrozen(initial), true);
+
+    const request = minimalAnalysisRequest();
+    for (let index = 0; index < limit; index += 1) {
+      await adapter.analyze(request);
+    }
+    assert.deepEqual(adapter.completionCapacity(), {
+      used: limit,
+      limit: limit,
+      remaining: 0,
+    });
+    await assert.rejects(
+      adapter.analyze(request),
+      (error) => {
+        assert.ok(error instanceof LatticeProviderError);
+        assert.equal(error.code, "provider_call_limit");
+        assert.equal(error.qualificationStage, undefined);
+        assert.equal(error.qualificationCallOrdinal, undefined);
+        assert.equal(LATTICE_PROVIDER_FAILURE_CLASSES.includes(error.code), false);
+        return true;
+      },
+    );
+    assert.equal(fetches, limit);
+  });
+}
 
 test("provider timeout is typed, bounded, and makes only one request", async () => {
   let calls = 0;
@@ -7435,7 +8850,7 @@ test("typed provider failures map to exact flat public errors with a bounded 429
   const cases = [
     [new LatticeProviderError("provider_timeout", "private timeout"), 504, { error: "upstream_timeout" }],
     [new LatticeProviderError("provider_unavailable", "private network error"), 502, { error: "upstream_unavailable" }],
-    [new LatticeProviderError("provider_call_limit", "private budget"), 502, { error: "upstream_unavailable" }],
+    [new LatticeProviderError("provider_call_limit", "private budget"), 413, { error: "input_too_large" }],
     [new LatticeProviderError("provider_request_too_large", "private request"), 502, { error: "upstream_unavailable" }],
     [new LatticeProviderError("provider_redirect", "private redirect"), 502, { error: "upstream_unavailable" }],
     [new LatticeProviderError("provider_http_error", "private 500", { status: 500 }), 502, { error: "upstream_unavailable" }],
@@ -7694,9 +9109,14 @@ test("the v22 provider diagnostic is opt-in and confined to an active qualificat
     HF_TOKEN: "server_only_token",
     [LATTICE_QUALIFICATION_EXPIRES_AT_BINDING]: "2099-09-17T12:00:00.000Z",
   };
+  const operatorEnded = {
+    HF_TOKEN: "server_only_token",
+    LATTICE_QUALIFICATION_MODE: "operator-ended",
+  };
   const cases = [
     ["qualified runtime", createFailureWorker(), { HF_TOKEN: "server_only_token" }, diagnosticHeaders],
     ["unmarked qualification request", createFailureWorker(), activeQualification, {}],
+    ["unmarked operator-ended request", createFailureWorker(), operatorEnded, {}],
     [
       "wrong diagnostic version",
       createFailureWorker(),
@@ -7712,6 +9132,10 @@ test("the v22 provider diagnostic is opt-in and confined to an active qualificat
       assert.equal(response.headers.has(header), false, `${name}: ${header}`);
     }
   }
+
+  const markedOpen = await createFailureWorker().fetch(apiRequest(validPayload, { headers: diagnosticHeaders }), operatorEnded);
+  assert.equal(markedOpen.status, 502);
+  assert.equal(markedOpen.headers.get(LATTICE_QUALIFICATION_DIAGNOSTIC_RESPONSE_HEADERS.failureClass), "provider_http_error");
 
   const response = await createFailureWorker().fetch(
     apiRequest(validPayload, { headers: diagnosticHeaders }),
@@ -7934,6 +9358,56 @@ test("the transformation policy fails closed for malformed state, identity, tota
     now,
     visitorId: "invalid",
   }), TypeError);
+});
+
+test("an operator-ended window admits past both daily caps and restores the same daily budget", () => {
+  let now = Date.UTC(2026, 10, 22, 12);
+  let state;
+  let storedQualificationExcess;
+  function claim(visitor, operatorEnded = false) {
+    const outcome = claimLatticeTransformation(state, { now, visitorId: capacityVisitor(visitor) }, {
+      operatorEnded, storedQualificationExcess,
+    });
+    state = outcome.state;
+    if (outcome.qualificationExcess) storedQualificationExcess = outcome.qualificationExcess;
+    return outcome.result;
+  }
+  for (let i = 0; i < 3; i += 1) assert.equal(claim(1).allowed, true);
+  assert.equal(claim(1).scope, "visitor-day");
+  assert.equal(claim(1, true).allowed, true);
+  assert.equal(claim(1).scope, "visitor-day");
+  assert.equal(claim(2).allowed, true);
+  for (let i = 0; i < 25; i += 1) assert.equal(claim(1, true).allowed, true);
+  assert.equal(claim(3).scope, "global-day");
+  for (let i = 0; i < 40; i += 1) assert.equal(claim(3, true).allowed, true);
+  assert.equal(claim(3).scope, "global-day");
+  assert.equal(state.acceptedTransformations, 4);
+  assert.equal(Object.keys(state.visitorTransformations).length, 2);
+  assert.equal(storedQualificationExcess.count, 26);
+  assert.equal(latticeTransformationStateExpiresAt(state), Date.UTC(2026, 10, 23));
+
+  now = Date.UTC(2026, 10, 23);
+  assert.equal(claim(1).allowed, true);
+  assert.equal(state.acceptedTransformations, 1);
+});
+
+test("a corrupt qualification admission count fails closed", () => {
+  const now = Date.UTC(2026, 10, 22);
+  for (const storedQualificationExcess of [
+    null, { dayStartedAt: now, count: -1 }, { dayStartedAt: now, count: 31 }, { dayStartedAt: now, count: 1 },
+    { dayStartedAt: now + 1, count: 1 }, { dayStartedAt: Date.UTC(2026, 10, 23), count: 1 },
+  ]) {
+    assert.throws(() => claimLatticeTransformation(undefined, { now, visitorId: capacityVisitor(1) }, {
+      operatorEnded: true, storedQualificationExcess,
+    }), /qualification admission count/u);
+  }
+  let state;
+  for (let index = 0; index < 30; index += 1) {
+    state = claimLatticeTransformation(state, { now, visitorId: capacityVisitor(Math.floor(index / 3)) }).state;
+  }
+  assert.throws(() => claimLatticeTransformation(state, { now, visitorId: capacityVisitor(0) }, {
+    operatorEnded: true, storedQualificationExcess: { dayStartedAt: now, count: 1 },
+  }), /qualification admission count/u);
 });
 
 test("the capacity client sends one bodyless pseudonymous claim to one global object", async () => {
@@ -8253,17 +9727,12 @@ test("the whole-request deadline preempts the verifier's longer default deadline
 });
 
 test("the live canary deadline remains outside the bounded request and provider deadlines", async () => {
-  const verifierSource = await readFile(
-    new URL("../scripts/verify-text-to-lattice-api-production.mjs", import.meta.url),
-    "utf8",
-  );
-  const canaryTimeoutMatch = verifierSource.match(/const CANARY_TIMEOUT_MS = ([\d_]+);/u);
-  assert.ok(canaryTimeoutMatch);
-  const canaryTimeoutMs = Number(canaryTimeoutMatch[1].replaceAll("_", ""));
-
-  assert.equal(LATTICE_PROVIDER_MAX_CALL_TIMEOUT_MS, 180_000);
-  assert.equal(LATTICE_API_REQUEST_TIMEOUT_MS, 240_000);
-  assert.equal(canaryTimeoutMs, 255_000);
+  const { CANARY_TIMEOUT_MS: canaryTimeoutMs } = await import("../scripts/verify-text-to-lattice-api-production.mjs");
+  const { LATTICE_CLIENT_TIMEOUT_MS } = await import("../app/resume/lattice/remoteRequest.js");
+  assert.equal(LATTICE_PROVIDER_MAX_CALL_TIMEOUT_MS, 300_000);
+  assert.equal(LATTICE_API_REQUEST_TIMEOUT_MS, 900_000);
+  assert.equal(LATTICE_CLIENT_TIMEOUT_MS - LATTICE_API_REQUEST_TIMEOUT_MS, 300_000);
+  assert.equal(canaryTimeoutMs, LATTICE_CLIENT_TIMEOUT_MS);
   assert.ok(LATTICE_PROVIDER_MAX_CALL_TIMEOUT_MS < LATTICE_API_REQUEST_TIMEOUT_MS);
   assert.ok(LATTICE_API_REQUEST_TIMEOUT_MS < canaryTimeoutMs);
 });
@@ -8326,7 +9795,7 @@ test("server sources store only aggregate capacity, with no content logging, fal
   assert.doesNotMatch(sources, /\bconsole\s*\./u);
   assert.doesNotMatch(sources, /\b(?:localStorage|sessionStorage|indexedDB|caches\.(?:open|default)|env\.(?:KV|DB|D1|R2))\b/u);
   assert.doesNotMatch(sources, /hf_[A-Za-z0-9]{8,}/u);
-  const compatibilityRoutePin = `const SCALEWAY_NULL_REVIEW_METADATA_URL = "${HUGGING_FACE_CHAT_COMPLETIONS_URL}";`;
+  const compatibilityRoutePin = `const FIXED_REVIEW_METADATA_ROUTER_URL = "${HUGGING_FACE_CHAT_COMPLETIONS_URL}";`;
   assert.equal(adapterSource.split(compatibilityRoutePin).length, 2);
   assert.equal(sources.replace(compatibilityRoutePin, "").split(HUGGING_FACE_CHAT_COMPLETIONS_URL).length - 1, 1,
     "one operational route plus an independent equality-only compatibility pin");
@@ -8496,9 +9965,11 @@ test("qualification HTTP header observations are finite, bounded, exception-isol
     ["model case mismatch", { "x-router-model": "meta-llama/llama-3.1-8b-instruct" }, { routerModel: "other" }],
     ["model prefix", { "x-router-model": `${LATTICE_REMOTE_MODELS.verifier}-extra` }, { routerModel: "other" }],
     ["model whitespace", { "x-router-model": "PRIVATE MODEL" }, { routerModel: "invalid" }],
-    ["configured provider", { "x-inference-provider": "ovhcloud" }, { inferenceProvider: "expected" }],
+    ["configured provider", { "x-inference-provider": "coreweave" }, { inferenceProvider: "expected" }],
     ["historical provider is not current", { "x-inference-provider": "nscale" }, { inferenceProvider: "other" }],
-    ["provider case mismatch", { "x-inference-provider": "DeepInfra" }, { inferenceProvider: "other" }],
+    ["historical OVHcloud provider is not current", { "x-inference-provider": "ovhcloud" }, { inferenceProvider: "other" }],
+    ["historical DeepInfra reviewer is not current", { "x-inference-provider": "deepinfra" }, { inferenceProvider: "other" }],
+    ["provider case mismatch", { "x-inference-provider": "CoreWeave" }, { inferenceProvider: "other" }],
     ["empty provider", { "x-inference-provider": "" }, { inferenceProvider: "invalid" }],
     ["256 character route", { "x-router-route": "x".repeat(256) }, { routerRoute: "present" }],
     ...["content-type", "allow", "x-router-route", "x-router-model", "x-inference-provider"].map((name, index) => [
@@ -8529,7 +10000,7 @@ test("qualification HTTP header observations are finite, bounded, exception-isol
       assert.equal(isClosedProviderHttpHeaders(failure.qualificationHttpHeaders), true);
       const descriptor = Object.getOwnPropertyDescriptor(failure, "qualificationHttpHeaders");
       assert.equal(descriptor.enumerable, false); assert.equal(descriptor.writable, false); assert.equal(descriptor.configurable, false);
-      assert.doesNotMatch(JSON.stringify(failure.qualificationHttpHeaders), /PRIVATE|meta-llama|deepinfra|é/u);
+      assert.doesNotMatch(JSON.stringify(failure.qualificationHttpHeaders), /PRIVATE|meta-llama|deepinfra|coreweave|é/u);
       assert.equal(reads, 0); assert.equal(cancels, 1); assert.equal(calls, 1);
       assert.deepEqual(adapter.completionCapacity(), { used: 1, limit: 32, remaining: 31 });
     });
@@ -8602,7 +10073,7 @@ test("qualification HTTP 405 preserves verification call-four provenance and one
       providerCalls += 1;
       if (providerCalls < 4) return successfulProviderResponse({ d: 2, p: [], l: [] });
       return new Response(new ReadableStream({ pull() { bodyReads += 1; }, cancel() { cancellations += 1; } }, { highWaterMark: 0 }), {
-        status: 405, headers: { Allow: "POST", "Content-Type": "application/json", "x-router-model": "llama-3.3-70b-instruct", "x-inference-provider": "ovhcloud" },
+        status: 405, headers: { Allow: "POST", "Content-Type": "application/json", "x-router-model": "llama-3.3-70b-instruct", "x-inference-provider": "coreweave" },
       });
     },
     runTextToLatticeImpl: async (_text, { adapter }) => {
@@ -8636,7 +10107,7 @@ test("qualification HTTP observations cannot escape expiry during provider work"
 });
 
 
-test("OVHcloud review stages preserve the inherited bounded empty tool-call envelope", async () => {
+test("CoreWeave review stages preserve the inherited bounded empty tool-call envelope", async () => {
   for (const [method, request, wire] of [
     ["verify", minimalVerificationRequest(), acceptingVerificationWire(minimalVerificationRequest())],
     ["certify", minimalCertificationRequest(), acceptingCertificationWire(minimalCertificationRequest().certificateId, minimalCertificationRequest().obligationIds)],
@@ -8655,7 +10126,7 @@ test("OVHcloud review stages preserve the inherited bounded empty tool-call enve
   }
 });
 
-test("strict OVHcloud reviews reject auxiliary fields and never interpret a competing tool channel", async (context) => {
+test("strict CoreWeave reviews reject auxiliary fields and never interpret a competing tool channel", async (context) => {
   const values = [null, "", "PRIVATE-A", [], ["PRIVATE-B"], {}, { secret: "PRIVATE-C" }, true, 12345];
   const fields = [...LATTICE_PROVIDER_ENVELOPE_SHAPE_FIELDS, "tool_calls", "function_call", "PRIVATE-UNKNOWN"];
   for (const method of ["verify", "certify"]) await context.test(method, async () => {
@@ -8665,7 +10136,7 @@ test("strict OVHcloud reviews reject auxiliary fields and never interpret a comp
     const content = JSON.stringify(wire);
     const messages = values.map((value) => ({ role: "assistant", content,
       ...Object.fromEntries(fields.map((field) => [field, value])) }));
-    // The active OVHcloud profile admits no auxiliary null message fields.
+    // Each auxiliary field by itself is outside the historical DeepInfra pair.
     // Historical Scaleway null-only compatibility is exercised separately below.
     for (const field of fields) {
       messages.push({ role: "assistant", content, [field]: null });
@@ -9537,7 +11008,9 @@ async function runEmptySupportMaterialRepair({
         applyEmptySupportRegressionFailure(wire, verifies === 1 ? first : verifies === 2 ? second : freshFailure);
         assert.equal(body.max_tokens, 2048);
         assert.equal(body.response_format.type, "json_schema");
-        fittedVerificationSchemaForBody(body);
+        const alignmentCorrection = (verifies === 2 && first === "host issue")
+          || (verifies === 4 && freshFailure === "host issue");
+        fittedVerificationSchemaForBody(body, alignmentCorrection ? ["g", "p", "i", "d"] : ["d", "g", "p", "i"]);
         return successfulProviderResponse(wire);
       }
       certificates += 1;
@@ -10595,13 +12068,13 @@ function d32StrictRequestOptions(fetchImpl, overrides = {}) {
     allowNullStoppedScalewayReviewMetadata: true, ...overrides });
 }
 
-test("historical Scaleway D32 profile remains isolated from active OVHcloud", async (legacyContext) => {
+test("historical Scaleway D32 profile remains isolated from active CoreWeave", async (legacyContext) => {
   const adapterUrl = new URL("../workers/text-to-lattice-api/huggingFaceAdapter.js", import.meta.url);
   const workerUrl = new URL("../workers/text-to-lattice-api/worker.js", import.meta.url);
   const rebase = (source, base) => source.replace(/(from\s+["'])(\.\.?\/[^"']+)(["'])/gu,
     (_match, prefix, path, suffix) => `${prefix}${new URL(path, base).href}${suffix}`);
   let historicalSource = await readFile(adapterUrl, "utf8");
-  const activeSelector = 'verifier: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud"';
+  const activeSelector = 'verifier: "meta-llama/Llama-3.3-70B-Instruct:coreweave"';
   const strictFlag = "allowNullStoppedScalewayReviewMetadata: false";
   assert.equal(historicalSource.split(activeSelector).length, 2);
   assert.equal(historicalSource.split(strictFlag).length, 3);
@@ -10829,42 +12302,194 @@ test("historical Scaleway D32 profile remains isolated from active OVHcloud", as
   });
 });
 
-test("OVHcloud review stages reject every auxiliary null pattern and preserve strict empty-tool content", async () => {
-  for (const method of ["verify", "certify"]) {
-    const request = method === "verify" ? minimalVerificationRequest() : minimalCertificationRequest();
-    const wire = method === "verify" ? acceptingVerificationWire(request)
-      : acceptingCertificationWire(request.certificateId, request.obligationIds);
-    let baselineBody;
-    for (let mask = 0; mask < 32; mask += 1) for (const emptyTools of [false, true]) {
-      let calls = 0, rawBody;
-      const metadata = Object.fromEntries(D32_NULL_REVIEW_FIELDS.filter((_field, index) => mask & (1 << index))
-        .map((field) => [field, null]));
-      const adapter = createHuggingFaceLatticeAdapter({ token: "test-only", fetchImpl: async (url, init) => {
-        calls += 1; rawBody = init.body;
-        assert.equal(url, TEST_REVIEW_URL);
-        const body = JSON.parse(rawBody);
-        strictReviewSchema(body, method === "verify" ? VERIFICATION_TOOL_NAME : CERTIFICATION_TOOL_NAME);
-        return providerChoiceResponse({ finish_reason: "stop", message: {
-          role: "assistant", content: JSON.stringify(wire), ...metadata,
-          ...(emptyTools ? { tool_calls: [] } : {}),
+async function historicalDeepInfraReviewModule() {
+  const adapterUrl = new URL("../workers/text-to-lattice-api/huggingFaceAdapter.js", import.meta.url);
+  const source = await readFile(adapterUrl, "utf8");
+  const activeSelector = 'verifier: "meta-llama/Llama-3.3-70B-Instruct:coreweave"';
+  assert.equal(source.split(activeSelector).length, 2);
+  const historicalSource = source.replace(activeSelector,
+    'verifier: "meta-llama/Llama-3.3-70B-Instruct:deepinfra"')
+    .replace(/(from\s+["'])(\.\.?\/[^"']+)(["'])/gu,
+      (_match, prefix, path, suffix) => `${prefix}${new URL(path, adapterUrl).href}${suffix}`);
+  return import(`data:text/javascript;base64,${Buffer.from(historicalSource).toString("base64")}`);
+}
+
+test("current CoreWeave and historical DeepInfra admit only their observed stopped joint-null pair", async () => {
+  const historical = await historicalDeepInfraReviewModule();
+  for (const profile of [{ createHuggingFaceLatticeAdapter, LatticeProviderError, model: TEST_REVIEW_MODEL, paired: true },
+    { ...historical, model: "meta-llama/Llama-3.3-70B-Instruct:deepinfra", paired: true }]) {
+    const { createHuggingFaceLatticeAdapter, LatticeProviderError } = profile;
+    for (const method of ["verify", "certify"]) {
+      const request = method === "verify" ? minimalVerificationRequest() : minimalCertificationRequest();
+      const wire = method === "verify" ? acceptingVerificationWire(request)
+        : acceptingCertificationWire(request.certificateId, request.obligationIds);
+      let baselineBody;
+      for (let mask = 0; mask < 32; mask += 1) for (const emptyTools of [false, true]) {
+        let calls = 0, rawBody;
+        const metadata = Object.fromEntries(D32_NULL_REVIEW_FIELDS.filter((_field, index) => mask & (1 << index))
+          .map((field) => [field, null]));
+        const adapter = createHuggingFaceLatticeAdapter({ token: "test-only", fetchImpl: async (url, init) => {
+          calls += 1; rawBody = init.body;
+          assert.equal(url, TEST_REVIEW_URL);
+          const body = JSON.parse(rawBody);
+          strictReviewSchema(body, method === "verify" ? VERIFICATION_TOOL_NAME : CERTIFICATION_TOOL_NAME, profile.model);
+          return providerChoiceResponse({ finish_reason: "stop", message: {
+            role: "assistant", content: JSON.stringify(wire), ...metadata,
+            ...(emptyTools ? { tool_calls: [] } : {}),
+          } });
         } });
-      } });
-      if (mask === 0) {
-        const result = await adapter[method](request);
-        assert.equal(result.decision, "accept");
-      } else {
-        await assert.rejects(adapter[method](request), (error) => error instanceof LatticeProviderError
-          && error.code === "provider_malformed_response"
-          && error.qualificationSubtype === (Object.hasOwn(metadata, "function_call") ? "S05" : "S06"));
+        const observedPair = Object.keys(metadata).length === 2
+          && Object.hasOwn(metadata, "reasoning") && Object.hasOwn(metadata, "refusal");
+        if (mask === 0 || (profile.paired && observedPair)) {
+          const result = await adapter[method](request);
+          assert.equal(result.decision, "accept");
+        } else {
+          await assert.rejects(adapter[method](request), (error) => error instanceof LatticeProviderError
+            && error.code === "provider_malformed_response"
+            && error.qualificationSubtype === (Object.hasOwn(metadata, "function_call") ? "S05" : "S06"));
+        }
+        assert.equal(calls, 1); assert.equal(adapter.completionCapacity().used, 1);
+        if (baselineBody === undefined) baselineBody = rawBody;
+        assert.equal(rawBody, baselineBody, "response metadata cannot alter the strict provider request");
       }
-      assert.equal(calls, 1); assert.equal(adapter.completionCapacity().used, 1);
-      if (baselineBody === undefined) baselineBody = rawBody;
-      assert.equal(rawBody, baselineBody, "response metadata cannot alter the strict provider request");
     }
   }
 });
 
-test("active OVHcloud cannot enable the independently pinned Scaleway null exception", async () => {
+test("CoreWeave observed joint-null pair preserves content, diagnostic and private-stage boundaries", async (context) => {
+  // #473's n-n----- / unknown0 maps to exactly these two dictionary slots.
+  assert.deepEqual(LATTICE_PROVIDER_ENVELOPE_SHAPE_FIELDS, [
+    "reasoning", "tool_call_id", "refusal", "audio", "annotations", "name", "reasoning_content", "cache_control",
+  ]);
+  const observed = Object.freeze({ reasoning: null, refusal: null });
+  for (const method of ["verify", "certify"]) await context.test(method, async () => {
+    const request = method === "verify" ? minimalVerificationRequest() : minimalCertificationRequest();
+    const name = method === "verify" ? VERIFICATION_TOOL_NAME : CERTIFICATION_TOOL_NAME;
+    const wire = method === "verify" ? acceptingVerificationWire(request)
+      : acceptingCertificationWire(request.certificateId, request.obligationIds);
+    const base = { role: "assistant", content: JSON.stringify(wire), ...observed };
+    const tool = providerToolCall({ name, argumentsValue: JSON.stringify(wire) });
+    const partial = (missing) => Object.fromEntries(Object.entries(base).filter(([key]) => key !== missing));
+    const cases = [
+      ["reasoning alone", partial("refusal"), "S06"],
+      ["refusal alone", partial("reasoning"), "S06"],
+      ["null tools before metadata", { ...base, tool_calls: null }, "S02N"],
+      ["malformed tools before metadata", { ...base, tool_calls: {} }, "S02"],
+      ["two competing calls before metadata", { ...base, tool_calls: [tool, tool] }, "S04"],
+      ["legacy function before metadata", { ...base, function_call: null }, "S05"],
+      ["one competing call", { ...base, tool_calls: [tool] }, "S06"],
+      ["wrong assistant role", { ...base, role: "tool" }, "message_role"],
+      ["null content", { ...base, content: null }, "S06"],
+      ["strict content type without metadata", { role: "assistant", content: null }, "S07"],
+      ["empty content", { ...base, content: "" }, "content_empty"],
+      ["invalid JSON", { ...base, content: "{" }, "content_json"],
+      ["non-object JSON", { ...base, content: "[]" }, "content_shape"],
+      ["tool finish before metadata", base, "finish_reason", "tool_calls"],
+      ["length finish never accepted", base, "none", "length", "provider_output_limit"],
+    ];
+    for (const field of ["reasoning", "refusal"]) for (const value of ["", "PRIVATE", [], [null], {}, { private: true }, false, 0]) {
+      cases.push([`${field} substantive ${typeof value}`, { ...base, [field]: value }, "S06"]);
+    }
+    for (const field of [...LATTICE_PROVIDER_ENVELOPE_SHAPE_FIELDS.filter((field) => !Object.hasOwn(observed, field)), "unknown"]) {
+      cases.push([`${field} remains outside the pair`, { ...base, [field]: null }, "S06"]);
+    }
+    for (const [label, message, subtype, finish_reason = "stop", code = "provider_malformed_response"] of cases) {
+      let calls = 0;
+      const adapter = createHuggingFaceLatticeAdapter({ token: "local-fixture", observeQualificationEnvelopeShape: true,
+        fetchImpl: async (_url, init) => {
+          calls += 1;
+          strictReviewSchema(JSON.parse(init.body), name);
+          return providerChoiceResponse({ finish_reason, message });
+        } });
+      await assert.rejects(adapter[method](request), (error) => {
+        assert.equal(error.code, code, label);
+        assert.equal(error.qualificationSubtype, subtype, label);
+        assert.doesNotMatch(JSON.stringify(error) + error.message, /PRIVATE/u);
+        return true;
+      });
+      assert.equal(calls, 1, label);
+      assert.equal(adapter.completionCapacity().used, 1, label);
+    }
+    const malformed = (metadata) => createHuggingFaceLatticeAdapter({ token: "local-fixture",
+      fetchImpl: async () => providerChoiceResponse({ finish_reason: "stop", message: {
+        role: "assistant", content: "{}", ...metadata,
+      } }) });
+    const baseline = await malformed({})[method](request);
+    assert.notEqual(baseline.decision, "accept");
+    assert.deepEqual(await malformed(observed)[method](request), baseline, "wire decoder still rejects an incomplete verdict");
+    const negative = structuredClone(wire);
+    if (method === "verify") {
+      negative.d = 2;
+      negative.p[0].f = "100000000";
+    } else {
+      negative.d = 1;
+      negative.k[0] = false;
+      negative.i = [0];
+    }
+    const decisions = [];
+    for (const metadata of [{}, observed]) {
+      const adapter = createHuggingFaceLatticeAdapter({ token: "local-fixture",
+        fetchImpl: async () => providerChoiceResponse({ finish_reason: "stop", message: {
+          role: "assistant", content: JSON.stringify(negative), ...metadata,
+        } }) });
+      decisions.push(await adapter[method](request));
+      assert.equal(adapter.completionCapacity().used, 1);
+    }
+    assert.equal(decisions[0].decision, "reject");
+    assert.deepEqual(decisions[1], decisions[0], "nullable carrier cannot change an independent negative verdict");
+    // Matching public helper options cannot impersonate the private frozen production stage.
+    for (const emptyTools of [false, true]) {
+      let calls = 0;
+      const options = d32StrictRequestOptions(async () => {
+        calls += 1;
+        return providerChoiceResponse({ finish_reason: "stop", message: {
+          ...base, ...(emptyTools ? { tool_calls: [] } : {}),
+        } });
+      }, { schemaName: name, allowNullStoppedScalewayReviewMetadata: false });
+      await assert.rejects(requestHuggingFaceJson(options), (error) => error instanceof LatticeProviderError
+        && error.code === "provider_malformed_response");
+      assert.equal(calls, 1);
+    }
+  });
+});
+
+test("historical DeepInfra nullable review metadata supplies no alternative content or verdict", async () => {
+  const { createHuggingFaceLatticeAdapter, LatticeProviderError, requestHuggingFaceJson } = await historicalDeepInfraReviewModule();
+  for (const method of ["verify", "certify"]) {
+    const request = method === "verify" ? minimalVerificationRequest() : minimalCertificationRequest();
+    const name = method === "verify" ? VERIFICATION_TOOL_NAME : CERTIFICATION_TOOL_NAME;
+    const wire = method === "verify" ? acceptingVerificationWire(request)
+      : acceptingCertificationWire(request.certificateId, request.obligationIds);
+    const base = { role: "assistant", content: JSON.stringify(wire), reasoning: null, refusal: null };
+    const tool = providerToolCall({ name, argumentsValue: JSON.stringify(wire) });
+    for (const [changes, finish] of [
+      [{ reasoning: "" }, "stop"], [{ refusal: "declined" }, "stop"],
+      [{ audio: null }, "stop"], [{ unexpected: null }, "stop"],
+      [{ function_call: null }, "stop"], [{ tool_calls: null }, "stop"],
+      [{ tool_calls: [tool] }, "stop"], [{ tool_calls: [tool] }, "tool_calls"],
+      [{ role: "tool" }, "stop"], [{ content: null }, "stop"],
+      [{ content: "{" }, "stop"], [{}, "length"],
+    ]) {
+      const adapter = createHuggingFaceLatticeAdapter({ token: "local-fixture",
+        fetchImpl: async () => providerChoiceResponse({ finish_reason: finish, message: { ...base, ...changes } }) });
+      await assert.rejects(adapter[method](request), (error) => error instanceof LatticeProviderError);
+      assert.equal(adapter.completionCapacity().used, 1);
+    }
+    // A returned carrier may be valid while its fitted verdict fails the wire decoder.
+    const adapt = metadata => createHuggingFaceLatticeAdapter({ token: "local-fixture",
+      fetchImpl: async () => providerChoiceResponse({ finish_reason: "stop",
+        message: { role: "assistant", content: "{}", ...metadata } }) });
+    const withoutMetadata = await adapt({})[method](request);
+    assert.deepEqual(await adapt({ reasoning: null, refusal: null })[method](request), withoutMetadata);
+    assert.notEqual(withoutMetadata?.decision, "accept");
+    // The exported low-level request helper has no private production stage.
+    const options = d32StrictRequestOptions(async () => providerChoiceResponse({ finish_reason: "stop", message: base }),
+      { schemaName: name, allowNullStoppedScalewayReviewMetadata: false });
+    await assert.rejects(requestHuggingFaceJson(options), (error) => error.code === "provider_malformed_response");
+  }
+});
+
+test("active CoreWeave cannot enable the independently pinned Scaleway null exception", async () => {
   let calls = 0;
   for (const schemaName of [VERIFICATION_TOOL_NAME, CERTIFICATION_TOOL_NAME]) {
     await assert.rejects(requestHuggingFaceJson(d32StrictRequestOptions(async () => {
@@ -10941,4 +12566,207 @@ test("host-owned exact-source regeneration correction reaches the Worker adapter
     }
     assert.deepEqual(runs[0], runs[1], "qualification diagnostics cannot change calls, prompts or public outcomes");
   });
+});
+
+
+test("reanalysis feedback grounds prior atom IDs without carrying them into the replacement graph", async () => {
+  const runs = [];
+  for (const marked of [false, true]) {
+    const bodies = []; let analyses = 0, drafts = 0, reviews = 0;
+    const worker = createLatticeApiWorker({ fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body); bodies.push(body);
+      if (isAnalysisBody(body)) {
+        analyses += 1;
+        const wire = canaryAnalysisWire(body);
+        // Deliberately change the meaning at local atom index0 in the replacement.
+        const order = analyses === 1 ? [0, 1, 2] : [2, 0, 1];
+        wire.p[0][2] = order.map((position) => [1, 0, 1, [position]]);
+        return successfulProviderResponse(wire);
+      }
+      if (isCandidateBody(body)) {
+        drafts += 1;
+        return successfulProviderResponse(canaryCandidateFromProviderBody(body,
+          "A guest sets a blue notebook on the desk, reviews the first page, then shuts it."));
+      }
+      if (isVerificationBody(body)) {
+        reviews += 1;
+        const wire = canaryVerificationWire(body);
+        if (reviews === 1) {
+          wire.d = 1;
+          wire.g = VERIFICATION_SCHEMA.properties.failedGates.items.enum
+            .map((name) => ["sourceCoverage", "atomCoverage"].includes(name) ? "1" : "0").join("");
+          wire.p["0"].a = "112";
+          wire.p["0"].x = "110";
+          wire.p["0"].y = "110";
+        }
+        return successfulProviderResponse(wire);
+      }
+      const payload = inertModelPayload(body);
+      return successfulProviderResponse(acceptingCertificationWire(payload.certificateId, payload.obligationIds));
+    } });
+    const response = await worker.fetch(apiRequest(LATTICE_PRODUCTION_CANARY_REQUEST, { headers: marked
+      ? { [LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]: "v22" } : {} }), {
+      HF_TOKEN: "synthetic-token", [LATTICE_QUALIFICATION_EXPIRES_AT_BINDING]: "2099-09-17T12:00:00.000Z",
+    });
+    const result = await json(response);
+    assert.equal(response.status, 200);
+    assert.equal(result.result.status, "translated");
+    assert.deepEqual([analyses, drafts, reviews, bodies.length], [2, 2, 2, 7]);
+    const analysisBodies = bodies.filter(isAnalysisBody);
+    const initialDraft = inertModelPayload(bodies.filter(isCandidateBody)[0]);
+    const reanalysis = inertModelPayload(analysisBodies[1]);
+    const replacementDraft = inertModelPayload(bodies.filter(isCandidateBody)[1]);
+    const priorAtoms = initialDraft.analysis[1][0][5];
+    assert.deepEqual(reanalysis.documentLedger, []);
+    assert.deepEqual(reanalysis.reanalysisFeedback[2][0][1], [priorAtoms[2][0]]);
+    assert.deepEqual(reanalysis.reanalysisFeedback[2][0][8], priorAtoms.slice(0, 2).map(([id]) => id));
+    assert.deepEqual(reanalysis.reanalysisAtomEvidence,
+      [[initialDraft.analysis[1][0][0], priorAtoms.map((atom) => [atom[0], atom[5]])]]);
+    assert.match(analysisBodies[1].messages[0].content, /prior-review references only/u);
+    assert.equal(Object.hasOwn(reanalysis, "analysis"), false);
+    assert.equal(Object.hasOwn(reanalysis, "candidate"), false);
+    assert.equal(Object.hasOwn(reanalysis, "reanalysisPriorAnalysis"), false);
+    const newAtoms = replacementDraft.analysis[1][0][5];
+    assert.notEqual(priorAtoms[0][0], newAtoms[0][0]);
+    assert.notDeepEqual(priorAtoms[0][5], newAtoms[0][5]);
+    for (const body of bodies.filter((body) => body !== analysisBodies[1])) {
+      assert.equal(Object.hasOwn(inertModelPayload(body), "reanalysisAtomEvidence"), false);
+    }
+    assert.doesNotMatch(JSON.stringify(reanalysis.reanalysisAtomEvidence), /notebook|guest|desk|PRIVATE/u);
+    runs.push({ bodies, result });
+  }
+  assert.deepEqual(runs[0], runs[1], "observation does not alter old-reference grounding or the pipeline");
+});
+
+test("register-fit rejected retention reaches first regeneration without widening exact-copy correction", async (context) => {
+  for (const failureScope of ["batch", "passage"]) await context.test(failureScope, async () => {
+    const runs = [];
+    for (const marked of [false, true]) {
+      const bodies = [], normalized = []; let drafts = 0, verifies = 0;
+      const worker = createLatticeApiWorker({
+        runTextToLatticeImpl: (source, options) => runTextToLattice(source, { ...options,
+          adapter: { ...options.adapter, generate: (request) => {
+            if (request.regenerationFromReanalysis) normalized.push(request);
+            return options.adapter.generate(request);
+          } },
+        }),
+        fetchImpl: async (_url, init) => {
+          const body = JSON.parse(init.body); bodies.push(body);
+          if (isAnalysisBody(body)) return successfulProviderResponse(canaryAnalysisWire(body, { retain: true }));
+          if (isCandidateBody(body)) {
+            drafts += 1;
+            return successfulProviderResponse(canaryCandidateFromProviderBody(body, LATTICE_PRODUCTION_CANARY_TEXT.slice(0, -1)));
+          }
+          assert.equal(isVerificationBody(body), true, "a copied rewrite must not reach certification");
+          verifies += 1;
+          const wire = canaryVerificationWire(body, { retain: verifies === 1 });
+          wire.d = 1;
+          if (failureScope === "batch") wire.g = "00000000100";
+          else wire.p["0"].f = "000001000";
+          return successfulProviderResponse(wire);
+        },
+      });
+      const response = await worker.fetch(apiRequest(LATTICE_PRODUCTION_CANARY_REQUEST, { headers: marked
+        ? { [LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]: LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE } : {} }), {
+        HF_TOKEN: "synthetic-token", [LATTICE_QUALIFICATION_EXPIRES_AT_BINDING]: "2099-09-17T12:00:00.000Z",
+      });
+      const result = await json(response);
+      assert.equal(response.status, 200); assert.equal(result.result.status, "unable-to-attempt");
+      assert.equal(bodies.length, 6); assert.equal(drafts, 2); assert.equal(verifies, 2);
+      assert.equal(normalized.length, 1);
+      assert.equal(normalized[0].verification.available, true);
+      assert.equal(normalized[0].verification.passages[0].requiresPositiveConformance, true);
+      assert.equal(normalized[0].verification.passages[0].conformanceConfirmed, true);
+      assert.equal(normalized[0].verification.gates.registerFit, false);
+      assert.equal(normalized[0].analysis.passages[0].disposition, "rewrite");
+      const [initial, regenerated] = bodies.filter(isCandidateBody).map(inertModelPayload);
+      assert.equal(initial.regenerationFeedback, undefined);
+      assert.deepEqual(regenerated.requiredRewritePassagePositions, [0]);
+      assert.deepEqual(regenerated.regenerationFeedback, { retentionRegisterFitRejectedPassagePositions: [0] });
+      assert.equal(regenerated.regenerationFeedback.exactSourceCopyPassagePositions, undefined);
+      assert.equal(regenerated.regenerationFeedback.retentionNotConfirmedPassagePositions, undefined);
+      assert.match(bodies.filter(isCandidateBody)[1].messages[0].content, /prior batch or passage register-fit check failed/u);
+      for (const body of bodies) assert.ok(Buffer.byteLength(JSON.stringify(body)) < LATTICE_PROVIDER_REQUEST_BYTE_LIMIT);
+      if (marked) {
+        const h = LATTICE_QUALIFICATION_PIPELINE_DIAGNOSTIC_RESPONSE_HEADERS;
+        assert.equal(response.headers.get(h.structuralRetryReason), "register-fit");
+        assert.equal(response.headers.get(h.committedRetainOverride), "present");
+        assert.equal(response.headers.get(h.finalD14Comparison), "exact-source");
+      }
+      assert.doesNotMatch(JSON.stringify(result), /retentionRegisterFitRejected|regenerationFeedback/u);
+      runs.push({ bodies, result });
+    }
+    assert.deepEqual(runs[0], runs[1], "diagnostic observation does not change the committed context or retries");
+  });
+});
+
+test("register-fit rejection context survives existing protocol correction and still requires fresh acceptance", async (context) => {
+  for (const malformedFirst of [false, true]) await context.test(String(malformedFirst), async () => {
+    const runs = [];
+    for (const marked of [false, true]) {
+      const bodies = []; let drafts = 0, reviews = 0, certificates = 0;
+      const worker = createLatticeApiWorker({ fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body); bodies.push(body);
+        if (isAnalysisBody(body)) return successfulProviderResponse(canaryAnalysisWire(body, { retain: true }));
+        if (isCandidateBody(body)) {
+          drafts += 1;
+          if (drafts > 1) {
+            const p = inertModelPayload(body);
+            assert.deepEqual(p.regenerationFeedback, { retentionRegisterFitRejectedPassagePositions: [0] });
+            assert.equal(p.analysis[1][0][3], "rewrite");
+            assert.deepEqual(p.analysis[1][0].slice(7), [[], [], []]);
+            assert.equal(Object.hasOwn(p, "candidate"), false); assert.equal(Object.hasOwn(p, "verification"), false);
+            assert.deepEqual(body.response_format, { type: "json_object" }); assert.equal(body.max_tokens, 800);
+          }
+          if (drafts === 2 && malformedFirst) return successfulProviderResponse({});
+          return successfulProviderResponse(canaryCandidateFromProviderBody(body, drafts === 1
+            ? LATTICE_PRODUCTION_CANARY_TEXT.slice(0, -1)
+            : "A guest sets a blue notebook on the desk, reviews the first page, then shuts it."));
+        }
+        if (isVerificationBody(body)) {
+          reviews += 1; const wire = canaryVerificationWire(body, { retain: reviews === 1 });
+          if (reviews === 1) { wire.d = 1; wire.g = "00000000100"; }
+          return successfulProviderResponse(wire);
+        }
+        certificates += 1; const p = inertModelPayload(body);
+        return successfulProviderResponse(acceptingCertificationWire(p.certificateId, p.obligationIds));
+      } });
+      const response = await worker.fetch(apiRequest(LATTICE_PRODUCTION_CANARY_REQUEST, { headers: marked
+        ? { [LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]: LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE } : {} }), {
+        HF_TOKEN: "synthetic-token", [LATTICE_QUALIFICATION_EXPIRES_AT_BINDING]: "2099-09-17T12:00:00.000Z",
+      });
+      const result = await json(response);
+      assert.equal(response.status, 200); assert.equal(result.result.status, "translated");
+      assert.equal(drafts, malformedFirst ? 3 : 2); assert.equal(bodies.length, malformedFirst ? 8 : 7);
+      assert.equal(reviews, 2); assert.equal(certificates, 1);
+      for (const body of bodies) assert.ok(Buffer.byteLength(JSON.stringify(body)) < LATTICE_PROVIDER_REQUEST_BYTE_LIMIT);
+      assert.doesNotMatch(JSON.stringify(result), /retentionRegisterFitRejected|regenerationFeedback/u);
+      runs.push({ bodies, result });
+    }
+    assert.deepEqual(runs[0], runs[1]);
+  });
+});
+
+
+test("a disclosed generator is fixed for a whole request, including provider failure", async () => {
+  for (const [notice, selected] of [
+    [null, "deepinfra"],
+    ["qwen-deepinfra-coreweave-v1", "deepinfra"],
+    ["qwen-parasail-coreweave-v1", "parasail"],
+    ["unrecognized-notice", null],
+  ]) {
+    const models = [];
+    let admissions = 0;
+    const worker = createLatticeApiWorker({
+      admitTransformation: async (...args) => { admissions += 1; return allowTransformation(...args); },
+      fetchImpl: async (_url, init) => {
+        models.push(JSON.parse(init.body).model);
+        return new Response(null, { status: 503 });
+      },
+    });
+    const response = await worker.fetch(apiRequest(validPayload, { processingNotice: notice }), { HF_TOKEN: "test-token", VISITOR_COOKIE_SECRET: "test-secret" });
+    assert.equal(response.status, selected ? 502 : 400);
+    assert.equal(admissions, selected ? 1 : 0);
+    assert.deepEqual(models, selected ? ["Qwen/Qwen3-235B-A22B-Instruct-2507:" + selected] : []);
+  }
 });

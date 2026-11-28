@@ -37,8 +37,9 @@ export default function TextToLatticePage() {
               </>
             ) : (
               <>
-                <p>The interactive client’s availability follows the machine-checked release record for this build.</p>
-                <p>Text is submitted only after explicit confirmation through the same-origin <code>/api/lattice</code> capability. The server uses fixed DeepInfra-served Qwen and OVHcloud-served Llama roles through the Hugging Face router; hah.dev application code does not retain the source or result, write raw-content logs, or send content to analytics.</p>
+                <p>Text to Lattice is live for non-sensitive passages up to 700 words. On November 28, regular Firefox displayed the translation of a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including a final check of the complete translation. <a href="https://github.com/howardhayden/folio/pull/294">Firefox release evidence</a></p>
+                <p>Safari and Brave also completed a confirmed request and cleared the result on reload. Compare the wording with your original before relying on it.</p>
+                <p>The site owner accepts occasional provider refusals and limits ordinary use to 30 transformations globally and three per cooperating browser cookie jar per UTC day. After you confirm, Hugging Face routes your passage through OpenRouter to DeepInfra for drafting and CoreWeave for review. The hah.dev application keeps no copy of your source or result.</p>
                 <p><a href="/resume/#text-to-lattice">Use Text to Lattice</a></p>
               </>
             )}
@@ -73,7 +74,7 @@ export default function TextToLatticePage() {
             <p>{security.huggingFace.summary}</p>
             <ul>{security.huggingFace.protections.map((item) => <li key={item}>{item}</li>)}</ul>
             <p>{security.huggingFace.residualDisclosure}</p>
-            <h3>Hugging Face policies and documentation</h3>
+            <h3>Provider policies and documentation</h3>
             <ul>
               {security.huggingFace.sources.map((source) => (
                 <li key={source.url}><a href={source.url}>{source.label}</a></li>
@@ -96,7 +97,7 @@ export default function TextToLatticePage() {
             <dl className="paper-meta">
               <div className="paper-meta-item"><dt>Browser destination</dt><dd>Same-origin <code>POST /api/lattice</code>; no query string, redirect, or provider origin; one browser-owned API-scoped quota cookie</dd></div>
               <div className="paper-meta-item"><dt>Exact request</dt><dd><code>{"{text, requested_mode, schema_version: 1}"}</code>; requested mode is auto, operative, or experiential</dd></div>
-              <div className="paper-meta-item"><dt>Server-side roles</dt><dd>Qwen3-235B-A22B-Instruct-2507 generates through DeepInfra; Llama 3.3 70B Instruct verifies through OVHcloud; both are fixed through Hugging Face Inference Providers</dd></div>
+              <div className="paper-meta-item"><dt>Server-side roles</dt><dd>DeepInfra serves the fixed Qwen3-235B-A22B-Instruct-2507 generator. CoreWeave serves the Llama 3.3 70B Instruct verifier and certifier. Hugging Face routes both models through OpenRouter.</dd></div>
               <div className="paper-meta-item"><dt>Retention</dt><dd>No hah.dev application storage, raw-content logging, caching, queueing, or analytics for the source, prompts, candidates, or result</dd></div>
               <div className="paper-meta-item"><dt>Failure</dt><dd>Bounded machine-readable error; no browser retry and no provider or model fallback</dd></div>
             </dl>
@@ -106,10 +107,10 @@ export default function TextToLatticePage() {
               <div className="project-readme-copy">
                 <ul>{security.api.rules.map((item) => <li key={item}>{item}</li>)}</ul>
                 <dl className="paper-meta">
-                  <div className="paper-meta-item"><dt>Request deadline</dt><dd>240 seconds for the complete API request and client wait</dd></div>
+                  <div className="paper-meta-item"><dt>Request deadline</dt><dd>15 minutes for the API request and 20 minutes overall in the browser</dd></div>
                   <div className="paper-meta-item"><dt>Daily availability</dt><dd>30 accepted transformations globally per UTC day; 3 per ordinary persistent browser cookie jar per UTC day</dd></div>
                   <div className="paper-meta-item"><dt>Quota identity</dt><dd>One opaque, signed, HttpOnly cookie scoped to <code>/api/lattice</code> until the next UTC day; no submitted content, IP identity, or browser fingerprint</dd></div>
-                  <div className="paper-meta-item"><dt>Provider-call deadline</dt><dd>120 seconds for analysis, candidate, certification, and repair; 180 seconds for verification; 240 seconds for the complete API request</dd></div>
+                  <div className="paper-meta-item"><dt>Provider-call deadline</dt><dd>Five minutes for analysis, three minutes for verification and two minutes for drafting, certification and repair</dd></div>
                   <div className="paper-meta-item"><dt>Provider output ceilings</dt><dd>2,048 requested output tokens for analysis and verification; 800 for candidate and repair; 520 for certification; no provider call can request more than 2,048</dd></div>
                   <div className="paper-meta-item"><dt>Secret boundary</dt><dd>The Hugging Face token is an encrypted server-side Worker secret and never enters the browser or response</dd></div>
                   <div className="paper-meta-item"><dt>Correction boundary</dt><dd>A schema-correction or repair pass may call the same fixed role model within the pipeline budget; it never switches provider or model</dd></div>
@@ -117,7 +118,7 @@ export default function TextToLatticePage() {
                 </dl>
                 <p>{security.api.limitation}</p>
                 <ul>{security.api.sources.map((source) => <li key={source.url}><a href={source.url}>{source.label}</a></li>)}</ul>
-                <p>This text leaves hah.dev for external processing only after the visitor chooses Process with external service. Do not submit classified, controlled, privileged, export-controlled, operationally sensitive, or otherwise restricted information. Hugging Face, DeepInfra, OVHcloud, and their infrastructure process submitted content under their own policies. OVHcloud states that its standard synchronous AI Endpoints service does not store or reuse inputs and outputs or use them for model training; billing information is retained. Batch API storage is separate and is not used here. Reviewed public terms do not establish KV/prefix-cache behavior, exact metadata-retention periods, complete HF-to-provider geography, or private downstream terms. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.</p>
+                <p>Hugging Face, OpenRouter, DeepInfra and CoreWeave process this text. <a href="#text-to-lattice-privacy">Read how each service handles it.</a></p>
               </div>
             </details>
           </section>

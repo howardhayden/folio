@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
+import { relative, sep } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { verifyBrowserEvidenceAuthority, verifyReleaseStatusState, verifyServicePhaseTransport } from "../scripts/verify-text-to-lattice-release.mjs";
-import { projectDocuments } from "../app/content/projectDocuments.js";
+import { qualifiedFilesBelow, verifyBrowserEvidenceAuthority, verifyReleaseStatusState, verifyServicePhaseTransport } from "../scripts/verify-text-to-lattice-release.mjs";
+import { latticeReadingGuide, projectDocuments } from "../app/content/projectDocuments.js";
 
 const rootUrl = new URL("../", import.meta.url);
 const publicRoot = new URL("../public/documentation/text-to-lattice/", import.meta.url);
@@ -27,6 +29,16 @@ const [atlas, manifest, releaseRegister] = await Promise.all([
 ]);
 const releaseState = verifyReleaseStatusState(releaseRegister);
 
+async function qualificationHistory(currentDossier) {
+  if (!releaseRegister.authority.browserEvidenceSourceCarry) return currentDossier;
+  const appendix = "../release-evidence/text-to-lattice/qualification-history-2026-11-23.md";
+  assert.ok(currentDossier.includes(appendix), "readers can locate the dated qualification history");
+  const archived = await readBytes(sourceRoot, appendix);
+  assert.equal(digest(archived), "097d59a7779e108788e7d489a6f8123ae03dd92f3909792dc79ae4818a9e7593");
+  return archived.toString("utf8");
+}
+
+
 test("the documentation generator binds current remote evidence and preserves inactive browser-local evidence", async () => {
   const [builder, releaseVerifier] = await Promise.all([
     readText(rootUrl, "scripts/docs/build-text-to-lattice-documentation.mjs"),
@@ -35,10 +47,11 @@ test("the documentation generator binds current remote evidence and preserves in
   assert.match(builder, /productionSatisfiedGateIds = new Set\(\["GATE-02", "GATE-03", "GATE-06"\]\)/u);
   assert.match(builder, /"historical-inactive"/u);
   assert.match(builder, /"historicalInactiveRecord",[\s\S]{0,100}"activeCurrentEvidence",[\s\S]{0,100}"activeEvidence"/u);
-  assert.match(builder, /GATE-02 must bind the exact same-origin request, server-only secret, fixed Hugging Face router with fixed DeepInfra generator and OVHcloud review targets/u);
+  assert.match(builder, /GATE-02 must bind the exact same-origin request, server-only secret, fixed Hugging Face router with fixed DeepInfra generation and CoreWeave review through OpenRouter/u);
   assert.match(builder, /GATE-03 must keep the provider call, stage, response, limiter, cost, generic-proxy, retry, fallback/u);
   assert.match(builder, /GATE-06 must require one explicit canonical-browser setup-plus-content lifecycle/u);
   assert.match(builder, /verifyReleaseStatusState\(releaseRegister\)/u);
+  assert.match(builder, /verifyCoreWeaveReviewSelection\(releaseRegister\)/u);
   assert.match(builder, /"qualification-pending": "deployed-for-qualification"/u);
   assert.match(builder, /post-deployment verification only after GATE-02 and GATE-03 are satisfied in production/u);
   assert.match(builder, /deployed only for immediate canonical-browser qualification and is not qualified/u);
@@ -90,7 +103,7 @@ test("the atlas models the exact current remote phase without promoting historic
     "428 visitor_session_required",
     "intentional cookie clearing",
     "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
-    "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+    "meta-llama/Llama-3.3-70B-Instruct:coreweave",
     "no automatic retry",
     "provider or model fallback",
     "questions required to be empty",
@@ -118,12 +131,14 @@ test("the atlas models the exact current remote phase without promoting historic
   const historicalDisclosureThreat = atlas.historicalBrowserLocalSecurityModel.threats.find(({ id }) => id === "SEC-12");
   assert.ok(historicalDisclosureThreat.sourceIds.includes("SRC-LLAMA-LICENSE"));
   assert.ok(historicalDisclosureThreat.sourceIds.includes("SRC-LLAMA-AUP"));
+  // This held runtime correction requires fresh backend evidence; later phases require acceptance.
+  const expectedBackendStatus = () => "satisfied-in-production";
   assert.deepEqual(
     releaseRegister.gates.map(({ id, status }) => [id, status]),
     [
       ["GATE-01", "release-workflow-enforced"],
-      ["GATE-02", "satisfied-in-production"],
-      ["GATE-03", "satisfied-in-production"],
+      ["GATE-02", expectedBackendStatus("GATE-02")],
+      ["GATE-03", expectedBackendStatus("GATE-03")],
       ["GATE-04A", "accepted-residual-risk"],
       ["GATE-04B", "historical-inactive"],
       ["GATE-04C", "historical-inactive"],
@@ -157,6 +172,8 @@ test("the atlas models the exact current remote phase without promoting historic
     "deploymentEvidenceCheckedBeforeCapturesAt",
     "deploymentEvidenceCheckedAfterCapturesAt",
     "deploymentEvidenceUnchangedAcrossCaptures",
+    ...(releaseState.qualified && releaseRegister.authority.browserEvidence.qualificationExpiresAt === null
+      ? ["qualificationMode"] : []),
   ]);
   if (releaseState.qualified) {
     await verifyBrowserEvidenceAuthority(releaseRegister, releaseState);
@@ -175,7 +192,13 @@ test("the atlas models the exact current remote phase without promoting historic
     const gate = releaseRegister.gates.find((candidate) => candidate.id === id);
     assert.equal(gate.historicalInactiveRecord.status, "historical-inactive");
     assert.deepEqual(gate.historicalInactiveRecord.appliesToFields, ["currentEvidence", "evidence"]);
-    assert.match(gate.activeCurrentEvidence, /No retained production|have not been observed|remain unobserved|No canonical production/iu);
+    if (gate.status === "open-release-blocker") {
+      assert.equal(gate.acceptanceBasis, null);
+      assert.match(gate.activeCurrentEvidence, /No retained production|have not been observed|remain unobserved|No canonical production/iu);
+    } else if (gate.status === "satisfied-in-production") {
+      assert.equal(gate.acceptanceBasis, null);
+      assert.match([gate.activeCurrentEvidence, ...gate.activeEvidence].join(" "), /https:\/\/github\.com\/howardhayden\/folio\/actions\/runs\/\d+/u);
+    }
     assert.ok(gate.activeEvidence.length > 0);
     assert.doesNotMatch(`${gate.label} ${gate.requirement} ${gate.activeCurrentEvidence} ${gate.evidenceNeeded} ${gate.activeEvidence.join(" ")} ${gate.safeguards.join(" ")} ${gate.followUp} ${gate.rollbackCondition}`, /Turnstile|Siteverify|verify\.hah\.dev|WebGPU|WebLLM|\/api\/text-to-lattice\/lease|\blease\b|\battestation\b/iu);
   }
@@ -183,21 +206,22 @@ test("the atlas models the exact current remote phase without promoting historic
   assert.equal(atlas.historicalBrowserLocalSecurityModel.prePublicationGates.length, 8);
 });
 
-test("the qualification dossier leads with its current phase and retains verbatim dated held evidence", async () => {
-  const dossier = await readText(sourceRoot, "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md");
+test("the qualification dossier leads with the release decision and authenticates its dated evidence", async () => {
+  const current = await readText(sourceRoot, "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md");
   const heading = {
     held: /^# Text to Lattice release qualification — held/u,
     "qualification-pending": /^# Text to Lattice release qualification — qualification-pending/u,
     qualified: /^# Text to Lattice release qualification — qualified/u,
   }[releaseState.releasePhase];
-  assert.match(dossier, heading);
-  assert.ok(dossier.includes(`**Qualification date:** ${releaseRegister.revision}`));
-  const controllingPrefix = dossier.split("The complete pre-run430 held dossier follows verbatim as dated history.")[0];
+  assert.match(current, heading);
+  assert.ok(current.includes(`**Qualification date:** ${releaseRegister.revision}`));
+  const controllingPrefix = current.split("The complete held-parent dossier after the Safari result in run #510 follows as dated history.")[0];
   if (releaseState.qualificationPending) {
     assert.match(controllingPrefix, /not qualified|non-qualified/iu);
     assert.match(controllingPrefix, /canonical-browser qualification/iu);
     assert.match(controllingPrefix, /immediate held documentation-only rollback/iu);
   }
+  const dossier = await qualificationHistory(current);
   const heldDossierStart = dossier.indexOf("# Text to Lattice release qualification — held after backend qualification");
   assert.ok(heldDossierStart >= 0, "the prior held dossier stays readable as dated history");
   const heldDossier = dossier.slice(heldDossierStart);
@@ -215,7 +239,7 @@ test("the qualification dossier leads with its current phase and retains verbati
   assert.match(dossier, /__Secure-hah-lattice-api-visitor/u);
   assert.match(dossier, /30[^.]*globally per UTC day/iu);
   assert.match(dossier, /3[^.]*browser cookie jar per UTC day/iu);
-  assert.match(dossier, /Hugging Face[\s\S]{0,300}OVHcloud/iu);
+  assert.match(dossier, /Hugging Face[\s\S]{0,300}OpenRouter[\s\S]{0,300}DeepInfra/iu);
   assert.match(dossier, /no automatic retry/iu);
   assert.match(dossier, /no alternate provider or model fallback/iu);
   assert.match(dossier, /provider-managed[\s\S]{0,240}not byte/iu);
@@ -298,7 +322,7 @@ test("the qualification dossier leads with its current phase and retains verbati
   assert.match(dossier, /earlier bounded qualification,[\s\S]{0,100}run #154/iu);
   assert.match(dossier, /preceding bounded qualification,[\s\S]{0,100}run #152/iu);
   assert.match(dossier, /run #147[\s\S]{0,180}`43e70d05c1b5783ecf26f0b784541bfffa5217c1`[\s\S]{0,100}`5fca1bc272cfaf5ef16bce29f3c4d96d9ff741683aad3d6c24adf5c49a320b18`/iu);
-  assert.ok(dossier.includes(`**Artifact-set projection SHA-256:** \`${digest(JSON.stringify(canonicalJson(releaseRegister.artifactSet)))}\``));
+  assert.ok(current.includes(`**Artifact-set projection SHA-256:** \`${digest(JSON.stringify(canonicalJson(releaseRegister.artifactSet)))}\``));
   assert.match(dossier, /workflow run 34325228788[\s\S]{0,300}9ab26b95cc1f9a94697118c0fc20a849db8f6ad2/u);
   assert.match(dossier, /266db6b8264a0aa42ac16916ddf696554c846b239960e7d19fc002917d843950/u);
 });
@@ -438,8 +462,10 @@ test("interactive editions remain complete, self-contained, accessible, and exec
   const index = await readText(publicRoot, "index.html");
   if (releaseState.held) {
     assert.match(index, /held and documentation-only/iu);
-    assert.match(index, /<h2>Text to Lattice qualification<\/h2><p>The remote interactive client is held and documentation-only because GATE-06 remains open\./u);
-    assert.doesNotMatch(index, /<h2>Text to Lattice qualification<\/h2><p>The remote interactive client is held and documentation-only because GATE-02, GATE-03 and GATE-06 remain open\./u);
+    const blockers = releaseRegister.gates.filter(gate => gate.status === "open-release-blocker").map(gate => gate.id);
+    const open = new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(blockers).replace(", and ", " and ");
+    const agreement = blockers.length === 1 ? "remains" : "remain";
+    assert.ok(index.includes(`<h2>Text to Lattice qualification</h2><p>The remote interactive client is held and documentation-only because ${open} ${agreement} open.`));
     assert.match(index, /Required production qualification remains incomplete; current bounded evidence is recorded in the release register/u);
     assert.match(index, /Historical WebLLM, Turnstile, and lease records remain inactive/u);
   } else if (releaseState.qualificationPending) {
@@ -470,7 +496,7 @@ test("interactive editions remain complete, self-contained, accessible, and exec
     assert.match(artifact, /Backstage client\/server/u);
     assert.match(artifact, /POST \/api\/lattice/u);
     assert.match(artifact, /HF_TOKEN/u);
-    assert.match(artifact, /Hugging Face, DeepInfra and OVHcloud/u);
+    assert.match(artifact, /Hugging Face, OpenRouter, DeepInfra and CoreWeave/u);
     assert.match(artifact, /no automatic retry/iu);
     assert.match(artifact, /no alternate provider or model fallback/iu);
     assert.doesNotMatch(artifact, /Backstage browser-local/u);
@@ -495,14 +521,32 @@ test("interactive editions remain complete, self-contained, accessible, and exec
 });
 
 test("the static site preserves every exported documentation byte", async () => {
-  const filenames = (await readdir(publicRoot)).sort();
-  assert.equal(filenames.length, 14);
+  async function exportedFiles(base) {
+    const root = fileURLToPath(base);
+    const files = await qualifiedFilesBelow(root, "documentation");
+    return files.map((file) => relative(root, file).split(sep).join("/")).sort();
+  }
+
+  const filenames = await exportedFiles(publicRoot);
+  assert.deepEqual(await exportedFiles(siteRoot), filenames);
+  const nestedFiles = filenames.filter((name) => name.includes("/"));
+  assert.equal(filenames.length - nestedFiles.length, 16);
+  assert.ok(filenames.includes("reading-guide.json") && filenames.includes("evidence.html"));
+  if (releaseState.qualified) {
+    const directory = `browser-evidence/${releaseRegister.authority.browserEvidence.evidenceId}/`;
+    const canonical = (await readdir(new URL(directory, sourceRoot))).sort();
+    assert.equal(canonical.length, 5);
+    assert.deepEqual(nestedFiles.filter((name) => name.startsWith(directory)), canonical.map((name) => directory + name));
+  } else {
+    assert.deepEqual(nestedFiles, []);
+  }
   for (const filename of filenames) {
     const [published, staged] = await Promise.all([
       readBytes(publicRoot, filename),
       readBytes(siteRoot, filename),
     ]);
     assert.deepEqual(staged, published, `${filename} survives the public-to-site copy unchanged`);
+    if (filename.startsWith("browser-evidence/")) assert.deepEqual(published, await readBytes(sourceRoot, filename));
   }
 });
 
@@ -528,4 +572,120 @@ test("current phase-stream documentation binds terminal EOF and preserves defaul
   assert.equal(releaseRegister.priorDefaultJsonTransportBeforePhaseTelemetry.contentRequest.accept, "application/json");
   assert.match(atlas.historicalBoundary.currentArchitecture, /actual engine progress/u);
   assert.match(atlas.serviceBlueprint.stages[7].backstage, /terminal plus EOF/u);
+});
+
+
+test("preserved Parasail documentation distinguishes manual selection from dated standard-route evidence", async () => {
+  const dossier = await qualificationHistory(await readText(sourceRoot, "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"));
+  const preceding = "The complete preceding Parasail dossier follows verbatim as dated history.";
+  const boundary = "The complete preceding standard-generation dossier follows verbatim as dated history.";
+  assert.ok(dossier.indexOf(preceding) > 0);
+  assert.ok(dossier.indexOf(boundary) > dossier.indexOf(preceding));
+  const current = dossier.slice(dossier.indexOf(preceding) + preceding.length, dossier.indexOf(boundary));
+  assert.match(current, /DeepInfra remains the standard generator service/u);
+  assert.match(current, /Qwen\/Qwen3-235B-A22B-Instruct-2507:parasail/u);
+  assert.match(current, /no automatic retry and no alternate provider or model fallback/u);
+  assert.match(current, /Backend run 501 remains dated standard DeepInfra-generation evidence/u);
+  assert.match(current, /Firefox run 479 remains dated input-behavior evidence/u);
+  assert.match(current, /Neither establishes Parasail generation success/u);
+  assert.match(current, /actual backup service check must pass before interactive qualification/u);
+  assert.match(current, /retains inputs and outputs through generation and delivery/u);
+});
+
+
+test("historical Venice documentation preserves its route disclosures and dated evidence", async () => {
+  const dossier = await qualificationHistory(await readText(sourceRoot, "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"));
+  const boundary = "The complete preceding Parasail dossier follows verbatim as dated history.";
+  const offset = dossier.indexOf(boundary);
+  assert.ok(offset > 0);
+  const earlier = "The preceding Venice dossier is preserved as dated history.";
+  const start = dossier.indexOf(earlier);
+  assert.ok(start >= 0 && start < offset);
+  const current = dossier.slice(start + earlier.length, offset);
+  assert.match(current, /DeepInfra remains the standard generator service/u);
+  assert.match(current, /Parasail remains the previous manually selected backup/u);
+  assert.match(current, /Qwen\/Qwen3-235B-A22B-Instruct-2507:venice/u);
+  assert.match(current, /no automatic retry and no alternate provider or model fallback/u);
+  assert.match(current, /Backend run 501 remains dated standard DeepInfra-generation evidence/u);
+  assert.match(current, /Firefox run 479 remains dated input-behavior evidence/u);
+  assert.match(current, /Neither establishes Venice generation success/u);
+  assert.match(current, /The tier and compute partner for this Hugging Face route are unverified/u);
+  assert.match(current, /Venice and potentially a compute partner handle generation/u);
+  assert.match(current, /both actual native browser traces must pass/u);
+});
+
+test("Lattice reading paths resolve each subject and claim to visible documentation and original evidence", async () => {
+  const guide = JSON.parse(await readText(publicRoot, "reading-guide.json"));
+  const evidence = await readText(publicRoot, "evidence.html");
+  const subjects = new Map(guide.subjects.map((subject) => [subject.id, subject]));
+  const claims = new Map(guide.evidence.map((claim) => [claim.id, claim]));
+  const methodClaims = guide.evidence.filter((claim) => claim.subject === "lattice-method");
+  assert.equal(methodClaims.find((claim) => claim.id === "meaning-contract").kind, "editorial-illustration");
+  assert.ok(methodClaims.every((claim) => claim.sources.every((source) => new URL(source.url).hostname === "hah.dev")));
+  assert.deepEqual(guide.subjects, latticeReadingGuide.subjects);
+  assert.deepEqual([...subjects.keys()], ["lattice-method", "text-to-lattice-api"]);
+  assert.equal(digest(await readBytes(rootUrl, manifest.authority.readingGuideSource)), manifest.authority.readingGuideSourceSha256);
+  for (const claim of claims.values()) {
+    assert.ok(subjects.get(claim.subject).evidence.includes(claim.id));
+    assert.ok(evidence.includes(`id="${claim.id}"`));
+    for (const source of claim.sources) assert.ok(evidence.includes(`href="${source.url}"`));
+  }
+  for (const doc of guide.documents) {
+    const html = await readText(publicRoot, new URL(doc.htmlUrl).pathname.split("/").at(-1));
+    assert.ok(html.includes(doc.answer));
+    for (const section of doc.sections) {
+      assert.equal(section.url, `${doc.htmlUrl}#${section.id}`);
+      assert.ok(html.includes(`id="${section.id}"`));
+    }
+    for (const id of doc.evidence) {
+      assert.equal(claims.get(id).subject, doc.subject);
+      assert.ok(html.includes(`href="evidence.html#${id}"`));
+    }
+  }
+});
+
+test("the project and résumé explain the hosted service at their normal entry points", async () => {
+  const project = await readText(rootUrl, "site/projects/lattice/index.html");
+  const resume = await readText(rootUrl, "site/resume/index.html");
+  const method = project.indexOf('id="lattice-method-capabilities"');
+  const service = project.indexOf('id="text-to-lattice-api-capabilities"');
+  assert.ok(method !== -1 && service > method);
+  const capabilities = project.slice(service, project.indexOf('id="technologies"', service));
+  assert.match(capabilities, /protected quotations/u);
+  assert.match(capabilities, /review the source|revised wording again/u);
+  for (const claim of ["repair-and-outcomes", "browser-results"]) {
+    assert.ok(capabilities.includes(latticeReadingGuide.evidenceUrl + "#" + claim));
+  }
+  const fallback = resume.match(/id="project-readme-content-lattice">([\s\S]+?)<\/details>/u)?.[1] ?? "";
+  assert.match(fallback, /Qwen identifies what the passage says/u);
+  assert.match(fallback, /Llama compares that draft with the source/u);
+  assert.ok(fallback.includes('href="/projects/lattice/#text-to-lattice-api-capabilities"'));
+  if (releaseState.qualified) assert.match(resume, /One model drafts and another checks the meaning against your source/u);
+});
+
+test("the project links its edge controls to the same claims in HTML, Markdown and JSON", async () => {
+  const [project, markdown, guide] = await Promise.all([
+    readText(rootUrl, "site/projects/lattice/index.html"),
+    readText(rootUrl, "site/content/projects/lattice.md"),
+    readText(publicRoot, "reading-guide.json").then(JSON.parse),
+  ]);
+  assert.ok(project.includes(guide.introduction) && markdown.includes(guide.introduction));
+  assert.match(guide.introduction, /Cloudflare edge Workers run on demand/u);
+  const { anchor, title, claims } = guide.edgeArchitecture;
+  const start = project.indexOf(`id="${anchor}"`);
+  const end = project.indexOf('id="emphasis"');
+  assert.ok(start >= 0 && start < end);
+  const visible = project.slice(start, end);
+  assert.ok(visible.includes(title) && markdown.includes(title));
+  assert.deepEqual(claims.map(({ id }) => id), [
+    "edge-browser-policy", "admission-and-consent", "service-path", "edge-release-verification",
+  ]);
+  for (const claim of claims) {
+    const evidence = guide.evidence.find(({ id }) => id === claim.id);
+    assert.equal(evidence?.subject, "text-to-lattice-api");
+    const link = `${guide.evidenceUrl}#${claim.id}`;
+    for (const text of [claim.title, claim.summary, link]) {
+      assert.ok(visible.includes(text) && markdown.includes(text), claim.id);
+    }
+  }
 });

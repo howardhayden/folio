@@ -1,17 +1,22 @@
+/* global LATTICE_PROTECTED_SMOKE_GRANT */
 import { DurableObject } from "cloudflare:workers";
 
 import {
   LATTICE_TRANSFORMATION_CAPACITY_SCHEMA_VERSION,
   claimLatticeTransformation,
+  claimEnrolledLatticeReleaseSmoke,
+  isOperatorEndedQualification,
   isLatticeCapacityVisitorId,
   latticeTransformationStateExpiresAt,
 } from "./capacityPolicy.js";
 import {
   LATTICE_TRANSFORMATION_CAPACITY_INTERNAL_URL,
   LATTICE_TRANSFORMATION_VISITOR_HEADER,
+  LATTICE_RELEASE_SMOKE_INTERNAL_HEADER,
 } from "./capacityClient.js";
 
 const CAPACITY_STATE_KEY = "transformation-capacity-v1";
+const QUALIFICATION_EXCESS_KEY = "qualification-admissions-above-visitor-limit-v1";
 const RESPONSE_HEADERS = Object.freeze({
   "Cache-Control": "no-store",
   "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
@@ -20,8 +25,9 @@ const RESPONSE_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
 });
 
-function jsonResponse(value, status) {
-  return new Response(JSON.stringify(value), { status, headers: RESPONSE_HEADERS });
+function jsonResponse(value, status, enrolledSmoke = false) {
+  const headers = enrolledSmoke ? { ...RESPONSE_HEADERS, [LATTICE_RELEASE_SMOKE_INTERNAL_HEADER]: "1" } : RESPONSE_HEADERS;
+  return new Response(JSON.stringify(value), { status, headers });
 }
 
 export class LatticeTransformationBudget extends DurableObject {
@@ -38,24 +44,40 @@ export class LatticeTransformationBudget extends DurableObject {
     }
 
     let outcome;
+    let enrolledSmoke = false;
     await this.ctx.storage.transaction(async (transaction) => {
+      const ledger = await transaction.get([CAPACITY_STATE_KEY, QUALIFICATION_EXCESS_KEY]);
+      const now = Date.now();
       outcome = claimLatticeTransformation(
-        await transaction.get(CAPACITY_STATE_KEY),
-        { now: Date.now(), visitorId },
+        ledger.get(CAPACITY_STATE_KEY),
+        { now, visitorId },
+        {
+          operatorEnded: isOperatorEndedQualification(this.env),
+          storedQualificationExcess: ledger.get(QUALIFICATION_EXCESS_KEY),
+        },
       );
+      enrolledSmoke = outcome.result.scope === "global-day"
+        && request.headers.get(LATTICE_RELEASE_SMOKE_INTERNAL_HEADER) === "1"
+        && typeof LATTICE_PROTECTED_SMOKE_GRANT === "string"
+        && await claimEnrolledLatticeReleaseSmoke(transaction, visitorId, now, LATTICE_PROTECTED_SMOKE_GRANT);
       if (outcome.stateChanged) {
         await transaction.put(CAPACITY_STATE_KEY, outcome.state);
+      }
+      if (outcome.qualificationExcess) {
+        await transaction.put(QUALIFICATION_EXCESS_KEY, outcome.qualificationExcess);
+      }
+      if (outcome.stateChanged || outcome.qualificationExcess) {
         await this.ctx.storage.setAlarm(
           latticeTransformationStateExpiresAt(outcome.state),
         );
       }
     });
     if (!outcome) throw new Error("The transformation-capacity transaction did not run.");
-    if (outcome.result.allowed) {
+    if (outcome.result.allowed || enrolledSmoke) {
       return jsonResponse({
         allowed: true,
         schema_version: LATTICE_TRANSFORMATION_CAPACITY_SCHEMA_VERSION,
-      }, 200);
+      }, 200, enrolledSmoke);
     }
     return jsonResponse({
       allowed: false,
@@ -70,9 +92,10 @@ export class LatticeTransformationBudget extends DurableObject {
       const storedState = await transaction.get(CAPACITY_STATE_KEY);
       const expiresAt = latticeTransformationStateExpiresAt(storedState);
       if (expiresAt === null) {
+        await transaction.delete(QUALIFICATION_EXCESS_KEY);
         await this.ctx.storage.deleteAlarm();
       } else if (expiresAt <= Date.now()) {
-        await transaction.delete(CAPACITY_STATE_KEY);
+        await transaction.delete([CAPACITY_STATE_KEY, QUALIFICATION_EXCESS_KEY]);
         await this.ctx.storage.deleteAlarm();
       } else {
         await this.ctx.storage.setAlarm(expiresAt);

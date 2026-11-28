@@ -10,7 +10,8 @@ import {
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { verifyReleaseStatusState, verifyServicePhaseTransport } from "../verify-text-to-lattice-release.mjs";
+import { latticeReadingGuide, projectDocuments } from "../../app/content/projectDocuments.js";
+import { verifyReleaseStatusState, verifyServicePhaseTransport, verifyCoreWeaveReviewSelection, verifyParasailGenerationSelection, verifyVeniceGenerationSelection, verifyStandardGenerationResumption } from "../verify-text-to-lattice-release.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const projectRoot = resolve(dirname(scriptPath), "../..");
@@ -148,7 +149,8 @@ function validateLifecycleGateContract(productionBoundaryGate, providerCapacityG
     /VISITOR_COOKIE_SECRET/u,
     /__Secure-hah-lattice-api-visitor/u,
     /fixed Hugging Face router/iu,
-    /DeepInfra-qualified Qwen generator and OVHcloud-qualified Llama verifier\/certifier targets/iu,
+    /OpenRouter/u,
+    /DeepInfra-qualified Qwen generator and CoreWeave-qualified Llama verifier\/certifier targets/iu,
     /Cache-Control: no-store/iu,
     /no application content storage or logging/iu,
     /no automatic retry/iu,
@@ -158,7 +160,7 @@ function validateLifecycleGateContract(productionBoundaryGate, providerCapacityG
   ];
   if (productionBoundaryGate.label !== "Remote API origin, secret, and privacy boundary"
     || gate02Required.some((pattern) => !pattern.test(gate02ActiveBoundary))) {
-    fail("release gate GATE-02 must bind the exact same-origin request, server-only secret, fixed Hugging Face router with fixed DeepInfra generator and OVHcloud review targets, restrictive CSP, application nonretention, bounded no-store errors, and no retry or fallback.");
+    fail("release gate GATE-02 must bind the exact same-origin request, server-only secret, fixed Hugging Face router with fixed DeepInfra generation and CoreWeave review through OpenRouter, restrictive CSP, application nonretention, bounded no-store errors, and no retry or fallback.");
   }
 
   const gate03ActiveBoundary = [
@@ -182,14 +184,15 @@ function validateLifecycleGateContract(productionBoundaryGate, providerCapacityG
     /(?:without refund|never refunded)/iu,
     /no IP address/iu,
     /browser fingerprint/iu,
-    /analysis, candidate, certification, and repair calls have 120-second ceilings; verification has a 180-second ceiling/iu,
-    /240-second (?:whole-|outer )?request/iu,
+    /analysis calls have a 300-second ceiling/iu,
+    /900-second (?:whole-|outer )?request/iu,
     /32 provider calls/iu,
-    /960/iu,
+    /64 provider calls/iu,
+    /1,920/iu,
     /(?:2,048-token verifier|verifier (?:stage )?maximum[^.]*2,048 tokens|verification[^.]*2,048-token)/iu,
     /520-token certifier/iu,
-    /requested-output exposure[^.]*65,536(?: requested output tokens)? per admitted request/iu,
-    /requested-output exposure[^.]*1,966,080(?: requested output tokens)? (?:global(?:ly)?|across[^.]*global)[^.]*UTC day/iu,
+    /requested-output exposure[^.]*131,072(?: requested output tokens)? per admitted request/iu,
+    /requested-output exposure[^.]*3,932,160(?: requested output tokens)? (?:global(?:ly)?|across[^.]*global)[^.]*UTC day/iu,
     /path-scoped (?:Worker )?rate limiter/iu,
     /response (?:bytes|size)/iu,
     /provider (?:quota|rate|retention|availability|cost)/iu,
@@ -440,7 +443,7 @@ function validateAtlas(data) {
   for (const required of [
     "/api/lattice",
     "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
-    "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+    "meta-llama/Llama-3.3-70B-Instruct:coreweave",
     "HF_TOKEN",
     "VISITOR_COOKIE_SECRET",
     "__Secure-hah-lattice-api-visitor",
@@ -554,6 +557,10 @@ function validateReleaseGateProjection(data, releaseRegister) {
     fail("release register format is unsupported.");
   }
   const releaseState = verifyReleaseStatusState(releaseRegister);
+  verifyCoreWeaveReviewSelection(releaseRegister);
+  verifyParasailGenerationSelection(releaseRegister);
+  verifyVeniceGenerationSelection(releaseRegister);
+  verifyStandardGenerationResumption(releaseRegister);
   if (releaseRegister.revision !== data.revision) {
     fail("documentation atlas and release register revisions must match.");
   }
@@ -626,27 +633,27 @@ function validateReleaseGateProjection(data, releaseRegister) {
     || activeCapability?.admission?.usesIpAddress !== false
     || activeCapability?.admission?.usesBrowserFingerprint !== false
     || activeCapability?.admission?.storesSubmittedContentOrResult !== false
-    || activeCapability?.admission?.maximumProviderCallsPerAdmittedRequest !== 32
-    || activeCapability?.admission?.maximumProviderCallsFromAdmittedRequestsPerUtcDay !== 960
+    || activeCapability?.admission?.maximumProviderCallsPerAdmittedRequest !== 64
+    || activeCapability?.admission?.maximumProviderCallsFromAdmittedRequestsPerUtcDay !== 1_920
     || activeProvider?.endpoint !== "https://router.huggingface.co/v1/chat/completions"
     || activeProvider?.verificationEndpoint !== "https://router.huggingface.co/v1/chat/completions"
-    || activeProvider?.verificationRequestModel !== "meta-llama/Llama-3.3-70B-Instruct:ovhcloud"
+    || activeProvider?.verificationRequestModel !== "meta-llama/Llama-3.3-70B-Instruct:coreweave"
     || activeProvider?.certificationEndpoint !== "https://router.huggingface.co/v1/chat/completions"
-    || activeProvider?.certificationRequestModel !== "meta-llama/Llama-3.3-70B-Instruct:ovhcloud"
+    || activeProvider?.certificationRequestModel !== "meta-llama/Llama-3.3-70B-Instruct:coreweave"
     || activeProvider?.verificationResponseFormat !== "json_schema"
     || activeProvider?.verificationSchemaStrict !== true
     || activeProvider?.certificationResponseFormat !== "json_schema"
     || activeProvider?.certificationSchemaStrict !== true
     || activeProvider?.generatorModel !== "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra"
-    || activeProvider?.verifierModel !== "meta-llama/Llama-3.3-70B-Instruct:ovhcloud"
+    || activeProvider?.verifierModel !== "meta-llama/Llama-3.3-70B-Instruct:coreweave"
     || JSON.stringify(activeProvider?.stageCallTimeoutsMs) !== JSON.stringify({
-      analysis: 120_000,
+      analysis: 300_000,
       candidate: 120_000,
       verification: 180_000,
       certification: 120_000,
       repair: 120_000,
     })
-    || activeProvider?.maximumCallTimeoutMs !== 180_000
+    || activeProvider?.maximumCallTimeoutMs !== 300_000
     || JSON.stringify(activeProvider?.stageMaximumOutputTokens) !== JSON.stringify({
       analysis: 2_048,
       candidate: 800,
@@ -655,10 +662,10 @@ function validateReleaseGateProjection(data, releaseRegister) {
       repair: 800,
     })
     || activeProvider?.maximumRequestedOutputTokensPerCall !== 2_048
-    || activeProvider?.maximumRequestedOutputTokensPerAdmittedRequest !== 65_536
-    || activeProvider?.maximumRequestedOutputTokensFromAdmittedRequestsPerUtcDay !== 1_966_080
+    || activeProvider?.maximumRequestedOutputTokensPerAdmittedRequest !== 131_072
+    || activeProvider?.maximumRequestedOutputTokensFromAdmittedRequestsPerUtcDay !== 3_932_160
     || activeProvider?.maximumRequestedOutputTokensFromOneCooperatingBrowserCookieJarPerUtcDay
-      !== 196_608
+      !== 393_216
     || activeProvider?.revisionStatus !== "provider-managed-not-byte-pinned"
     || activeProvider?.historicalByteEquivalenceEstablished !== false
     || activeCapability?.automaticRetry !== false
@@ -782,7 +789,7 @@ function humanLabel(value) {
 
 function lifecycleGateNarrative(productionLifecycleGate) {
   if (productionLifecycleGate.status === "satisfied-in-production") {
-    return "GATE-06 records current canonical-browser evidence for one deliberately confirmed bodyless content-free same-origin POST /api/lattice setup followed after its accepted 204 under the same origin-wide Web Lock by exactly one content-bearing POST /api/lattice, a non-error remote result through the fixed Qwen generator and Llama verifier, bounded no-store handling, no automatic retry or alternate provider or model fallback, and a sanitized hah.dev application privacy trace. That evidence acknowledges the submitted body as an intentional transmission and does not claim control over Hugging Face, DeepInfra, OVHcloud, or their infrastructure retention. A later route, setup, cookie, Web Lock, model, provider, response, cache, persistence, telemetry, or lifecycle drift reopens the blocker and restores held documentation-only publication.";
+    return "GATE-06 records current canonical-browser evidence for one deliberately confirmed bodyless content-free same-origin POST /api/lattice setup followed after its accepted 204 under the same origin-wide Web Lock by exactly one content-bearing POST /api/lattice, a non-error remote result through the fixed Qwen generator and Llama verifier, bounded no-store handling, no automatic retry or alternate provider or model fallback, and a sanitized hah.dev application privacy trace. That evidence acknowledges the submitted body as an intentional transmission and does not claim control over Hugging Face, OpenRouter, DeepInfra, CoreWeave, or their infrastructure retention. A later route, setup, cookie, Web Lock, model, provider, response, cache, persistence, telemetry, or lifecycle drift reopens the blocker and restores held documentation-only publication.";
   }
   if (productionLifecycleGate.status === "post-deployment-verification") {
     return "The interactive client is deployed only for immediate canonical-browser qualification and is not qualified. GATE-02 and GATE-03 carry current production evidence; GATE-06 remains in post-deployment verification until the required structured browser evidence passes. Any failed, incomplete, or delayed qualification requires immediate rollback to the held documentation-only artifact.";
@@ -794,13 +801,20 @@ function sourceMapFor(data) {
   return new Map(data.sources.map((source) => [source.id, source]));
 }
 
+function reviewedSourceUrl(source) {
+  if (source.url === "https://github.com/howardhayden/lattice" || source.url?.startsWith("https://github.com/howardhayden/lattice/")) return null;
+  return source.url ?? "https://github.com/howardhayden/folio/blob/784cc7c62f20a073986bae09a174ca688fb6608f/" + source.path;
+}
+
 function markdownSourceRegister(data) {
   return [
     "## Source register",
     "",
-    ...data.sources.flatMap((source) => [
-      `- **${source.id} — ${source.label}:** ${source.url ? `[Reviewed source](${source.url})` : `\`${source.path}\``}`,
-    ]),
+    ...data.sources.map((source) => {
+      const url = reviewedSourceUrl(source);
+      const citation = url ? `[${source.path ?? "Reviewed source"}](${url})` : "Owner repository reference (restricted access)";
+      return `- **${source.id} — ${source.label}** ${citation}`;
+    }),
     "",
   ];
 }
@@ -814,9 +828,16 @@ function markdownFrontmatter(data, title) {
     `generator: ${data.authority.builder}`,
     "---",
     "",
-    "<!-- Generated file. Edit the authoritative JSON register, then run the builder. -->",
+    "<!-- The reading guide comes from app/content/projectDocuments.js. The full technical reference comes from the documentation atlas. -->",
     "",
   ];
+}
+
+function markdownReadingGuide(id) {
+  const item = readingDocuments.find((entry) => entry.id === id);
+  const records = item.sections.map(({ label, url }) => `[${label}](${url})`).join(" · ");
+  return ["", item.answer, "", records, "", evidenceLinks(item.evidence, true), "",
+    `[Reading guide (JSON)](${latticeReadingGuide.jsonUrl})`, "", "<details>", "<summary>Full technical reference</summary>", ""];
 }
 
 function markdownAuthority(data) {
@@ -827,7 +848,7 @@ function markdownAuthority(data) {
     "",
     data.authority.changePolicy,
     "",
-    data.authority.exportPolicy,
+    "The technical reference is generated from the atlas. The editorial overview and cited examples come from app/content/projectDocuments.js.",
     "",
   ];
 }
@@ -936,6 +957,7 @@ tbody th { color: var(--red); }
 .js .no-script { display: none; }
 .site-footer { padding: 1.5rem max(1rem, calc((100vw - 76rem) / 2)); border-top: 1px solid var(--line); color: var(--muted); }
 .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+.reference > summary { padding: 1rem; font-weight: 600; cursor: pointer; } .panel article + article { border-top: 1px solid currentColor; margin-top: 1.5rem; padding-top: 1rem; }
 @media (max-width: 42rem) { main { width: min(100% - 1rem, 76rem); } .toolbar { grid-template-columns: 1fr; } .panel { padding: 1rem; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { * { box-shadow: none !important; } .panel, .record, .index-card, .toolbar, .table-wrap, .radar-wrap, .overview-wrap, .boundary-list li { border-color: CanvasText; } .radar-ring, .radar-axis, .radar-shape, .overview-line, .overview-node { stroke: CanvasText; } .radar-shape, .overview-node { fill: Canvas; } .radar-point { fill: CanvasText; stroke: Canvas; } .overview-title, .overview-caption { fill: CanvasText; } }
@@ -970,13 +992,31 @@ const interactionScript = `
     });
     if (status) status.textContent = count + " of " + records.length + " records visible.";
   };
+  function clearFilters() {
+    if (search) search.value = "";
+    filters.forEach(function (filter) { filter.value = ""; });
+    apply();
+  }
+  function revealRecord() {
+    var target = document.getElementById(window.location.hash.slice(1));
+    if (!target) return;
+    var record = target.closest("[data-record]");
+    if (record && record.hidden) clearFilters();
+    for (var node = target; node; node = node.parentElement) {
+      if (node.tagName === "DETAILS") node.open = true;
+    }
+  }
+  revealRecord();
+  window.addEventListener("hashchange", revealRecord);
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href^='#']");
+    if (link && link.hash === window.location.hash) revealRecord();
+  });
   if (search) search.addEventListener("input", apply);
   filters.forEach(function (filter) { filter.addEventListener("change", apply); });
   var reset = root.querySelector("[data-reset]");
   if (reset) reset.addEventListener("click", function () {
-    if (search) search.value = "";
-    filters.forEach(function (filter) { filter.value = ""; });
-    apply();
+    clearFilters();
     if (search) search.focus();
   });
   var setExpanded = function (expanded) {
@@ -1017,6 +1057,7 @@ const interactionScript = `
 function navigation(current) {
   const items = [
     ["index", "index.html", "Documentation"],
+    ["evidence", "evidence.html", "Evidence"],
     ["concept", "lattice-concept-map.html", "Concept map"],
     ["skill", "lattice-skill-map.html", "System skill map"],
     ["blueprint", "text-to-lattice-service-blueprint.html", "Service blueprint"],
@@ -1025,15 +1066,45 @@ function navigation(current) {
   return items.map(([id, href, label]) => `<a href="${href}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("");
 }
 
+const readingDocuments = latticeReadingGuide.documents.map((item) => {
+  const { htmlUrl, markdownUrl, title } = projectDocuments.find(({ id }) => id === item.id);
+  return { ...item, title, htmlUrl, markdownUrl, sections: item.sections.map((section) => ({ ...section, url: htmlUrl + "#" + section.id })) };
+});
+
+function evidenceLinks(ids, markdown = false) {
+  return ids.map((id) => {
+    const item = latticeReadingGuide.evidence.find((entry) => entry.id === id);
+    return markdown ? `[${item.title}](${latticeReadingGuide.evidenceUrl}#${id})`
+      : `<a href="evidence.html#${id}">${escapeHtml(item.title)}</a>`;
+  }).join(" · ");
+}
+
+function readingOverview(document) {
+  const links = document.sections.map(({ id, label }) => `<a href="#${id}">${escapeHtml(label)}</a>`).join(" · ");
+  return `<section class="panel" aria-labelledby="reading-heading"><h2 id="reading-heading">Follow the example</h2><p>${links}</p><h3>Evidence</h3><p>${evidenceLinks(document.evidence)}</p></section>`;
+}
+
+function evidenceHtml(data) {
+  const sections = latticeReadingGuide.subjects.map((subject) => {
+    const rows = latticeReadingGuide.evidence.filter((entry) => entry.subject === subject.id).map((entry) =>
+      `<article id="${entry.id}"><h3>${escapeHtml(entry.title)}</h3><p>${escapeHtml(entry.observation)}</p><ul>${entry.sources.map(({ label, url }) => `<li><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></li>`).join("")}</ul></article>`).join("");
+    return `<section class="panel" id="${subject.id}"><h2>${escapeHtml(subject.name)}</h2>${rows}</section>`;
+  }).join("");
+  return htmlPage(data, { title: "Lattice evidence", description: "Compare a wording illustration and the published method with direct evidence from the hosted API.", current: "evidence", interactive: false,
+    content: sections + htmlTerms() });
+}
+
 function htmlPage(data, { title, description, current, content, interactive = true }) {
   const pageFiles = new Map([
     ["index", ["index.html", null]],
+    ["evidence", ["evidence.html", null]],
     ["concept", ["lattice-concept-map.html", "LATTICE-CONCEPT-MAP.md"]],
     ["skill", ["lattice-skill-map.html", "LATTICE-SKILL-MAP.md"]],
     ["blueprint", ["text-to-lattice-service-blueprint.html", "TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md"]],
     ["security", ["text-to-lattice-security-model.html", "TEXT-TO-LATTICE-SECURITY-MODEL.md"]],
   ]);
   const [htmlFilename, markdownFilename] = pageFiles.get(current) ?? fail(`unknown HTML page kind ${current}.`);
+  const document = readingDocuments.find((item) => item.htmlUrl === publicBaseUrl + htmlFilename);
   const alternate = markdownFilename
     ? `<link rel="alternate" type="text/markdown" href="${publicBaseUrl}${markdownFilename}">\n`
     : "";
@@ -1042,23 +1113,24 @@ function htmlPage(data, { title, description, current, content, interactive = tr
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="${escapeHtml(description)}">
+<meta name="description" content="${escapeHtml(document?.answer ?? description)}">
 <meta name="theme-color" content="#ffffff">
 <meta name="generator" content="${escapeHtml(data.authority.builder)}">
 <link rel="canonical" href="${publicBaseUrl}${htmlFilename}">
+<link rel="alternate" type="application/json" href="${latticeReadingGuide.jsonUrl}">
 ${alternate}<title>${escapeHtml(title)} · Lattice documentation</title>
 <style>${commonCss}</style>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to documentation</a>
 <header class="site-header">
-  <p class="eyebrow">Lattice technical record · revision ${escapeHtml(data.revision)}</p>
+  <p><a href="${latticeReadingGuide.projectUrl}">Lattice project</a></p>
   <h1>${escapeHtml(title)}</h1>
-  <p class="lede">${escapeHtml(description)}</p>
+  <p class="lede">${escapeHtml(document?.answer ?? description)}</p>
   <nav class="doc-nav" aria-label="Lattice documentation navigation">${navigation(current)}</nav>
 </header>
-<main id="main">${content}</main>
-<footer class="site-footer"><p>One authoritative register · deterministic Markdown and HTML · authored documentation follows hah.dev portfolio-content terms · executable shell retains source-component terms · the separately licensed RSR profile is not reproduced</p></footer>
+<main id="main">${document ? readingOverview(document) + `<details class="reference" id="technical-reference"><summary>Full technical reference</summary>${content}</details>` : content}</main>
+<footer class="site-footer"><p><a href="reading-guide.json">Reading guide (JSON)</a> · <a href="documentation-atlas.json">Technical atlas (JSON)</a> · <a href="artifact-manifest.json">Artifact manifest</a></p></footer>
 ${interactive ? `<script>${interactionScript}</script>` : ""}
 </body>
 </html>
@@ -1067,11 +1139,12 @@ ${interactive ? `<script>${interactionScript}</script>` : ""}
 
 function htmlSources(data, sourceIds = data.sources.map((source) => source.id)) {
   const sources = sourceMapFor(data);
-  const items = sourceIds.map((id) => sources.get(id)).filter(Boolean).map((source) => (
-    source.url
-      ? `<li><strong>${escapeHtml(source.id)} — ${escapeHtml(source.label)}:</strong> <a href="${escapeHtml(source.url)}">Reviewed source</a></li>`
-      : `<li><strong>${escapeHtml(source.id)} — ${escapeHtml(source.label)}:</strong> <code>${escapeHtml(source.path)}</code></li>`
-  )).join("");
+  const items = sourceIds.map((id) => sources.get(id)).filter(Boolean).map((source) => {
+    const url = reviewedSourceUrl(source);
+    const citation = url ? `<a href="${escapeHtml(url)}">${escapeHtml(source.path ?? "Reviewed source")}</a>`
+      : "Owner repository reference (restricted access)";
+    return `<li id="${escapeHtml(source.id.toLowerCase())}"><strong>${escapeHtml(source.id)} — ${escapeHtml(source.label)}</strong> ${citation}</li>`;
+  }).join("");
   return `<section class="panel" aria-labelledby="sources-heading"><h2 id="sources-heading">Source register</h2><ul class="source-list">${items}</ul></section>`;
 }
 
@@ -1081,7 +1154,7 @@ function htmlAuthority(data) {
   <h2 id="authority-heading">Authority stays typed</h2>
   <p>${escapeHtml(data.authority.claimBoundary)}</p>
   <p>${escapeHtml(data.authority.changePolicy)}</p>
-  <p>${escapeHtml(data.authority.exportPolicy)}</p>
+  <p>The atlas supplies the technical reference. The editorial guide and its sources are listed in the <a href="artifact-manifest.json">artifact manifest</a>.</p>
 </section>`;
 }
 
@@ -1149,6 +1222,7 @@ function conceptMarkdown(data) {
   const lines = [
     ...markdownFrontmatter(data, "Lattice concept and ecosystem map"),
     "# Lattice concept and ecosystem map",
+    ...markdownReadingGuide("lattice-concept-map"),
     "",
     map.description,
     "",
@@ -1205,7 +1279,7 @@ function conceptMarkdown(data) {
     ...markdownSourceRegister(data),
     ...markdownTerms(),
   );
-  return `${lines.join("\n").trimEnd()}\n`;
+  return `${lines.join("\n").trimEnd()}\n\n</details>\n`;
 }
 
 function conceptHtml(data) {
@@ -1268,6 +1342,7 @@ function skillMarkdown(data) {
   const lines = [
     ...markdownFrontmatter(data, "Lattice system skill map"),
     "# Lattice system skill map",
+    ...markdownReadingGuide("lattice-skill-map"),
     "",
     `> **System evidence, never human proficiency.** ${skillMap.methodNote}`,
     "",
@@ -1318,7 +1393,7 @@ function skillMarkdown(data) {
     ...markdownSourceRegister(data),
     ...markdownTerms(),
   );
-  return `${lines.join("\n").trimEnd()}\n`;
+  return `${lines.join("\n").trimEnd()}\n\n</details>\n`;
 }
 
 function radarSvg(skillMap) {
@@ -1394,6 +1469,7 @@ function blueprintMarkdown(data) {
   const lines = [
     ...markdownFrontmatter(data, "Text to Lattice service blueprint"),
     "# Text to Lattice service blueprint",
+    ...markdownReadingGuide("text-to-lattice-service-blueprint"),
     "",
     blueprint.scenario,
     "",
@@ -1445,14 +1521,14 @@ function blueprintMarkdown(data) {
     "",
     "## Binding data-flow rule",
     "",
-    "After explicit confirmation, one origin-wide Web Lock spans a bodyless same-origin `POST /api/lattice` visitor-session setup and, after its accepted 204, exactly one content-bearing `POST /api/lattice` with `{text, requested_mode, schema_version: 1}`. Setup carries no content and makes no quota claim or provider call. A transport or non-204 setup response prevents the content request; if the accepted setup's HttpOnly cookie is blocked or dropped, the Worker rejects the single content request as `428 visitor_session_required` before admission or provider work, so setup or cookie-storage failure never sends content to the provider. The Worker uses server-created prompts with the fixed DeepInfra-served Qwen generator and OVHcloud-served Llama verifier through Hugging Face, then returns one validated bounded result or machine-readable error. The canonical client opts into a content-free phase stream on that same content request; default JSON callers remain supported. Only actual closed engine phase names precede the existing strict terminal result or error. The stream is capped at 128 phase frames plus one terminal and 262144 total UTF-8 bytes, including framing, with 512 bytes reserved for a bounded error. One valid terminal and EOF are required before a result is returned. HTTP 200 alone is not transformation success. The existing deadline, qualification expiry, cancellation and Web Lock span complete processing; there is no extra request, retry, reconnect, polling or completion-percentage claim. `HF_TOKEN` remains server-only; hah.dev defines no application storage, raw-content log, cache, queue, or analytics sink for content, performs no automatic retry, and has no alternate provider or model fallback. External-provider processing and retention remain governed by provider policies. OVHcloud states that its standard synchronous AI Endpoints service does not store or reuse inputs and outputs, and does not use them for model training; billing information is retained. Batch API storage is separate and is not used here. The reviewed public material does not establish KV/prefix-cache behavior, exact metadata-retention periods, complete HF-to-provider geography or private downstream terms. HF router debugging logs without user data or tokens may persist up to 30 days; DeepInfra's separate processing exceptions remain. hah.dev's application no-retention rule does not govern external systems. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev. The reviewed Aug26 2026 service Appendix10 and current canonical AI Code of Conduct dated Apr28 2025 remain applicable alongside the same Llama 3.3 license/AUP and valid earlier/third-party rights. No universal zero-retention, cache-disabled or whole-pipeline EU-only promise is made.",
+    "After explicit confirmation, one origin-wide Web Lock spans a bodyless same-origin `POST /api/lattice` visitor-session setup and, after its accepted 204, exactly one content-bearing `POST /api/lattice` with `{text, requested_mode, schema_version: 1}`. Setup carries no content and makes no quota claim or provider call. A transport or non-204 setup response prevents the content request; if the accepted setup's HttpOnly cookie is blocked or dropped, the Worker rejects the single content request as `428 visitor_session_required` before admission or provider work, so setup or cookie-storage failure never sends content to the provider. The Worker uses server-created prompts with the fixed DeepInfra-served Qwen generator and CoreWeave-served Llama verifier through Hugging Face and OpenRouter, then returns one validated bounded result or machine-readable error. The canonical client opts into a content-free phase stream on that same content request; default JSON callers remain supported. Only actual closed engine phase names precede the existing strict terminal result or error. The stream is capped at 128 phase frames plus one terminal and 262144 total UTF-8 bytes, including framing, with 512 bytes reserved for a bounded error. One valid terminal and EOF are required before a result is returned. HTTP 200 alone is not transformation success. The existing deadline, qualification expiry, cancellation and Web Lock span complete processing; there is no extra request, retry, reconnect, polling or completion-percentage claim. `HF_TOKEN` remains server-only; hah.dev defines no application storage, raw-content log, cache, queue, or analytics sink for content, performs no automatic retry, and has no alternate provider or model fallback. External-provider processing and retention remain governed by provider policies. Hugging Face routes generation through OpenRouter to DeepInfra and review through OpenRouter to CoreWeave. OpenRouter records metadata, describes anonymous prompt categorization and can retain content for safety or legal purposes. Its HF-specific settings are unknown. DeepInfra describes deletion of ordinary inputs and outputs after inference, with temporary caching, authorized support, legal and operational exceptions. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.",
     "",
     "Repository tests support the as-built rows. They do not establish that the remote API, encrypted secret binding, provider behavior, response policy, application nonretention boundary, or canonical-browser lifecycle is deployed or observed in production.",
     "",
     ...markdownSourceRegister(data),
     ...markdownTerms(),
   );
-  return `${lines.join("\n").trimEnd()}\n`;
+  return `${lines.join("\n").trimEnd()}\n\n</details>\n`;
 }
 
 function blueprintHtml(data) {
@@ -1493,7 +1569,7 @@ function blueprintHtml(data) {
   ${toolbar}<div class="record-grid">${cards}</div></section>
   <section class="panel" aria-labelledby="blueprint-heading"><h2 id="blueprint-heading">Complete six-layer blueprint</h2><p>This canonical table remains complete when the interactive cards are filtered.</p><div class="table-wrap" tabindex="0" aria-label="Scrollable complete Text to Lattice service blueprint"><table class="blueprint-table"><caption>Eight lifecycle stages across six service layers</caption><thead><tr><th scope="col">Stage</th><th scope="col">Visitor action</th><th scope="col">Frontstage</th><th scope="col">Backstage client/server</th><th scope="col">Support/network</th><th scope="col">Evidence/recovery</th><th scope="col">Data crossing boundary</th></tr></thead><tbody>${stageRows}</tbody></table></div></section>
   <section class="panel" aria-labelledby="owners-heading"><h2 id="owners-heading">Lifecycle ownership</h2><p>External providers are dependencies, not assumed accountable owners. Each handoff names retained accountability and required evidence.</p><div class="table-wrap" tabindex="0" aria-label="Scrollable lifecycle ownership matrix"><table><caption>Accountable owner and handoff evidence</caption><thead><tr><th scope="col">ID</th><th scope="col">Surface</th><th scope="col">Accountable owner</th><th scope="col">Responsibility</th><th scope="col">Handoff evidence</th></tr></thead><tbody>${ownerRows}</tbody></table></div></section>
-  <section class="panel boundary"><h2>Binding data-flow rule</h2><p>After explicit confirmation, one origin-wide Web Lock spans a bodyless same-origin POST /api/lattice visitor-session setup and, after an accepted 204, exactly one content-bearing POST /api/lattice with {text, requested_mode, schema_version: 1}. Setup carries no content and makes no quota claim or provider call. A transport or non-204 setup response prevents the content request; if the accepted setup's HttpOnly cookie is blocked or dropped, the Worker rejects the single content request as 428 visitor_session_required before admission or provider work, so setup or cookie-storage failure never sends content to the provider. The Worker uses server-created prompts with the fixed DeepInfra-served Qwen generator and OVHcloud-served Llama verifier through Hugging Face, then returns one validated bounded result or machine-readable error. The canonical client opts into a content-free phase stream on that same content request; default JSON callers remain supported. Only actual closed engine phase names precede the existing strict terminal result or error. The stream is capped at 128 phase frames plus one terminal and 262144 total UTF-8 bytes, including framing, with 512 bytes reserved for a bounded error. One valid terminal and EOF are required before a result is returned. HTTP 200 alone is not transformation success. The existing deadline, qualification expiry, cancellation and Web Lock span complete processing; there is no extra request, retry, reconnect, polling or completion-percentage claim. HF_TOKEN remains server-only; hah.dev defines no application storage, raw-content log, cache, queue, or analytics sink for content, performs no automatic retry, and has no alternate provider or model fallback. External-provider processing and retention remain governed by provider policies. OVHcloud states that its standard synchronous AI Endpoints service does not store or reuse inputs and outputs, and does not use them for model training; billing information is retained. Batch API storage is separate and is not used here. The reviewed public material does not establish KV/prefix-cache behavior, exact metadata-retention periods, complete HF-to-provider geography or private downstream terms. HF router debugging logs without user data or tokens may persist up to 30 days; DeepInfra's separate processing exceptions remain. hah.dev's application no-retention rule does not govern external systems. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev. The reviewed Aug26 2026 service Appendix10 and current canonical AI Code of Conduct dated Apr28 2025 remain applicable alongside the same Llama 3.3 license/AUP and valid earlier/third-party rights. No universal zero-retention, cache-disabled or whole-pipeline EU-only promise is made.</p></section>
+  <section class="panel boundary"><h2>Binding data-flow rule</h2><p>After explicit confirmation, one origin-wide Web Lock spans a bodyless same-origin POST /api/lattice visitor-session setup and, after an accepted 204, exactly one content-bearing POST /api/lattice with {text, requested_mode, schema_version: 1}. Setup carries no content and makes no quota claim or provider call. A transport or non-204 setup response prevents the content request; if the accepted setup's HttpOnly cookie is blocked or dropped, the Worker rejects the single content request as 428 visitor_session_required before admission or provider work, so setup or cookie-storage failure never sends content to the provider. The Worker uses server-created prompts with the fixed DeepInfra-served Qwen generator and CoreWeave-served Llama verifier through Hugging Face and OpenRouter, then returns one validated bounded result or machine-readable error. The canonical client opts into a content-free phase stream on that same content request; default JSON callers remain supported. Only actual closed engine phase names precede the existing strict terminal result or error. The stream is capped at 128 phase frames plus one terminal and 262144 total UTF-8 bytes, including framing, with 512 bytes reserved for a bounded error. One valid terminal and EOF are required before a result is returned. HTTP 200 alone is not transformation success. The existing deadline, qualification expiry, cancellation and Web Lock span complete processing; there is no extra request, retry, reconnect, polling or completion-percentage claim. HF_TOKEN remains server-only; hah.dev defines no application storage, raw-content log, cache, queue, or analytics sink for content, performs no automatic retry, and has no alternate provider or model fallback. External-provider processing and retention remain governed by provider policies. Hugging Face routes generation through OpenRouter to DeepInfra and review through OpenRouter to CoreWeave. OpenRouter records metadata, describes anonymous prompt categorization and can retain content for safety or legal purposes. Its HF-specific settings are unknown. DeepInfra describes deletion of ordinary inputs and outputs after inference, with temporary caching, authorized support, legal and operational exceptions. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.</p></section>
   <section class="panel"><h2>Sources and exports</h2><p><a class="button-link" href="TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md" download>Download complete Markdown</a> <a class="button-link" href="documentation-atlas.json" download>Download authoritative JSON</a> <a class="button-link" href="artifact-manifest.json">Inspect integrity manifest</a></p></section>
   ${htmlSources(data)}${htmlTerms()}`;
   return htmlPage(data, {
@@ -1545,6 +1621,7 @@ function securityMarkdown(data) {
   const lines = [
     ...markdownFrontmatter(data, "Text to Lattice security model"),
     "# Text to Lattice security model",
+    ...markdownReadingGuide("text-to-lattice-security-model"),
     "",
     "This is an as-built source model, not a penetration test, formal semantic proof, privacy guarantee, or deployed-control attestation.",
     "",
@@ -1644,7 +1721,7 @@ function securityMarkdown(data) {
     ...markdownSourceRegister(data),
     ...markdownTerms(),
   );
-  return `${lines.join("\n").trimEnd()}\n`;
+  return `${lines.join("\n").trimEnd()}\n\n</details>\n`;
 }
 
 function htmlList(items) {
@@ -1712,13 +1789,14 @@ function securityHtml(data) {
 }
 
 function indexHtml(data, releaseRegister) {
-  const summaries = new Map([
-    ["DOC-CONCEPT", "Trace caller authority through meaning contracts, protected evaluation, evidence, host duties, and four ecosystem applications."],
-    ["DOC-SKILL", "Inspect the upstream engine's capability shape on a zero-to-five system-evidence scale adapted from NN/g skill mapping."],
-    ["DOC-BLUEPRINT", "Follow the wrapper across eight stages, six service layers, four accountability lines, and eight lifecycle owners."],
-    ["DOC-SECURITY", "Review assets, boundaries, SEC-01 through SEC-12, marginal value, release qualification gates, and honest residuals."],
-  ]);
-  const cards = data.artifacts.map((artifact) => `<article class="index-card"><p class="eyebrow">${escapeHtml(artifact.scope)}</p><h2>${escapeHtml(artifact.title)}</h2><p>${escapeHtml(summaries.get(artifact.id))}</p><div class="link-row"><a href="${escapeHtml(artifact.html)}">Open interactive edition</a><a href="${escapeHtml(artifact.markdown)}" download>Download Markdown</a></div></article>`).join("");
+  const cards = latticeReadingGuide.subjects.map((subject) => {
+    const entries = readingDocuments.filter((item) => item.subject === subject.id).map((item) => {
+      const html = item.htmlUrl.split("/").at(-1);
+      const markdown = item.markdownUrl.split("/").at(-1);
+      return `<article><h3><a href="${html}">${escapeHtml(item.question)}</a></h3><p>${escapeHtml(item.answer)}</p><p><a href="${html}">${escapeHtml(item.title)}</a> · <a href="${markdown}">Markdown</a></p></article>`;
+    }).join("");
+    return `<section class="panel" id="${subject.id}"><h2>${escapeHtml(subject.name)}</h2>${entries}</section>`;
+  }).join("");
   const productionLifecycleSatisfied = releaseRegister.gates
     .some(({ id, status }) => id === "GATE-06" && status === "satisfied-in-production");
   const heldOpenGateIds = releaseRegister.gates
@@ -1728,21 +1806,20 @@ function indexHtml(data, releaseRegister) {
     ? `${heldOpenGateIds.slice(0, -1).join(", ")} and ${heldOpenGateIds.at(-1)}`
     : heldOpenGateIds[0];
   const releaseSummary = releaseRegister.overallStatus === "held"
-    ? `The remote interactive client is held and documentation-only because ${heldOpenGateList} ${heldOpenGateIds.length === 1 ? "remains" : "remain"} open. Source and tests define the same-origin POST /api/lattice and fixed Hugging Face router with fixed DeepInfra generator and OVHcloud review targets. Required production qualification remains incomplete; current bounded evidence is recorded in the release register. Historical WebLLM, Turnstile, and lease records remain inactive.`
+    ? `The remote interactive client is held and documentation-only because ${heldOpenGateList} ${heldOpenGateIds.length === 1 ? "remains" : "remain"} open. Source and tests define the same-origin POST /api/lattice and fixed Hugging Face router with fixed DeepInfra generation and CoreWeave review through OpenRouter. Required production qualification remains incomplete; current bounded evidence is recorded in the release register. Historical WebLLM, Turnstile, and lease records remain inactive.`
     : releaseRegister.overallStatus === "qualification-pending"
       ? "The interactive client is deployed only for immediate canonical-browser qualification and is not qualified. GATE-06 remains in post-deployment verification; failed, incomplete, or delayed structured browser evidence requires immediate rollback to the held documentation-only artifact."
     : productionLifecycleSatisfied
       ? "The remote interactive client is qualified with current canonical-browser lifecycle, same-origin API, fixed-provider, capacity, and application privacy evidence. External-provider retention remains outside hah.dev's guarantee."
       : "The interactive client is qualified. The records preserve accepted residuals, workflow controls, post-deployment checks, and rollback conditions without overstating remote runtime or provider evidence.";
   const releaseEvidence = `<section class="panel"><p class="eyebrow">Release evidence</p><h2>Text to Lattice qualification</h2><p>${escapeHtml(releaseSummary)}</p><ul><li><a href="TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md">Release qualification</a></li><li><a href="TEXT-TO-LATTICE-RELEASE-REGISTER.json">Machine release register</a></li><li><a href="LLAMA-USE-EVALUATION-CASES.json">Llama-use evaluation cases</a></li></ul></section>`;
-  const content = `<section class="panel boundary"><p class="eyebrow">Method beside implementation</p><h2>Two authorities, four coordinated views</h2><p>The concept and system skill maps describe the upstream typed Lattice engine. The service blueprint and security model describe the separate Text to Lattice wrapper. The wrapper infers bounded meaning from prose and does not inherit a caller-supplied typed authority guarantee.</p><p>Every document remains complete without JavaScript. Scripting adds read-only search, filters, disclosure controls, and local Markdown export.</p></section>
-  <section class="index-grid" aria-label="Available Lattice documentation">${cards}</section>
+  const content = `${cards}
+  <section class="panel"><h2><a href="evidence.html">Evidence by claim</a></h2><p>Compare the wording illustration with the two browser outcomes and the production publication. <a href="reading-guide.json">Download the linked reading guide (JSON)</a>.</p></section>
   ${releaseEvidence}
-  <section class="panel"><h2>Authority and integrity</h2><p><a class="button-link" href="documentation-atlas.json">Machine-readable authoritative register</a> <a class="button-link" href="artifact-manifest.json">SHA-256 artifact manifest</a></p><p>These pages load no remote fonts, icons, scripts, analytics, or media. Reviewed source links leave this documentation only when activated.</p></section>
   ${htmlTerms()}`;
   return htmlPage(data, {
     title: "Lattice documentation",
-    description: "Interactive, downloadable maps for the upstream Lattice engine and its held, bounded remote Text to Lattice wrapper.",
+    description: "Read how the engine preserves caller-defined meaning and how the hosted API checks a passage submitted as prose.",
     current: "index",
     content,
     interactive: false,
@@ -1759,7 +1836,7 @@ function validateGeneratedMarkdown(filename, markdown, data, expectedIds, releas
     if (!markdown.includes(id)) fail(`${filename} omits record ${id}.`);
   }
   if (filename === "TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md") {
-    for (const requirement of ["Backstage client/server", "POST /api/lattice", "HF_TOKEN", "Hugging Face, DeepInfra and OVHcloud", "no automatic retry", "no alternate provider or model fallback"]) {
+    for (const requirement of ["Backstage client/server", "POST /api/lattice", "HF_TOKEN", "Hugging Face, OpenRouter, DeepInfra and CoreWeave", "no automatic retry", "no alternate provider or model fallback"]) {
       if (!markdown.includes(requirement)) fail(`${filename} omits the active remote-service boundary: ${requirement}.`);
     }
     if (markdown.includes("Backstage browser-local")) fail(`${filename} renders the historical browser-local architecture as active.`);
@@ -1816,7 +1893,7 @@ function validateGeneratedHtml(filename, html, {
     if (!html.includes(id)) fail(`${filename} omits pre-rendered record ${id}.`);
   }
   if (filename === "text-to-lattice-service-blueprint.html") {
-    for (const requirement of ["Backstage client/server", "POST /api/lattice", "HF_TOKEN", "Hugging Face, DeepInfra and OVHcloud", "no automatic retry", "no alternate provider or model fallback"]) {
+    for (const requirement of ["Backstage client/server", "POST /api/lattice", "HF_TOKEN", "Hugging Face, OpenRouter, DeepInfra and CoreWeave", "no automatic retry", "no alternate provider or model fallback"]) {
       if (!html.includes(requirement)) fail(`${filename} omits the active remote-service boundary: ${requirement}.`);
     }
     if (html.includes("Backstage browser-local")) fail(`${filename} renders the historical browser-local architecture as active.`);
@@ -1870,6 +1947,11 @@ function buildArtifacts(data, canonicalBytes, releaseRegister) {
     artifacts.set(join(publicOutputRoot, descriptor.html), Buffer.from(document.html));
   }
 
+  const evidence = evidenceHtml(data);
+  validateGeneratedHtml("evidence.html", evidence, { interactive: false, releasePhase });
+  artifacts.set(join(publicOutputRoot, "evidence.html"), Buffer.from(evidence));
+  const guide = { ...latticeReadingGuide, documents: readingDocuments };
+  artifacts.set(join(publicOutputRoot, "reading-guide.json"), Buffer.from(JSON.stringify(guide, null, 2) + "\n"));
   const index = indexHtml(data, releaseRegister);
   validateGeneratedHtml("index.html", index, { interactive: false, releasePhase });
   for (const descriptor of data.artifacts) {
@@ -1917,6 +1999,8 @@ function buildArtifacts(data, canonicalBytes, releaseRegister) {
       canonicalSourceSha256: sha256(canonicalBytes),
       builder: data.authority.builder,
       builderSha256: sha256(readFileSync(scriptPath)),
+      readingGuideSource: "app/content/projectDocuments.js",
+      readingGuideSourceSha256: sha256(readFileSync(join(projectRoot, "app/content/projectDocuments.js"))),
     },
     publicRoot: "/documentation/text-to-lattice/",
     artifactPairs,

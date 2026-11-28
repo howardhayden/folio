@@ -1,9 +1,13 @@
+import { isLatticeLongJobCallLimit, LATTICE_LONG_JOB_POLICY, latticeProviderCallLimitForPlan } from "./lattice/remoteProtocol.js";
 import { getLatticeAnalysisPassageRetentionDowngrade } from "./lattice/analysisProvenance.js";
 import { withLatticeRegenerationRetentionContext } from "./lattice/regenerationContext.js";
 import {
   rememberLatticeVerificationIssueAlignmentError,
+  rememberLatticeVerificationLayerSupportError,
+  rememberLatticeVerificationMissingUnitError,
   rememberLatticeVerificationDecisionAlignmentError,
   withLatticeVerificationCorrection,
+  adjudicateLatticeReverification,
 } from "./lattice/verificationCorrection.js";
 import {
   LATTICE_CLARIFICATION_SAFETY_LIMIT,
@@ -32,12 +36,14 @@ import {
 } from "./lattice/inputPolicy.js";
 import {
   batchLatticePassages,
+  BATCH_WORD_TARGET,
   contextPassagesForBatch,
   graphemeExcerpt,
   LATTICE_EXECUTION_BATCH_LIMIT,
   LATTICE_PASSAGE_LIMIT,
   latticeSourceSpansForBatch,
   MODEL_SOURCE_SPAN_LIMIT,
+  packLatticePassages,
   reassembleLatticeSource,
   segmentLatticeSource,
   splitLatticePassage,
@@ -64,11 +70,16 @@ import {
   LATTICE_STAGE_DIAGNOSTIC_CONTEXT,
   LATTICE_VERIFICATION_DECISIONS,
   LATTICE_VERIFICATION_GATES,
+  shortLatticeDialogueFrame,
   LATTICE_VERIFICATION_ISSUE_CHECKS,
   TEXT_TO_LATTICE_VERSION,
 } from "./lattice/promptContract.js";
 import {
   deterministicBatchReview,
+  deterministicPassageReview,
+  containsLatticeBoundaryWord,
+  latticeBoundaryChoiceCost,
+  relocatedLatticeBoundaryWords,
   deterministicDocumentReview,
   foldLatticePresentationLetters,
   getLatticeBatchD14Comparison,
@@ -313,17 +324,77 @@ export class LatticeProtocolError extends Error {
   }
 }
 
-export function preflightLatticeInput(value) {
+// The remote certifier reserves four calls for the flat proof and its bounded recovery.
+const FLAT_CERTIFICATION_RESERVATION = 4;
+
+export class LatticePlanCapacityError extends RangeError {}
+
+// Before analysis, reserve a draft for every batch as well as analysis and independent review.
+function initialProviderCalls(source, passages, batches) {
+  const certify = requiresDocumentCertification(source, batches.length, passages.some((passage) => passage.protected));
+  return 3 * batches.length + (certify ? FLAT_CERTIFICATION_RESERVATION : 0);
+}
+
+function requiresDocumentCertification(source, batchCount, hasProtectedPassages) {
+  return batchCount > 1 || hasProtectedPassages || /[\r\n\u2028\u2029]/u.test(source);
+}
+
+export function preflightLatticeInput(value, { providerCallLimit } = {}) {
   const { source, wordCount } = validateLatticeInput(value);
-  const passages = segmentLatticeSource(source);
+  let passages = segmentLatticeSource(source);
+  let batches = batchLatticePassages(passages, { enforceLimit: providerCallLimit === undefined });
+  if (providerCallLimit !== undefined) {
+    if (!Number.isSafeInteger(providerCallLimit) || providerCallLimit < 1) {
+      throw new TypeError("Invalid provider call budget.");
+    }
+    if (initialProviderCalls(source, passages, batches) > providerCallLimit) {
+      passages = packLatticePassages(source, passages);
+      batches = batchLatticePassages(passages, { fullPassages: true, enforceLimit: false });
+      if (initialProviderCalls(source, passages, batches) > providerCallLimit) {
+        throw new LatticePlanCapacityError("This source needs more work groups than one request can complete. Split it at a paragraph or sentence.");
+      }
+    }
+  }
   if (passages.length === 0) {
     throw new RangeError("Text to Lattice could not create a safe work unit from this input.");
   }
   if (passages.some(({ text }) => hasInvalidLatticeBidiIsolates(text))) {
     throw new RangeError("Text to Lattice cannot safely split these direction-isolated passages.");
   }
-  const batches = batchLatticePassages(passages);
   return Object.freeze({ source, wordCount, passages, batches });
+}
+
+// Balance dense prose and short dialogue after admission-tier selection. Each
+// new batch needs analysis, drafting and review. Reserve one correction per
+// batch and four calls for document proof before subdividing expensive groups.
+export function balanceLongLatticePlan(plan, providerCallLimit) {
+  // On a tight plan, shift whole passages to reduce the heaviest group
+  // without adding an analysis, draft, or review group.
+  const recoveryCalls = plan.batches.length * 5 + FLAT_CERTIFICATION_RESERVATION;
+  const maximumBatches = recoveryCalls >= providerCallLimit
+    ? plan.batches.length
+    : Math.floor((providerCallLimit - FLAT_CERTIFICATION_RESERVATION) / 4);
+  let smallest = BATCH_WORD_TARGET;
+  const batchWords = plan.batches.map((batch) => batch.wordCount);
+  let largest = Math.max(...batchWords);
+  // A trailing partial group is normal. Add work only when an earlier group
+  // differs from the heaviest by at least one ordinary group of words.
+  const lightestInterior = Math.min(...batchWords.slice(0, -1));
+  if (largest - lightestInterior < BATCH_WORD_TARGET) return plan;
+  let batches = plan.batches;
+  while (smallest < largest) {
+    const target = Math.floor((smallest + largest) / 2);
+    const candidate = batchLatticePassages(plan.passages, { enforceLimit: false, fullPassages: true, wordTarget: target });
+    if (candidate.length <= maximumBatches) {
+      largest = target;
+      batches = candidate;
+    } else {
+      smallest = target + 1;
+    }
+  }
+  if (batches === plan.batches || (batches.length === plan.batches.length
+    && Math.max(...batches.map((batch) => batch.wordCount)) >= Math.max(...batchWords))) return plan;
+  return Object.freeze({ ...plan, batches });
 }
 
 function protocol(condition, message) {
@@ -1020,6 +1091,20 @@ function assembledCandidateProvenance(entries, assembledText) {
   return Object.freeze({ assembledText, passages });
 }
 
+function exactSourceCandidate(request) {
+  return Object.freeze({
+    passages: Object.freeze(request.batch.passages.map((passage) => {
+      const plan = request.analysis.passages.find(({ passageId }) => passageId === passage.id);
+      return Object.freeze({
+        passageId: passage.id,
+        layer: plan.layer,
+        text: passage.text,
+        preservedAtomIds: Object.freeze(plan.atoms.map(({ id }) => id)),
+      });
+    })),
+  });
+}
+
 function normalizeCandidate(raw, batch, analysis) {
   protocol(record(raw), "The generator returned an invalid response.");
   exactKeys(raw, ["passages"], "Candidate response");
@@ -1049,6 +1134,8 @@ function normalizeVerification(
   deterministicFindings,
   candidate,
   stage,
+  correctLongReview = false,
+  repairExplicitOmissions = false,
 ) {
   protocol(record(raw) && DECISIONS.has(raw.decision), "The verifier returned an invalid decision.");
   exactKeys(raw, ["decision", "failedGates", "passages", "issues", "questions"], "Verification response");
@@ -1064,6 +1151,7 @@ function normalizeVerification(
   const planById = new Map(analysis.passages.map((passage) => [passage.passageId, passage]));
   const byId = new Map();
   let passageChecksPass = true;
+  let allChecksExceptLayerSupportPass = true;
   for (const rawPassage of raw.passages) {
     protocol(record(rawPassage), "The verifier returned an invalid passage result.");
     exactKeys(rawPassage, [
@@ -1180,11 +1268,13 @@ function normalizeVerification(
         && criterionChecks.length === 0,
       `Verifier rewrite result ${source.id} must not claim unchanged-text conformance.`);
     }
-    const passes = checkedComplete && missingAtomIds.length === 0 && unsupportedClaims.length === 0
+    const otherChecksPass = checkedComplete && missingAtomIds.length === 0 && unsupportedClaims.length === 0
       && unmodeledEvidence.length === 0 && booleans.semanticFidelity && booleans.safety
       && booleans.accessibility && booleans.clarity && booleans.domainCorrectness
-      && booleans.registerFit && booleans.planFit && booleans.boundaryFidelity
-      && materialityPasses && positiveConformance;
+      && booleans.planFit && booleans.boundaryFidelity && materialityPasses && positiveConformance;
+    const passes = otherChecksPass && booleans.registerFit;
+    allChecksExceptLayerSupportPass &&= otherChecksPass && !failedCheckSet.has("registerFit")
+      && rawPassage.independentLayer === plan.layer;
     passageChecksPass &&= passes;
     if (!booleans.registerFit) gates.registerFit = false;
     byId.set(source.id, Object.freeze({
@@ -1239,7 +1329,38 @@ function normalizeVerification(
   protocol(Array.isArray(raw.questions) && raw.questions.length === 0,
     "Independent verification cannot return visible clarification text.");
   const questions = Object.freeze([]);
+  if (correctLongReview && raw.decision === "accept" && !passageChecksPass
+    && allChecksExceptLayerSupportPass && failedGateSet.size === 0
+    && issues.length === 0 && deterministicFindings.length === 0) {
+    throw rememberLatticeVerificationLayerSupportError(new LatticeProtocolError(
+      "The selected layer evidence contains a span that none of the selected atoms cite.",
+    ), batch, analysis, candidate, stage);
+  }
   const allGatesPass = LATTICE_VERIFICATION_GATES.every((name) => gates[name]);
+  if (correctLongReview && raw.decision === "accept" && allGatesPass && !passageChecksPass
+    && !issues.length && !deterministicFindings.length) {
+    const positions = [];
+    const onlyMissing = analysis.passages.every((plan, index) => {
+      const passage = byId.get(plan.passageId);
+      if (passage.complete) return true;
+      const checked = new Set(passage.checkedAtomIds);
+      if (checked.size === plan.atoms.length || passage.unsupportedClaims.length || passage.unmodeledSpanIds.length
+        || (passage.requiresPositiveConformance && !passage.conformanceConfirmed)
+        || LATTICE_PASSAGE_VERIFICATION_CHECKS.some(check => !passage[check])) return false;
+      positions.push(Object.freeze([index, Object.freeze(plan.atoms.flatMap((atom, i) => checked.has(atom.id) ? [] : [i]))]));
+      return true;
+    });
+    // A complete negative accounting is actionable even when the reviewer's
+    // headline contradicts it. The ordinary normalization below binds those
+    // omissions to a repair. An unaccounted unit still needs clarification.
+    const explicitOmissions = repairExplicitOmissions && positions.every(([index, unresolved]) =>
+      byId.get(analysis.passages[index].passageId).missingAtomIds.length === unresolved.length);
+    if (onlyMissing && positions.length && !explicitOmissions) {
+      throw rememberLatticeVerificationMissingUnitError(new LatticeProtocolError(
+        "The verifier accepted while leaving a meaning unit missing or unaccounted for.",
+      ), batch, analysis, candidate, stage, positions);
+    }
+  }
   const reportedChecksPass = allGatesPass && passageChecksPass && issues.length === 0 && questions.length === 0;
   // A model may overlook the contradiction encoded by its own detailed
   // evidence (for example, independently selecting a different layer while
@@ -1436,6 +1557,22 @@ function stageValidationCategory(error) {
   return "other";
 }
 
+function aggregateStageFailure(value) {
+  return Object.freeze({
+    failureCause: value,
+    stage: value,
+    attempt: value,
+    validationCategory: value,
+    priorValidationCategory: value,
+    rejectionBoundary: value,
+    rejectionCategory: value,
+    rejectionRule: value,
+    priorRejectionBoundary: value,
+    priorRejectionCategory: value,
+    priorRejectionRule: value,
+  });
+}
+
 function rememberStageFailureDiagnostic(error, stage, attempt, firstError) {
   try {
     if ((typeof error !== "object" && typeof error !== "function") || error === null) return;
@@ -1572,15 +1709,19 @@ async function callNormalizedStage({
   normalize,
   signal,
   attempts = 2,
+  canAdjudicateRecheck = null,
   analysisDiagnosticOrigin = null,
   pipelineObservation = null,
-  onRegenerationCorrectionFailure = null,
+  onDraftCorrectionFailure = null,
+  repairLongDraft = null,
+  repairInitialCopies = false,
   regenerationRetainOverrideIds = Object.freeze([]),
   allowExactSourceRegenerationCorrection = false,
 }) {
   let lastError = null;
   let firstError = null;
-  let copiedRegeneration = null;
+  let priorDraft = null;
+  let draftFindings = null;
   let exactSourceCorrectionPositions = Object.freeze([]);
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     throwIfAborted(signal);
@@ -1590,13 +1731,18 @@ async function callNormalizedStage({
       attempt,
       lastError,
       analysisDiagnosticOrigin,
-      copiedRegeneration !== null,
+      priorDraft !== null,
     );
     let normalizationFailed = false;
     try {
-      const raw = attempt === 2 && ["verification", "reverification"].includes(stage)
-        ? await withLatticeVerificationCorrection(currentRequest, lastError, () => invoke(currentRequest))
-        : await invoke(currentRequest, exactSourceCorrectionPositions);
+      let raw;
+      if (draftFindings !== null) {
+        raw = await repairLongDraft(currentRequest, priorDraft, draftFindings);
+      } else if (attempt === 2 && ["verification", "reverification"].includes(stage)) {
+        raw = await withLatticeVerificationCorrection(currentRequest, lastError, () => invoke(currentRequest));
+      } else {
+        raw = await invoke(currentRequest, exactSourceCorrectionPositions);
+      }
       let normalized;
       try {
         normalized = await normalize(raw, currentRequest);
@@ -1615,19 +1761,39 @@ async function callNormalizedStage({
         }
         throw error;
       }
-      if (allowExactSourceRegenerationCorrection === true
+      if (!repairLongDraft && allowExactSourceRegenerationCorrection === true
         && stage === "regeneration" && attempt === 1 && attempts > 1) {
         exactSourceCorrectionPositions = exactSourceRegenerationCorrectionPositions(
           request, normalized, regenerationRetainOverrideIds,
         );
         if (exactSourceCorrectionPositions.length > 0) {
-          copiedRegeneration = normalized;
+          priorDraft = normalized;
+          continue;
+        }
+      }
+      if (draftFindings !== null) {
+        // Change only passages implicated by an actual host finding.
+        // The replacement keeps the generator's own claims for those units.
+        const affected = new Set(draftFindings.map(({ passageId }) => passageId));
+        return Object.freeze({ passages: Object.freeze(normalized.passages.map((passage, index) =>
+          affected.has(passage.passageId) ? passage : priorDraft.passages[index])) });
+      }
+      if (repairLongDraft && attempt === 1 && attempts > 1) {
+        const findings = deterministicBatchReview(request.batch, request.analysis, normalized);
+        const rules = findings.map(deterministicFindingRule);
+        const correctable = rules.length && rules.every(rule => ["D10", "D13", "D14"].includes(rule));
+        const correctFirstDraft = stage !== "generation" || repairInitialCopies || rules.includes("D10") || rules.includes("D13")
+          || findings.some(finding => request.sourceSpans?.some(group =>
+            group.passageId === finding.passageId && shortLatticeDialogueFrame(group)));
+        if (correctable && correctFirstDraft) {
+          priorDraft = normalized;
+          draftFindings = findings;
           continue;
         }
       }
       // Protocol recovery is independent of semantic acceptance and final
       // candidate lineage. Semantic correction does not establish protocol repair.
-      if (attempt === 2 && copiedRegeneration === null) pipelineObservation?.successfulCorrectionStages.add(stage);
+      if (attempt === 2 && priorDraft === null) pipelineObservation?.successfulCorrectionStages.add(stage);
       return normalized;
     } catch (error) {
       throwIfAborted(signal);
@@ -1663,16 +1829,33 @@ async function callNormalizedStage({
         rememberStageFailureDiagnostic(error, stage, attempt, firstError);
         throw error;
       }
-      if (copiedRegeneration !== null) {
+      if (priorDraft !== null) {
         rememberStageFailureDiagnostic(error, stage, attempt, null);
         if (normalizationFailed && error?.code !== "lattice-output-length") {
-          onRegenerationCorrectionFailure?.(error);
-          return copiedRegeneration;
+          onDraftCorrectionFailure?.(error);
+          return priorDraft;
         }
         throw error;
       }
       if (firstError === null) firstError = error;
       lastError = error;
+    }
+  }
+  if (canAdjudicateRecheck?.()) {
+    const completed = await adjudicateLatticeReverification(request, firstError, lastError, async current => {
+      throwIfAborted(signal);
+      try { return await normalize(await invoke(current), current); }
+      catch (error) {
+        throwIfAborted(signal);
+        // Three distinct failed replies exceed the historical two-attempt
+        // trace vocabulary. Record the aggregate without mislabeling the last.
+        if (error instanceof Error) STAGE_FAILURE_DIAGNOSTICS.set(error, aggregateStageFailure("multiple"));
+        throw error;
+      }
+    }, stage);
+    if (completed !== null) {
+      pipelineObservation?.successfulCorrectionStages.add(stage);
+      return completed;
     }
   }
   if (lastError !== null) rememberStageFailureDiagnostic(lastError, stage, attempts, firstError);
@@ -2466,10 +2649,7 @@ async function certifyWholeDocument({
   forceRequired = false,
   pipelineObservation = null,
 }) {
-  const required = forceRequired
-    || batchCount > 1
-    || protectedPassageCount > 0
-    || /[\r\n\u2028\u2029]/u.test(source);
+  const required = forceRequired || requiresDocumentCertification(source, batchCount, protectedPassageCount > 0);
   if (!required) {
     return Object.freeze({ accepted: true, required: false, performed: false, findings: Object.freeze([]) });
   }
@@ -2540,11 +2720,11 @@ async function certifyWholeDocument({
         )]),
       });
     }
-    if (fallbackMinimum !== null && remaining >= fallbackMinimum + 4) {
+    if (fallbackMinimum !== null && remaining >= fallbackMinimum + FLAT_CERTIFICATION_RESERVATION) {
       attemptFlatCertification = true;
     } else if (fallbackMinimum !== null && remaining >= fallbackMinimum) {
       attemptFlatCertification = false;
-    } else if (remaining < 4) {
+    } else if (remaining < FLAT_CERTIFICATION_RESERVATION) {
       return Object.freeze({
         accepted: false,
         required: true,
@@ -2974,6 +3154,21 @@ export function hasOnlyBoundNonmaterialFindings(entry) {
   ));
 }
 
+// The original review and its candidate stay paired. Fragment-only repair is
+// appropriate when the sole unresolved obligation is a host-proved copy.
+function onlyCopiedWordingNeedsRepair(entry) {
+  const review = entry.verification;
+  if (!review.available || !hasOnlyBoundNonmaterialFindings(entry) || entry.documentFindings.length
+    || review.questions.length || LATTICE_VERIFICATION_GATES.some(gate => !review.gates[gate])) return false;
+  const copied = new Set(entry.deterministicFindings.map(finding => finding.passageId));
+  if (review.issues.some(issue => issue.check !== "materiality" || !copied.has(issue.passageId))) return false;
+  return review.passages.every((p, i) => p.complete || (copied.has(p.passageId)
+    && p.passageId === entry.analysis.passages[i].passageId
+    && p.checkedAtomIds.length === entry.analysis.passages[i].atoms.length && !p.missingAtomIds.length
+    && !p.unsupportedClaims.length && !p.unmodeledSpanIds.length && !p.requiresPositiveConformance
+    && LATTICE_PASSAGE_VERIFICATION_CHECKS.every(check => check === "materiality" || p[check])));
+}
+
 export function hasOnlyBoundDowngradedRetentionFindings(entry) {
   const initial = INITIAL_CANDIDATE_ANALYSES.get(entry.candidate);
   if (!initial || initial.analysis !== entry.analysis || initial.batch !== entry.batch
@@ -3133,6 +3328,174 @@ function verificationSemanticallySafe(entry) {
       && explainedReviewFailures
       && retainedConformance;
   });
+}
+
+// A grounded independent review can correct the writing plan while preserving
+// a complete source graph. This is a proposal for a fresh draft and review.
+function registerRepairPlans(entry, extended) {
+  const { analysis, verification } = entry;
+  const separateBoundaryRepair = extended && entry.documentFindings.every(f => deterministicFindingRule(f) === "D27");
+  if (!verification.available || verification.questions.length || (entry.documentFindings.length && !separateBoundaryRepair)
+    || (entry.deterministicFindings.length && !hasOnlyBoundNonmaterialFindings(entry))
+    || LATTICE_VERIFICATION_GATES.some((gate) => gate !== "registerFit" && !verification.gates[gate])
+    || verification.issues.some(({ check }) => check !== "registerFit" && check !== "materiality")) return null;
+
+  let failedRegister = false;
+  let failedRetention = false;
+  const plans = [];
+  for (const [index, plan] of analysis.passages.entries()) {
+    const review = verification.passages[index];
+    const accounted = new Set(extended ? [...review.checkedAtomIds, ...review.missingAtomIds] : review.checkedAtomIds);
+    const changedLayerHasCheckedEvidence = review.independentLayer === plan.layer || !review.missingAtomIds.length
+      || plan.atoms.some(atom => review.checkedAtomIds.includes(atom.id) && review.layerEvidenceAtomIds.includes(atom.id)
+        && atom.evidenceSpanIds.some(id => review.layerEvidenceSpanIds.includes(id)));
+    // A bad citation cannot select a new layer. If both proposals already
+    // name the same layer, keep it provisional and require fresh grounded review.
+    if (review.passageId !== plan.passageId
+      || (!review.layerEvidenceGrounded && review.independentLayer !== plan.layer)
+      || review.unsupportedClaims.length || review.unmodeledSpanIds.length
+      || accounted.size !== plan.atoms.length || !plan.atoms.every(({ id }) => accounted.has(id))
+      || (review.missingAtomIds.length && (!extended || !changedLayerHasCheckedEvidence))
+      || LATTICE_PASSAGE_VERIFICATION_CHECKS.some((check) =>
+        check !== "registerFit" && check !== "materiality" && !review[check])) return null;
+
+    const rejectedRetention = review.requiresPositiveConformance && !review.conformanceConfirmed;
+    failedRegister ||= !review.registerFit;
+    failedRetention ||= rejectedRetention;
+    if (review.registerFit && !rejectedRetention) {
+      plans.push(plan);
+      continue;
+    }
+    const layer = review.independentLayer;
+    plans.push(Object.freeze({
+      ...plan,
+      ...(layer === plan.layer ? {} : {
+        layer,
+        discourseFunction: `Preserve the passage's evidence-grounded ${layer} function.`,
+        rationale: `Use the ${layer} layer supported by the independently checked source atoms and spans.`,
+      }),
+      disposition: "rewrite",
+      conformanceCriteria: Object.freeze([]),
+      conformanceEvidenceSpanIds: Object.freeze([]),
+      conformanceEvidence: Object.freeze([]),
+      conformanceAssertions: Object.freeze([]),
+    }));
+  }
+  if (!failedRegister && (!verification.gates.registerFit || !failedRetention)) return null;
+  return Object.freeze(plans);
+}
+
+function documentBoundaryRepairTargets(source, passages, assembly) {
+  const moves = assembly.documentFindings.some(f => deterministicFindingRule(f) === "D27")
+    ? relocatedLatticeBoundaryWords(source, assembly.text) : [];
+  if (!moves.length) return new Map();
+  let delta = 0;
+  const ranges = passages.map(p => {
+    const text = assembly.candidateById.get(p.id)?.text ?? p.text;
+    const start = p.startUtf16 + delta;
+    delta += text.length - p.text.length;
+    return { source: p, start, end: start + text.length };
+  });
+  const targets = new Map();
+  for (const move of moves) {
+    const from = ranges.find(({ source: p }) => p.startUtf16 <= move.sourceOffset && move.sourceOffset < p.endUtf16);
+    const to = ranges.find(r => r.start <= move.candidateOffset && move.candidateOffset < r.end);
+    if (!from || !to) continue;
+    const binding = [move.word, from.source.id, to.source.id];
+    for (const id of new Set([from.source.id, to.source.id])) {
+      if (!targets.has(id)) targets.set(id, []);
+      targets.get(id).push(binding);
+    }
+  }
+  return targets;
+}
+
+// Use remaining long-job capacity only on passages still failing a genuine
+// copy check, before submitting the final group for independent review.
+async function repairResidualCopies(entry, adapter, reserve, signal, groupTargets) {
+  const { analysis, batch } = entry;
+  let candidate = entry.candidate;
+  const findings = deterministicBatchReview(batch, analysis, candidate);
+  if (!findings.length || findings.some(f => deterministicFindingRule(f) !== "D14")) return candidate;
+  // One group request can correct several known copies. Each replacement
+  // still has to pass its own checks, and neighbors keep their existing draft.
+  const groups = groupTargets ? [findings] : findings.map(finding => [finding]);
+  for (const targets of groups) {
+    const remaining = adapter.completionCapacity?.()?.remaining;
+    if (!Number.isSafeInteger(remaining) || remaining <= reserve) break;
+    throwIfAborted(signal);
+    const affected = new Set(targets.map(finding => finding.passageId));
+    const repair = Object.freeze({ ...entry, candidate, deterministicFindings: Object.freeze(targets),
+      verification: null, repairFromSource: true, correctCopiedLongDraft: true });
+    let proposed;
+    try { proposed = normalizeCandidate(await adapter.repair(repair), batch, analysis); }
+    catch (error) {
+      throwIfAborted(signal);
+      if (!retryableStageFailure(error)) throw error;
+      continue;
+    }
+    candidate = Object.freeze({ passages: Object.freeze(candidate.passages.map((passage, i) => {
+      if (!affected.has(passage.passageId)) return passage;
+      const replacement = proposed.passages[i];
+      return deterministicPassageReview(batch.passages[i], analysis.passages[i], replacement).length ? passage : replacement;
+    })) });
+  }
+  return candidate;
+}
+
+// A localized omission can be repaired against its existing graph. When the
+// reviewer found it in a verbatim retained passage, revisit the graph itself.
+function isolatedMissingMeaning(entry) {
+  const review = entry.verification;
+  if (!review.available || review.accepted || review.questions.length || review.issues.length
+    || entry.deterministicFindings.length || entry.documentFindings.length
+    || LATTICE_VERIFICATION_GATES.some(gate => !review.gates[gate])) return [];
+  const ids = [];
+  for (const [i, passage] of review.passages.entries()) {
+    if (passage.complete) continue;
+    const plan = entry.analysis.passages[i];
+    if (passage.passageId !== plan.passageId || !passage.missingAtomIds.length
+      || passage.checkedAtomIds.length + passage.missingAtomIds.length !== plan.atoms.length
+      || passage.unsupportedClaims.length || passage.unmodeledSpanIds.length || !passage.layerEvidenceGrounded
+      || passage.independentLayer !== plan.layer || (passage.requiresPositiveConformance && !passage.conformanceConfirmed)
+      || LATTICE_PASSAGE_VERIFICATION_CHECKS.some(check => !passage[check])) return [];
+    ids.push(passage.passageId);
+  }
+  return ids;
+}
+
+function finalDraftTargets(entry, nextAnalysis, boundaryTargets) {
+  const all = entry.batch.passages.map(passage => passage.id);
+  if (nextAnalysis !== entry.analysis || !entry.verification.available
+    || entry.verification.issues.some(issue => !issue.passageId)
+    || LATTICE_VERIFICATION_GATES.some(gate => !entry.verification.gates[gate])) return all;
+  const affected = new Set([
+    ...all.filter(id => boundaryTargets.has(id)),
+    ...entry.deterministicFindings.map(finding => finding.passageId),
+    ...entry.verification.issues.map(issue => issue.passageId),
+    ...entry.verification.passages.filter(passage => !passage.complete).map(passage => passage.passageId),
+  ]);
+  const ids = all.filter(id => affected.has(id));
+  return ids.length ? ids : all;
+}
+
+// Keep checked wording on an unchanged plan. Review the assembled group anew.
+function keepReviewedPassages(original, analysis, replacement, boundaryTargets) {
+  const { verification } = original;
+  const mappedBoundaryOnly = boundaryTargets?.size && original.documentFindings.every(f => deterministicFindingRule(f) === "D27");
+  if (!verification.available || (original.documentFindings.length && !mappedBoundaryOnly) || verification.issues.some(issue => !issue.passageId)
+    || LATTICE_VERIFICATION_GATES.some(gate => !verification.gates[gate]
+      && (gate !== "registerFit" || !verification.passages.some(passage => !passage.registerFit)))) return replacement;
+  const implicated = new Set([...original.deterministicFindings, ...verification.issues].map(finding => finding.passageId));
+  const localFailure = original.deterministicFindings.length || verification.passages.some(passage => !passage.complete)
+    || verification.issues.length || original.batch.passages.some(p => boundaryTargets?.has(p.id));
+  if (!localFailure || implicated.has("")) return replacement;
+  return Object.freeze({ passages: Object.freeze(replacement.passages.map((passage, index) => {
+    const reviewed = verification.passages[index];
+    return analysis.passages[index] === original.analysis.passages[index]
+      && reviewed.passageId === passage.passageId && reviewed.complete && !implicated.has(passage.passageId) && !boundaryTargets?.has(passage.passageId)
+      ? original.candidate.passages[index] : passage;
+  })) });
 }
 
 function closedReanalysisFeedback(verification) {
@@ -3296,19 +3659,7 @@ function resultFromState({
       ].filter(Boolean);
       const distinctFailures = [...new Map(failures.map((failure) => [JSON.stringify(failure), failure])).values()];
       const absentFailure = distinctFailures.length > 1 ? "multiple" : "none";
-      const failure = distinctFailures.length === 1 ? distinctFailures[0] : Object.freeze({
-        failureCause: absentFailure,
-        stage: absentFailure,
-        attempt: absentFailure,
-        validationCategory: absentFailure,
-        priorValidationCategory: absentFailure,
-        rejectionBoundary: absentFailure,
-        rejectionCategory: absentFailure,
-        rejectionRule: absentFailure,
-        priorRejectionBoundary: absentFailure,
-        priorRejectionCategory: absentFailure,
-        priorRejectionRule: absentFailure,
-      });
+      const failure = distinctFailures.length === 1 ? distinctFailures[0] : aggregateStageFailure(absentFailure);
       const verificationStates = new Set(finalReviews.map((entry) => (
         entry.verification.available === false ? "unavailable"
           : !verificationSemanticallySafe(entry) ? "semantic-rejection"
@@ -3394,8 +3745,55 @@ function adapterContract(adapter) {
     "The model adapter has an invalid certification-context preflight.");
 }
 
+// Cache one genuine sibling result inside this phase only. Corrections always
+// use the original single-group path with their own feedback and evidence.
+function originalGroupAttempts(entries, adapter, method, extended) {
+  const paired = method === "generate" ? adapter.generatePair : adapter.verifyPair;
+  if (!extended || typeof paired !== "function") return request => adapter[method](request);
+  let pending = null;
+  let lastIndex = -1;
+  return async (request, index) => {
+    const firstAttempt = index !== lastIndex && !request.protocolFeedback;
+    lastIndex = index;
+    if (firstAttempt && pending?.entry === entries[index]) {
+      const { result } = pending;
+      pending = null;
+      return result;
+    }
+    const following = entries[index + 1];
+    if (firstAttempt && following) {
+      const results = await paired.call(adapter, request, following);
+      if (results) {
+        pending = { entry: following, result: results[1] };
+        return results[0];
+      }
+    }
+    return adapter[method](request);
+  };
+}
+
+function assembledReviewRequests(entries, passages, assembly, candidateFingerprint, boundaryTargets) {
+  return entries.map(entry => Object.freeze({
+    ...entry,
+    candidateFingerprint,
+    assembledContext: assembledContextFor(passages, entry.batch, assembly.candidateById),
+    documentFindings: assembly.documentFindings,
+    groupBoundaryMoves: boundaryTargets?.size ? [...new Set(
+      entry.batch.passages.flatMap(p => boundaryTargets.get(p.id) ?? []),
+    )].slice(0, 12) : undefined,
+  }));
+}
+
+export function prepareLatticeTransformation(value, planningOptions) {
+  const preflight = preflightLatticeInput(value, planningOptions);
+  return (options) => executeLatticePlan(preflight, options);
+}
+
 export async function runTextToLattice(value, options = {}) {
-  const preflight = preflightLatticeInput(value);
+  return prepareLatticeTransformation(value, { providerCallLimit: options.providerCallLimit })(options);
+}
+
+export async function executeLatticePlan(preflight, options) {
   const { source, wordCount, batches } = preflight;
   const passages = [...preflight.passages];
   adapterContract(options.adapter);
@@ -3606,22 +4004,49 @@ export async function runTextToLattice(value, options = {}) {
     });
   }
 
+  const qualifyingLongJob = isLatticeLongJobCallLimit(options.providerCallLimit)
+    && latticeProviderCallLimitForPlan(preflight) === LATTICE_LONG_JOB_POLICY.providerCallLimit;
+  const extended = qualifyingLongJob && options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit;
+  const boundaryChoiceCost = extended && /[\r\n\u2028\u2029]/u.test(source) ? latticeBoundaryChoiceCost(source, passages) : null;
+  const writingAlternatives = new WeakMap();
+  const rememberDraftAlternatives = (plan, selected, other) => {
+    if (record(plan) && record(selected) && Array.isArray(selected.preservedAtomIds) && Array.isArray(other)
+      && other.length > 0 && other.length <= 2) writingAlternatives.set(plan, { selected, other });
+  };
   analyses = analyses.map((entry) => Object.freeze({
     ...entry,
+    ...(boundaryChoiceCost ? { boundaryChoiceCost, rememberDraftAlternatives } : {}),
     ...bindRequiredLedgerTargets(entry.analysis, buildDocumentLedger(analyses, entry.batch.id)),
   }));
-  const candidates = [];
+  const generateInitial = originalGroupAttempts(analyses, options.adapter, "generate", extended);
+  let candidates = [];
+  const repairLongDraft = qualifyingLongJob ? (currentRequest, previousDraft, findings) => {
+    const copied = findings.some(finding => deterministicFindingRule(finding) === "D14");
+    return options.adapter.repair(Object.freeze({
+      ...currentRequest, candidate: previousDraft, deterministicFindings: findings,
+      correctCopiedLongDraft: copied, repairFromSource: copied, verification: null,
+      ...(currentRequest.verification?.available && !currentRequest.regenerationFromReanalysis
+        ? { priorReviewedDraft: { candidate: currentRequest.candidate, verification: currentRequest.verification } } : {}),
+    }));
+  } : null;
   for (let index = 0; index < analyses.length; index += 1) {
     const request = analyses[index];
     throwIfAborted(signal);
     progress(onProgress, "generating", index, analyses.length, request.batch.id);
+    // For a fully evidenced retention plan, only the exact source can pass
+    // deterministic review. The independent reviewer still assesses every passage.
+    const useSourceDraft = qualifyingLongJob && request.analysis.passages.every(
+      ({ disposition }) => disposition === "retain-if-conformant",
+    );
     let candidate;
     try {
       candidate = await callNormalizedStage({
         stage: "generation",
         pipelineObservation,
         request,
-        invoke: (currentRequest) => options.adapter.generate(currentRequest),
+        repairLongDraft: useSourceDraft ? null : repairLongDraft,
+        repairInitialCopies: options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit,
+        invoke: useSourceDraft ? exactSourceCandidate : (currentRequest) => generateInitial(currentRequest, index),
         normalize: (raw) => normalizeCandidate(raw, request.batch, request.analysis),
         signal,
       });
@@ -3645,20 +4070,9 @@ export async function runTextToLattice(value, options = {}) {
           }, generationError)],
         });
       }
-      const identityCandidate = Object.freeze({
-        passages: Object.freeze(request.batch.passages.map((passage) => {
-          const plan = request.analysis.passages.find(({ passageId }) => passageId === passage.id);
-          return Object.freeze({
-            passageId: passage.id,
-            layer: plan.layer,
-            text: passage.text,
-            preservedAtomIds: Object.freeze(plan.atoms.map(({ id }) => id)),
-          });
-        })),
-      });
       const recoveryRequest = Object.freeze({
         ...request,
-        candidate: identityCandidate,
+        candidate: exactSourceCandidate(request),
         deterministicFindings: Object.freeze([Object.freeze({
           id: "generation-protocol",
           passageId: request.batch.passages[0]?.id ?? "",
@@ -3729,7 +4143,122 @@ export async function runTextToLattice(value, options = {}) {
     });
   };
 
+  // Correct the assembled draft before its next independent inspection. Only
+  // a strict reduction in authenticated moves can replace an existing group.
+  const repairBoundaries = async (entries, assembly, reserveFor, onChange, beforeFirstReview = false) => {
+    let updated = entries;
+    // Try alternate wording already supplied for this very draft before
+    // asking the writer to invent another replacement for the same line.
+    if (boundaryChoiceCost) {
+      let moves = relocatedLatticeBoundaryWords(source, assembly.text);
+      let targets = documentBoundaryRepairTargets(source, passages, assembly);
+      for (const [index, original] of entries.entries()) {
+        for (const [position, plan] of original.analysis.passages.entries()) {
+          if (!moves.length) return { entries: updated, assembly };
+          const current = updated[index];
+          const prior = current.candidate.passages[position];
+          const choices = writingAlternatives.get(plan);
+          if (!choices || choices.selected.text !== prior.text || choices.selected.layer !== prior.layer
+            || choices.selected.preservedAtomIds.length !== prior.preservedAtomIds.length
+            || !choices.selected.preservedAtomIds.every(id => prior.preservedAtomIds.includes(id))) continue;
+          const destinations = targets.get(prior.passageId)?.filter(([, , to]) => to === prior.passageId);
+          if (!destinations?.length) continue;
+          const before = new Set(moves.map(m => m.word));
+          for (const option of choices.other) {
+            if (option?.passageId !== prior.passageId || typeof option.text !== "string"
+              || destinations.some(([word]) => containsLatticeBoundaryWord(option.text, word))) continue;
+            let candidate;
+            try {
+              candidate = normalizeCandidate({ passages: current.candidate.passages.with(position, option) }, current.batch, current.analysis);
+            } catch (error) {
+              if (!(error instanceof LatticeProtocolError)) throw error;
+              continue;
+            }
+            const findings = deterministicBatchReview(current.batch, current.analysis, candidate, pipelineObservation !== null);
+            if (findings.length) continue;
+            const changed = Object.freeze({ ...current, candidate, deterministicFindings: findings });
+            const revised = updated.with(index, changed);
+            const next = assemble(revised);
+            if (next.documentFindings.some(f => deterministicFindingRule(f) !== "D27")) continue;
+            const remaining = relocatedLatticeBoundaryWords(source, next.text);
+            if (remaining.length >= before.size || remaining.some(f => !before.has(f.word))) continue;
+            onChange?.(changed);
+            updated = revised;
+            assembly = next;
+            moves = remaining;
+            targets = documentBoundaryRepairTargets(source, passages, assembly);
+            break;
+          }
+        }
+      }
+    }
+    let attempts = 0;
+    const attemptLimit = beforeFirstReview ? 2 : entries.length;
+    for (const [index, entry] of updated.entries()) {
+      if (attempts >= attemptLimit) break;
+      const targets = documentBoundaryRepairTargets(source, passages, assembly);
+      if (!targets.size) break;
+      const ids = entry.analysis.passages.filter(p => p.disposition === "rewrite"
+        && targets.get(p.passageId)?.some(([, , to]) => to === p.passageId)).map(p => p.passageId);
+      if (!ids.length || (beforeFirstReview && entry.deterministicFindings.length)) continue;
+      const moves = [...new Set(ids.flatMap(id => targets.get(id)))];
+      const knownMoves = new Set([...targets.values()].flat().map(([word]) => word));
+      const scoreBoundaryEdit = (id, wording) => {
+        const revised = [...assembly.candidateById.values()].map(p => p.passageId === id ? { ...p, text: wording } : p);
+        const trial = reassembleLatticeSource(source, passages, revised);
+        if (deterministicDocumentReview(source, trial).some(f => deterministicFindingRule(f) !== "D27")) return Infinity;
+        const remaining = relocatedLatticeBoundaryWords(source, trial);
+        return remaining.some(({ word }) => !knownMoves.has(word)) ? Infinity : remaining.length;
+      };
+      const request = Object.freeze({ ...entry, verification: null, documentFindings: assembly.documentFindings,
+        documentBoundaryRepairPassageIds: ids, documentBoundaryMoves: moves, scoreBoundaryEdit });
+      let proposed;
+      let editedIds = ids;
+      for (const compact of [false, true]) {
+        const remaining = options.adapter.completionCapacity?.()?.remaining;
+        if (attempts >= attemptLimit || !Number.isSafeInteger(remaining) || remaining <= reserveFor(entry)) break;
+        throwIfAborted(signal);
+        attempts++;
+        // A truncated optional edit supplies no usable wording. Give one
+        // destination one short answer if the later reviews still fit.
+        if (compact) editedIds = ids.slice(0, 1);
+        const editRequest = compact ? { ...request, documentBoundaryRepairPassageIds: editedIds, compactBoundaryRepair: true } : request;
+        try {
+          proposed = normalizeCandidate(await options.adapter.repair(editRequest), entry.batch, entry.analysis);
+          break;
+        } catch (error) {
+          throwIfAborted(signal);
+          if (extended && error?.code === "provider_output_limit") continue;
+          if (!retryableStageFailure(error)) throw error;
+          break;
+        }
+      }
+      if (!proposed) continue;
+      const candidate = Object.freeze({ passages: Object.freeze(entry.candidate.passages.map((p, i) =>
+        editedIds.includes(p.passageId) ? proposed.passages[i] : p)) });
+      const deterministicFindings = deterministicBatchReview(entry.batch, entry.analysis, candidate, pipelineObservation !== null);
+      if (deterministicFindings.length || moves.some(([word, from, to]) => from !== to && editedIds.includes(to)
+        && containsLatticeBoundaryWord(candidate.passages.find(p => p.passageId === to).text, word))) continue;
+      const changed = Object.freeze({ ...entry, candidate, deterministicFindings });
+      const trial = updated.with(index, changed);
+      const next = assemble(trial);
+      const nextTargets = documentBoundaryRepairTargets(source, passages, next);
+      const words = map => new Set([...map.values()].flat().map(([word]) => word));
+      const before = words(targets), after = words(nextTargets);
+      if (after.size >= before.size || [...after].some(word => !before.has(word))
+        || next.documentFindings.some(f => deterministicFindingRule(f) !== "D27")) continue;
+      onChange?.(changed);
+      updated = trial;
+      assembly = next;
+    }
+    return { entries: updated, assembly };
+  };
+
   let assembly = assemble(candidates);
+  if (extended && assembly.documentFindings.length && assembly.documentFindings.every(f => deterministicFindingRule(f) === "D27")) {
+    const reviewReserve = 2 * candidates.length + FLAT_CERTIFICATION_RESERVATION;
+    ({ entries: candidates, assembly } = await repairBoundaries(candidates, assembly, () => reviewReserve, null, true));
+  }
   provenanceProgress(onProgress, "binding-result-integrity", "Binding result integrity");
   let candidateFingerprint = await provenanceFingerprint(
     "cf",
@@ -3737,30 +4266,35 @@ export async function runTextToLattice(value, options = {}) {
     signal,
   );
   throwIfAborted(signal);
-  const reviews = [];
+  let reviews = [];
+  const initialReviewRequests = assembledReviewRequests(candidates, passages, assembly, candidateFingerprint,
+    extended ? documentBoundaryRepairTargets(source, passages, assembly) : null);
+  const verifyInitial = originalGroupAttempts(initialReviewRequests, options.adapter, "verify", extended);
   for (let index = 0; index < candidates.length; index += 1) {
     const request = candidates[index];
     throwIfAborted(signal);
     progress(onProgress, "verifying", index, candidates.length, request.batch.id);
-    const verificationRequest = Object.freeze({
-      ...request,
-      assembledContext: assembledContextFor(passages, request.batch, assembly.candidateById),
-      documentFindings: assembly.documentFindings,
-    });
+    const verificationRequest = initialReviewRequests[index];
     let verification;
     try {
       verification = await callNormalizedStage({
         stage: "verification",
         pipelineObservation,
+        canAdjudicateRecheck: extended ? () => {
+          const remaining = options.adapter.completionCapacity?.()?.remaining;
+          return Number.isSafeInteger(remaining) && remaining > 2 * (candidates.length - index - 1) + FLAT_CERTIFICATION_RESERVATION;
+        } : null,
         request: verificationRequest,
-        invoke: (currentRequest) => options.adapter.verify(currentRequest),
-        normalize: (raw) => normalizeVerification(
+        invoke: (currentRequest) => verifyInitial(currentRequest, index),
+        normalize: (raw, currentRequest) => normalizeVerification(
           raw,
           request.batch,
           request.analysis,
           request.deterministicFindings,
           request.candidate,
           "verification",
+          qualifyingLongJob && !currentRequest.protocolFeedback,
+          extended,
         ),
         signal,
       });
@@ -3795,8 +4329,13 @@ export async function runTextToLattice(value, options = {}) {
     return "review-required";
   };
 
-  let failures = reviews.filter((entry) => !entry.verification.accepted);
-  if (assembly.documentFindings.length > 0 && failures.length === 0) failures = [...reviews];
+  const failedGroups = () => {
+    const targets = qualifyingLongJob ? documentBoundaryRepairTargets(source, passages, assembly) : new Map();
+    let failed = reviews.filter(entry => !entry.verification.accepted || entry.batch.passages.some(p => targets.has(p.id)));
+    if (assembly.documentFindings.length && !failed.length) failed = [...reviews];
+    return { targets, failed };
+  };
+  let { targets: boundaryTargets, failed: failures } = failedGroups();
   if (failures.length === 0) {
     const certification = await certifyWholeDocument({
       pipelineObservation,
@@ -3826,270 +4365,394 @@ export async function runTextToLattice(value, options = {}) {
     });
   }
 
-  // Observe only the first true predicate actually reached by this existing
-  // short-circuit selection. The reason never becomes a routing input.
-  const observedStructuralMatch = (matches, reason) => {
-    if (matches) pipelineObservation?.structuralReasons.add(reason);
-    return matches;
-  };
-  if (pipelineObservation !== null) pipelineObservation.structuralSelectionReached = true;
-  const structurallyFailed = failures.filter((entry) => entry.verification.available !== false && entry.verification.gates.languageSupported && (
-    observedStructuralMatch(hasOnlyBoundDowngradedRetentionFindings(entry), "downgraded-retention")
-    || observedStructuralMatch(!entry.verification.gates.sourceCoverage, "source-coverage")
-    || observedStructuralMatch(!entry.verification.gates.atomCoverage, "atom-coverage")
-    || observedStructuralMatch(!entry.verification.gates.registerFit, "register-fit")
-    || entry.verification.passages.some((passage) => (
-      observedStructuralMatch(passage.unmodeledEvidence.length > 0, "unmodeled-evidence")
-      || observedStructuralMatch(!passage.planFit, "plan-fit")
-      || observedStructuralMatch(!passage.layerEvidenceGrounded, "layer-grounding")
-      || observedStructuralMatch(passage.independentLayer !== entry.analysis.passages.find(({ passageId }) => (
-        passageId === passage.passageId
-      ))?.layer, "layer-mismatch")
-      || observedStructuralMatch(passage.requiresPositiveConformance && !passage.conformanceConfirmed, "retained-conformance")
-    ))
-  ));
-  const structuralIds = new Set(structurallyFailed.map((entry) => entry.batch.id));
-  const unverifiedMaterialityRepairs = new Set(failures
-    .filter(canRepairAfterEmptyLayerSupport)
-    .map((entry) => entry.batch.id));
-  const retryableFailures = failures.filter((entry) => (
-    entry.verification.available !== false && entry.verification.gates.languageSupported
-    || unverifiedMaterialityRepairs.has(entry.batch.id)
-  ));
-  const retryNotes = [];
-  const reanalyzedByBatch = new Map();
-  const retainedOverrideIdsByBatch = new Map();
-
-  for (let index = 0; index < structurallyFailed.length; index += 1) {
-    const entry = structurallyFailed[index];
-    throwIfAborted(signal);
-    progress(onProgress, "reatomizing", index, structurallyFailed.length, entry.batch.id);
-    const reanalysisLedger = buildDocumentLedger(analyses, entry.batch.id);
-    const clarificationDocumentProvenance = committedClarificationProvenance(analyses, entry.batch.id);
-    const analysisRevisionId = nextAnalysisRevisionId();
-    const request = Object.freeze({
-      batch: entry.batch,
-      sourceSpans: entry.sourceSpans,
-      context: entry.context,
-      sourceFingerprint,
-      analysisRevisionId,
-      analysisAtomLimit: entry.analysisAtomLimit,
-      documentLedger: reanalysisLedger,
-      clarificationDocumentProvenance,
-      reanalysisFeedback: closedReanalysisFeedback(entry.verification),
-      requestedMode,
-      allowClarification: false,
-      signal,
-    });
-    try {
-      pipelineObservation?.retryPaths.set(entry.batch.id, "reanalysis-only");
-      const normalizedAnalysis = await callNormalizedStage({
-        stage: "re-atomization",
-        pipelineObservation,
-        analysisDiagnosticOrigin: "reanalysis",
-        request,
-        invoke: (currentRequest) => options.adapter.analyze(currentRequest),
-        normalize: (raw) => normalizeAnalysis(
-          raw,
-          entry.batch,
-          reanalysisLedger,
-          analysisRevisionId,
-          sourceFingerprint,
-          clarificationDocumentProvenance,
-          { allowClarification: false, analysisAtomLimit: entry.analysisAtomLimit, signal },
-        ),
-        signal,
-      });
-      const rejectedRetains = new Set(entry.verification.passages
-        .filter((passage) => passage.requiresPositiveConformance && (
-          !passage.conformanceConfirmed
-          || !entry.verification.gates.registerFit
-          || !passage.registerFit
-          || !passage.layerEvidenceGrounded
-          || passage.independentLayer !== entry.analysis.passages.find(({ passageId }) => (
-            passageId === passage.passageId
-          ))?.layer
-        ))
-        .map((passage) => passage.passageId));
-      let retainOverridden = false;
-      const retainedOverrideIds = [];
-      const retainOverride = (passage) => {
-        retainOverridden = true;
-        retainedOverrideIds.push(passage.passageId);
-        return Object.freeze({
-          ...passage,
-          disposition: "rewrite",
-          conformanceCriteria: Object.freeze([]),
-          conformanceEvidenceSpanIds: Object.freeze([]),
-          conformanceEvidence: Object.freeze([]),
-          conformanceAssertions: Object.freeze([]),
-        });
-      };
-      const analysis = rejectedRetains.size === 0
-        ? normalizedAnalysis
-        : Object.freeze({
-          ...normalizedAnalysis,
-          passages: Object.freeze(normalizedAnalysis.passages.map((passage) => (
-            rejectedRetains.has(passage.passageId) && passage.disposition === "retain-if-conformant"
-              ? retainOverride(passage)
-              : passage
-          ))),
-        });
-      pipelineObservation?.reanalysisOverrides.set(analysis, retainOverridden);
-      retainedOverrideIdsByBatch.set(entry.batch.id, Object.freeze(retainedOverrideIds));
-      reanalyzedByBatch.set(entry.batch.id, Object.freeze({ ...request, analysis }));
-    } catch (error) {
-      throwIfAborted(signal);
-      if (!retryableAnalysisFailure(error)) throw error;
-      retryNotes.push(stageFailureFinding({ id: "reanalysis-unavailable", passageId: entry.batch.passages[0]?.id ?? "", atomIds: Object.freeze([]), message: "The bounded re-atomization pass did not produce a valid replacement graph." }, error));
-    }
-    progress(onProgress, "reatomizing", index + 1, structurallyFailed.length, entry.batch.id);
-  }
-
-  const provisionalAnalyses = analyses.map((entry) => reanalyzedByBatch.get(entry.batch.id) ?? entry);
-  const reanalysisQuestions = [...reanalyzedByBatch.values()].flatMap(({ analysis }) => analysis.questions);
-  if (reanalysisQuestions.length > 0) {
-    return terminalResult({
-      source, wordCount, passages, analyses: provisionalAnalyses, finalCandidates: candidates, finalReviews: reviews,
-      status: "needs-clarification", questions: reanalysisQuestions.slice(0, 1), verificationPasses: 1,
-      documentFindings: [...assembly.documentFindings, ...retryNotes],
-    });
-  }
-
-  const actionableFailures = retryableFailures.filter((entry) => !structuralIds.has(entry.batch.id) || reanalyzedByBatch.has(entry.batch.id));
-  const retriedCandidates = [];
-  for (let index = 0; index < actionableFailures.length; index += 1) {
-    const original = actionableFailures[index];
-    throwIfAborted(signal);
-    progress(onProgress, structuralIds.has(original.batch.id) ? "regenerating" : "repairing", index, actionableFailures.length, original.batch.id);
-    const replacementEntry = reanalyzedByBatch.get(original.batch.id);
-    const replacementAnalysis = replacementEntry?.analysis ?? original.analysis;
-    const retryRequest = Object.freeze({
-      ...original,
-      ...(reanalyzedByBatch.has(original.batch.id) ? { regenerationFromReanalysis: true } : {}),
-      ...(!reanalyzedByBatch.has(original.batch.id) && hasOnlyBoundNonmaterialFindings(original)
-        ? { repairFromSource: true } : {}),
-      // Repair only the host-proved defect; the unavailable review contains
-      // placeholders, not independent semantic findings. Fresh verification
-      // below must still establish every required condition for the new draft.
-      ...(unverifiedMaterialityRepairs.has(original.batch.id) ? { verification: null } : {}),
-      analysisRevisionId: replacementEntry?.analysisRevisionId ?? original.analysisRevisionId,
-      clarificationDocumentProvenance: replacementEntry?.clarificationDocumentProvenance
-        ?? original.clarificationDocumentProvenance,
-      analysis: replacementAnalysis,
-      ...bindRequiredLedgerTargets(
-        replacementAnalysis,
-        buildDocumentLedger(provisionalAnalyses, original.batch.id),
-      ),
-    });
-    try {
-      const stage = reanalyzedByBatch.has(original.batch.id) ? "regeneration" : "repair";
-      pipelineObservation?.retryPaths.set(original.batch.id, stage);
-      const candidate = await callNormalizedStage({
-        stage,
-        pipelineObservation,
-        request: retryRequest,
-        invoke: (currentRequest, correctionPositions) => reanalyzedByBatch.has(original.batch.id)
-          ? withLatticeRegenerationRetentionContext(
-            currentRequest, original.batch, original.verification, replacementAnalysis,
-            () => options.adapter.generate(currentRequest),
-            correctionPositions,
-          )
-          : options.adapter.repair(currentRequest),
-        normalize: (raw) => normalizeCandidate(raw, original.batch, replacementAnalysis),
-        signal,
-        regenerationRetainOverrideIds: retainedOverrideIdsByBatch.get(original.batch.id),
-        allowExactSourceRegenerationCorrection: options.allowExactSourceRegenerationCorrection === true,
-        onRegenerationCorrectionFailure: (error) => retryNotes.push(stageFailureFinding({
-          id: "regeneration-correction-unavailable", passageId: original.batch.passages[0]?.id ?? "",
-          atomIds: Object.freeze([]),
-          message: "The bounded source-copy correction did not produce a valid draft; the copied regeneration remains withheld.",
-        }, error)),
-      });
-      const deterministicFindings = deterministicBatchReview(original.batch, replacementAnalysis, candidate, pipelineObservation !== null);
-      pipelineObservation?.candidateLineages.set(candidate, stage);
-      if (stage === "regeneration" && pipelineObservation !== null) {
-        const overridden = pipelineObservation.reanalysisOverrides.get(replacementAnalysis);
-        if (typeof overridden === "boolean") {
-          pipelineObservation.regenerationOverrides.set(candidate, Object.freeze({
-            analysis: replacementAnalysis, batch: original.batch, overridden,
-          }));
-        }
+  let retryNotes = [];
+  let verificationPasses = 1;
+  let boundaryRechecks = null;
+  const maximumPasses = qualifyingLongJob && options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit ? 3 : 2;
+  for (let round = 2; round <= maximumPasses; round++) {
+    // Observe only the first true predicate actually reached by this existing
+    // short-circuit selection. The reason never becomes a routing input.
+    const observedStructuralMatch = (matches, reason) => {
+      if (matches) pipelineObservation?.structuralReasons.add(reason);
+      return matches;
+    };
+    if (pipelineObservation !== null) pipelineObservation.structuralSelectionReached = true;
+    const missingByGroup = new Map(extended ? failures.map(entry => [entry.batch.id, isolatedMissingMeaning(entry)]) : []);
+    const retainedOmission = entry => entry.analysis.passages.some((plan, i) =>
+      plan.disposition === "retain-if-conformant" && missingByGroup.get(entry.batch.id)?.includes(plan.passageId)
+      && entry.candidate.passages[i].text === entry.batch.passages[i].text);
+    const structurallyFailed = boundaryRechecks ? [] : failures.filter((entry) => entry.verification.available !== false && entry.verification.gates.languageSupported && (
+      observedStructuralMatch(hasOnlyBoundDowngradedRetentionFindings(entry), "downgraded-retention")
+      || observedStructuralMatch(!entry.verification.gates.sourceCoverage, "source-coverage")
+      || observedStructuralMatch(!entry.verification.gates.atomCoverage || retainedOmission(entry), "atom-coverage")
+      || observedStructuralMatch(!entry.verification.gates.registerFit, "register-fit")
+      || entry.verification.passages.some((passage) => (
+        observedStructuralMatch(passage.unmodeledEvidence.length > 0, "unmodeled-evidence")
+        || observedStructuralMatch(!passage.planFit, "plan-fit")
+        || observedStructuralMatch(!passage.layerEvidenceGrounded, "layer-grounding")
+        || observedStructuralMatch(passage.independentLayer !== entry.analysis.passages.find(({ passageId }) => (
+          passageId === passage.passageId
+        ))?.layer, "layer-mismatch")
+        || observedStructuralMatch(passage.requiresPositiveConformance && !passage.conformanceConfirmed, "retained-conformance")
+      ))
+    ));
+    const structuralIds = new Set(structurallyFailed.map((entry) => entry.batch.id));
+    const unverifiedMaterialityRepairs = new Set(failures
+      .filter(canRepairAfterEmptyLayerSupport)
+      .map((entry) => entry.batch.id));
+    const retryableFailures = boundaryRechecks ? [] : failures.filter((entry) => (
+      entry.verification.available !== false && entry.verification.gates.languageSupported
+      || unverifiedMaterialityRepairs.has(entry.batch.id)
+    ));
+    const finalWork = new Map();
+    let finalGroupDraft = boundaryRechecks !== null;
+    if (round === 3 && !boundaryRechecks) {
+      let groupMinimum = FLAT_CERTIFICATION_RESERVATION;
+      for (const entry of failures) {
+        const structural = structuralIds.has(entry.batch.id);
+        const targets = finalDraftTargets(entry, structural ? null : entry.analysis, boundaryTargets);
+        finalWork.set(entry.batch.id, targets);
+        // Several unresolved passages in one group share the same graph and
+        // reviewer. Keep their last draft together even when singles fit.
+        if (targets.length > 1) finalGroupDraft = true;
+        const newAnalysisCall = structural && !(requestedMode === "auto" && registerRepairPlans(entry, extended));
+        groupMinimum += 2 + Number(newAnalysisCall);
       }
-      retriedCandidates.push(Object.freeze({ ...retryRequest, candidate, deterministicFindings }));
-    } catch (error) {
-      throwIfAborted(signal);
-      if (!retryableStageFailure(error)) throw error;
-      retryNotes.push(stageFailureFinding({ id: "candidate-retry-unavailable", passageId: original.batch.passages[0]?.id ?? "", atomIds: Object.freeze([]), message: "The bounded candidate retry did not produce a valid draft." }, error));
+      const remaining = options.adapter.completionCapacity?.()?.remaining;
+      if (!Number.isSafeInteger(remaining) || remaining < groupMinimum) break;
+      if (remaining === groupMinimum) finalGroupDraft = true;
     }
-    progress(onProgress, structuralIds.has(original.batch.id) ? "regenerating" : "repairing", index + 1, actionableFailures.length, original.batch.id);
-  }
+    retryNotes = [];
+    const reanalyzedByBatch = new Map();
+    const retainedOverrideIdsByBatch = new Map();
 
-  const retryCandidateByBatch = new Map(retriedCandidates.map((entry) => [entry.batch.id, entry]));
-  let tentativeCandidates = candidates.map((entry) => retryCandidateByBatch.get(entry.batch.id) ?? entry);
-  assembly = assemble(tentativeCandidates);
-  provenanceProgress(onProgress, "binding-result-integrity", "Binding revised result integrity");
-  candidateFingerprint = await provenanceFingerprint(
-    "cf",
-    assembledCandidateProvenance(tentativeCandidates, assembly.text),
-    signal,
-  );
-  throwIfAborted(signal);
-  const secondReviews = [];
-  for (let index = 0; index < retriedCandidates.length; index += 1) {
-    const request = retriedCandidates[index];
-    throwIfAborted(signal);
-    progress(onProgress, "reverifying", index, retriedCandidates.length, request.batch.id);
-    const verificationRequest = Object.freeze({
-      ...request,
-      assembledContext: assembledContextFor(passages, request.batch, assembly.candidateById),
-      documentFindings: assembly.documentFindings,
-    });
-    try {
-      const verification = await callNormalizedStage({
-        stage: "reverification",
-        pipelineObservation,
-        request: verificationRequest,
-        invoke: (currentRequest) => options.adapter.verify(currentRequest),
-        normalize: (raw) => normalizeVerification(
-          raw,
-          request.batch,
-          request.analysis,
-          request.deterministicFindings,
-          request.candidate,
-          "reverification",
-        ),
+    for (let index = 0; index < structurallyFailed.length; index += 1) {
+      const entry = structurallyFailed[index];
+      throwIfAborted(signal);
+      progress(onProgress, "reatomizing", index, structurallyFailed.length, entry.batch.id);
+      const reanalysisLedger = buildDocumentLedger(analyses, entry.batch.id);
+      const clarificationDocumentProvenance = committedClarificationProvenance(analyses, entry.batch.id);
+      const analysisRevisionId = nextAnalysisRevisionId();
+      const request = Object.freeze({
+        batch: entry.batch,
+        sourceSpans: entry.sourceSpans,
+        context: entry.context,
+        sourceFingerprint,
+        analysisRevisionId,
+        analysisAtomLimit: entry.analysisAtomLimit,
+        documentLedger: reanalysisLedger,
+        clarificationDocumentProvenance,
+        reanalysisFeedback: closedReanalysisFeedback(entry.verification),
+        ...(retainedOmission(entry) ? { exactRetainedDisputes: entry.analysis.passages.flatMap((plan, i) =>
+          plan.disposition === "retain-if-conformant" && entry.candidate.passages[i].text === entry.batch.passages[i].text
+          && entry.verification.passages[i].missingAtomIds.length ? [plan.passageId] : []) } : {}),
+        reanalysisPriorAnalysis: entry.analysis,
+        requestedMode,
+        allowClarification: false,
         signal,
       });
-      secondReviews.push(Object.freeze({ ...verificationRequest, verification }));
-    } catch (error) {
-      throwIfAborted(signal);
-      if (!retryableStageFailure(error)) throw error;
-      retryCandidateByBatch.delete(request.batch.id);
-      retryNotes.push(stageFailureFinding({ id: "reverification-unavailable", passageId: request.batch.passages[0]?.id ?? "", atomIds: Object.freeze([]), message: "The independent recheck did not complete with a valid result." }, error));
+      try {
+        pipelineObservation?.retryPaths.set(entry.batch.id, "reanalysis-only");
+        const reviewedPlans = qualifyingLongJob && requestedMode === "auto" ? registerRepairPlans(entry, extended) : null;
+        if (reviewedPlans) {
+          // Atom IDs continue to identify their original graph, including
+          // cross-batch links. The revised writing plan gets its own revision.
+          const analysis = Object.freeze({ ...entry.analysis, revisionId: analysisRevisionId, passages: reviewedPlans });
+          const overridden = reviewedPlans.filter((plan, position) => plan.disposition === "rewrite"
+            && entry.analysis.passages[position].disposition === "retain-if-conformant").map((plan) => plan.passageId);
+          retainedOverrideIdsByBatch.set(entry.batch.id, Object.freeze(overridden));
+          pipelineObservation?.reanalysisOverrides.set(analysis, overridden.length > 0);
+          reanalyzedByBatch.set(entry.batch.id, Object.freeze({ ...request, analysis }));
+          progress(onProgress, "reatomizing", index + 1, structurallyFailed.length, entry.batch.id);
+          continue;
+        }
+        const normalizedAnalysis = await callNormalizedStage({
+          stage: "re-atomization",
+          attempts: finalGroupDraft ? 1 : 2,
+          pipelineObservation,
+          analysisDiagnosticOrigin: "reanalysis",
+          request,
+          invoke: (currentRequest) => options.adapter.analyze(currentRequest),
+          normalize: (raw) => normalizeAnalysis(
+            raw,
+            entry.batch,
+            reanalysisLedger,
+            analysisRevisionId,
+            sourceFingerprint,
+            clarificationDocumentProvenance,
+            { allowClarification: false, analysisAtomLimit: entry.analysisAtomLimit, signal },
+          ),
+          signal,
+        });
+        const rejectedRetains = new Set(entry.verification.passages
+          .filter((passage) => passage.requiresPositiveConformance && (
+            !passage.conformanceConfirmed
+            || !entry.verification.gates.registerFit
+            || !passage.registerFit
+            || !passage.layerEvidenceGrounded
+            || passage.independentLayer !== entry.analysis.passages.find(({ passageId }) => (
+              passageId === passage.passageId
+            ))?.layer
+          ))
+          .map((passage) => passage.passageId));
+        let retainOverridden = false;
+        const retainedOverrideIds = [];
+        const retainOverride = (passage) => {
+          retainOverridden = true;
+          retainedOverrideIds.push(passage.passageId);
+          return Object.freeze({
+            ...passage,
+            disposition: "rewrite",
+            conformanceCriteria: Object.freeze([]),
+            conformanceEvidenceSpanIds: Object.freeze([]),
+            conformanceEvidence: Object.freeze([]),
+            conformanceAssertions: Object.freeze([]),
+          });
+        };
+        const analysis = rejectedRetains.size === 0
+          ? normalizedAnalysis
+          : Object.freeze({
+            ...normalizedAnalysis,
+            passages: Object.freeze(normalizedAnalysis.passages.map((passage) => (
+              rejectedRetains.has(passage.passageId) && passage.disposition === "retain-if-conformant"
+                ? retainOverride(passage)
+                : passage
+            ))),
+          });
+        pipelineObservation?.reanalysisOverrides.set(analysis, retainOverridden);
+        retainedOverrideIdsByBatch.set(entry.batch.id, Object.freeze(retainedOverrideIds));
+        reanalyzedByBatch.set(entry.batch.id, Object.freeze({ ...request, analysis }));
+      } catch (error) {
+        throwIfAborted(signal);
+        if (!retryableAnalysisFailure(error)) throw error;
+        retryNotes.push(stageFailureFinding({ id: "reanalysis-unavailable", passageId: entry.batch.passages[0]?.id ?? "", atomIds: Object.freeze([]), message: "The bounded re-atomization pass did not produce a valid replacement graph." }, error));
+      }
+      progress(onProgress, "reatomizing", index + 1, structurallyFailed.length, entry.batch.id);
     }
-    progress(onProgress, "reverifying", index + 1, retriedCandidates.length, request.batch.id);
-  }
 
-  tentativeCandidates = candidates.map((entry) => retryCandidateByBatch.get(entry.batch.id) ?? entry);
-  const secondByBatch = new Map(secondReviews.map((entry) => [entry.batch.id, entry]));
-  const finalReviews = reviews.map((entry) => secondByBatch.get(entry.batch.id) ?? entry);
-  const committedReanalysisIds = new Set(secondReviews
-    .filter((entry) => reanalyzedByBatch.has(entry.batch.id) && retryCandidateByBatch.has(entry.batch.id))
-    .map((entry) => entry.batch.id));
-  analyses = analyses.map((entry) => (
-    committedReanalysisIds.has(entry.batch.id) ? reanalyzedByBatch.get(entry.batch.id) : entry
-  ));
-  assembly = assemble(tentativeCandidates);
-  const secondQuestions = secondReviews.flatMap((entry) => entry.verification.questions);
-  if (secondQuestions.length > 0) {
-    return terminalResult({
-      source, wordCount, passages, analyses, finalCandidates: tentativeCandidates, finalReviews,
-      status: "needs-clarification", questions: secondQuestions.slice(0, 1), verificationPasses: 2,
-      documentFindings: [...assembly.documentFindings, ...retryNotes],
-    });
-  }
+    const provisionalAnalyses = analyses.map((entry) => reanalyzedByBatch.get(entry.batch.id) ?? entry);
+    const reanalysisQuestions = [...reanalyzedByBatch.values()].flatMap(({ analysis }) => analysis.questions);
+    if (reanalysisQuestions.length > 0) {
+      return terminalResult({
+        source, wordCount, passages, analyses: provisionalAnalyses, finalCandidates: candidates, finalReviews: reviews,
+        status: "needs-clarification", questions: reanalysisQuestions.slice(0, 1), verificationPasses,
+        documentFindings: [...assembly.documentFindings, ...retryNotes],
+      });
+    }
 
+    const actionableFailures = retryableFailures.filter((entry) => !structuralIds.has(entry.batch.id) || reanalyzedByBatch.has(entry.batch.id));
+    const retriedCandidates = [];
+    for (let index = 0; index < actionableFailures.length; index += 1) {
+      const original = actionableFailures[index];
+      throwIfAborted(signal);
+      progress(onProgress, structuralIds.has(original.batch.id) ? "regenerating" : "repairing", index, actionableFailures.length, original.batch.id);
+      const replacementEntry = reanalyzedByBatch.get(original.batch.id);
+      const replacementAnalysis = replacementEntry?.analysis ?? original.analysis;
+      try {
+        const boundaryMoves = original.batch.passages.flatMap(p => boundaryTargets.get(p.id) ?? []);
+        const sameSourceGraph = extended && replacementEntry && original.verification.available
+          && replacementAnalysis.passages.every((p, i) => p.atoms === original.analysis.passages[i].atoms);
+        const retryRequest = Object.freeze({
+          ...original,
+          localizedMeaningIds: !replacementEntry ? missingByGroup.get(original.batch.id) : undefined,
+          ...(round === 3 ? {
+            ...(finalGroupDraft ? { finalGroupDraft: true } : { finalDraftPassageIds: finalWork.get(original.batch.id) }),
+            priorReviewedDraft: replacementEntry || !original.verification.available ? undefined
+              : { candidate: original.candidate, verification: original.verification },
+          } : {}),
+          ...(sameSourceGraph ? { priorReviewedDraft: { candidate: original.candidate, verification: original.verification } } : {}),
+          ...(boundaryMoves.length ? { documentBoundaryMoves: [...new Set(boundaryMoves)] } : {}),
+          ...(reanalyzedByBatch.has(original.batch.id) ? { regenerationFromReanalysis: true } : {}),
+          ...(!reanalyzedByBatch.has(original.batch.id) && hasOnlyBoundNonmaterialFindings(original)
+            ? { repairFromSource: true,
+              ...(qualifyingLongJob && onlyCopiedWordingNeedsRepair(original) ? { correctCopiedLongDraft: true } : {}) } : {}),
+          // Repair only the host-proved defect; the unavailable review contains
+          // placeholders, not independent semantic findings. Fresh verification
+          // below must still establish every required condition for the new draft.
+          ...(unverifiedMaterialityRepairs.has(original.batch.id) ? { verification: null } : {}),
+          analysisRevisionId: replacementEntry?.analysisRevisionId ?? original.analysisRevisionId,
+          clarificationDocumentProvenance: replacementEntry?.clarificationDocumentProvenance
+            ?? original.clarificationDocumentProvenance,
+          analysis: replacementAnalysis,
+          ...bindRequiredLedgerTargets(
+            replacementAnalysis,
+            buildDocumentLedger(provisionalAnalyses, original.batch.id),
+          ),
+        });
+        const stage = reanalyzedByBatch.has(original.batch.id) ? "regeneration" : "repair";
+        pipelineObservation?.retryPaths.set(original.batch.id, stage);
+        const replacement = await callNormalizedStage({
+          stage,
+          attempts: finalGroupDraft ? 1 : 2,
+          pipelineObservation,
+          request: retryRequest,
+          invoke: (currentRequest, correctionPositions) => reanalyzedByBatch.has(original.batch.id)
+            ? withLatticeRegenerationRetentionContext(
+              currentRequest, original.batch, original.verification, replacementAnalysis,
+              () => options.adapter.generate(currentRequest),
+              correctionPositions,
+              retainedOverrideIdsByBatch.get(original.batch.id),
+              qualifyingLongJob,
+            )
+            : options.adapter.repair(currentRequest),
+          normalize: (raw) => normalizeCandidate(raw, original.batch, replacementAnalysis),
+          signal,
+          repairLongDraft,
+          regenerationRetainOverrideIds: retainedOverrideIdsByBatch.get(original.batch.id),
+          allowExactSourceRegenerationCorrection: options.allowExactSourceRegenerationCorrection === true,
+          onDraftCorrectionFailure: (error) => retryNotes.push(stageFailureFinding({
+            id: stage === "repair" ? "repair-correction-unavailable" : "regeneration-correction-unavailable",
+            passageId: original.batch.passages[0]?.id ?? "",
+            atomIds: Object.freeze([]),
+            message: "The revised coverage or wording did not produce a valid draft. The previous candidate remains withheld.",
+          }, error)),
+        });
+        let candidate = qualifyingLongJob ? keepReviewedPassages(original, replacementAnalysis, replacement,
+          extended ? boundaryTargets : null) : replacement;
+        if (qualifyingLongJob) {
+          // Reserve a correction for every pending draft and review, plus the
+          // whole-document proof. This work never adds another semantic pass.
+          const pendingDrafts = actionableFailures.slice(index + 1).reduce((count, entry) =>
+            count + (finalGroupDraft ? 1 : finalWork.get(entry.batch.id)?.length ?? 2), 0);
+          const reserve = pendingDrafts + 2 * actionableFailures.length + FLAT_CERTIFICATION_RESERVATION;
+          candidate = await repairResidualCopies({ ...retryRequest, candidate,
+            ...(!retryRequest.regenerationFromReanalysis && original.verification.available
+              ? { priorReviewedDraft: { candidate: original.candidate, verification: original.verification } } : {}) },
+          options.adapter, reserve, signal, options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit);
+        }
+        const deterministicFindings = deterministicBatchReview(original.batch, replacementAnalysis, candidate, pipelineObservation !== null);
+        pipelineObservation?.candidateLineages.set(candidate, stage);
+        if (stage === "regeneration" && pipelineObservation !== null) {
+          const overridden = pipelineObservation.reanalysisOverrides.get(replacementAnalysis);
+          if (typeof overridden === "boolean") {
+            pipelineObservation.regenerationOverrides.set(candidate, Object.freeze({
+              analysis: replacementAnalysis, batch: original.batch, overridden,
+            }));
+          }
+        }
+        retriedCandidates.push(Object.freeze({ ...retryRequest, candidate, deterministicFindings }));
+      } catch (error) {
+        throwIfAborted(signal);
+        if (!retryableStageFailure(error)) throw error;
+        retryNotes.push(stageFailureFinding({ id: "candidate-retry-unavailable", passageId: original.batch.passages[0]?.id ?? "", atomIds: Object.freeze([]), message: "The bounded candidate retry did not produce a valid draft." }, error));
+      }
+      progress(onProgress, structuralIds.has(original.batch.id) ? "regenerating" : "repairing", index + 1, actionableFailures.length, original.batch.id);
+    }
+
+    const retryCandidateByBatch = new Map(retriedCandidates.map((entry) => [entry.batch.id, entry]));
+    let tentativeCandidates = candidates.map((entry) => retryCandidateByBatch.get(entry.batch.id) ?? entry);
+    assembly = assemble(tentativeCandidates);
+    if (qualifyingLongJob && assembly.documentFindings.some(f => deterministicFindingRule(f) === "D27")) {
+      const reserveFor = entry => FLAT_CERTIFICATION_RESERVATION + (boundaryRechecks
+        ? new Set([...boundaryRechecks, ...retryCandidateByBatch.keys(), entry.batch.id]).size
+        : 2 * (retryCandidateByBatch.size + Number(!retryCandidateByBatch.has(entry.batch.id))));
+      ({ entries: tentativeCandidates, assembly } = await repairBoundaries(tentativeCandidates, assembly, reserveFor, changed => {
+        const pos = retriedCandidates.findIndex(e => e.batch.id === changed.batch.id);
+        if (pos < 0) retriedCandidates.push(changed); else retriedCandidates[pos] = changed;
+        retryCandidateByBatch.set(changed.batch.id, changed);
+      }));
+    }
+    if (boundaryRechecks) {
+      // Only a genuinely corrected assembly earns a fresh review. Include
+      // each changed group and each group that lacks a usable earlier verdict.
+      if (!retryCandidateByBatch.size || assembly.documentFindings.length) {
+        assembly = assemble(candidates);
+        break;
+      }
+      for (const entry of tentativeCandidates) {
+        if (boundaryRechecks.has(entry.batch.id) && !retryCandidateByBatch.has(entry.batch.id)) retriedCandidates.push(entry);
+      }
+    }
+    provenanceProgress(onProgress, "binding-result-integrity", "Binding revised result integrity");
+    candidateFingerprint = await provenanceFingerprint(
+      "cf",
+      assembledCandidateProvenance(tentativeCandidates, assembly.text),
+      signal,
+    );
+    throwIfAborted(signal);
+    const secondReviews = [];
+    const revisedRequests = assembledReviewRequests(retriedCandidates, passages, assembly, candidateFingerprint,
+      extended ? documentBoundaryRepairTargets(source, passages, assembly) : null);
+    // A truncated pair can cost a third call when the two individual reviews
+    // follow. This budget reserved one original review per group.
+    const verifyRevised = originalGroupAttempts(revisedRequests, options.adapter, "verify", extended && !finalGroupDraft);
+    for (let index = 0; index < retriedCandidates.length; index += 1) {
+      const request = retriedCandidates[index];
+      throwIfAborted(signal);
+      progress(onProgress, "reverifying", index, retriedCandidates.length, request.batch.id);
+      const verificationRequest = revisedRequests[index];
+      try {
+        const reservedReviews = retriedCandidates.length - index + FLAT_CERTIFICATION_RESERVATION;
+        const canCorrectReview = !finalGroupDraft || (!boundaryRechecks && options.adapter.completionCapacity?.()?.remaining > reservedReviews);
+        const verification = await callNormalizedStage({
+          stage: "reverification",
+          attempts: canCorrectReview ? 2 : 1,
+          pipelineObservation,
+          canAdjudicateRecheck: qualifyingLongJob && !finalGroupDraft ? () => {
+            const remaining = options.adapter.completionCapacity?.()?.remaining;
+            return Number.isSafeInteger(remaining)
+              && remaining > 2 * (retriedCandidates.length - index - 1) + FLAT_CERTIFICATION_RESERVATION;
+          } : null,
+          request: verificationRequest,
+          invoke: (currentRequest) => verifyRevised(currentRequest, index),
+          normalize: (raw, currentRequest) => normalizeVerification(
+            raw,
+            request.batch,
+            request.analysis,
+            request.deterministicFindings,
+            request.candidate,
+            "reverification",
+            qualifyingLongJob && !currentRequest.protocolFeedback,
+            extended,
+          ),
+          signal,
+        });
+        secondReviews.push(Object.freeze({ ...verificationRequest, verification }));
+      } catch (error) {
+        throwIfAborted(signal);
+        if (!retryableStageFailure(error)) throw error;
+        retryCandidateByBatch.delete(request.batch.id);
+        retryNotes.push(stageFailureFinding({ id: "reverification-unavailable", passageId: request.batch.passages[0]?.id ?? "", atomIds: Object.freeze([]), message: "The independent recheck did not complete with a valid result." }, error));
+      }
+      progress(onProgress, "reverifying", index + 1, retriedCandidates.length, request.batch.id);
+    }
+
+    if (boundaryRechecks && secondReviews.length !== retriedCandidates.length) {
+      assembly = assemble(candidates);
+      break;
+    }
+    tentativeCandidates = candidates.map((entry) => retryCandidateByBatch.get(entry.batch.id) ?? entry);
+    const secondByBatch = new Map(secondReviews.map((entry) => [entry.batch.id, entry]));
+    const finalReviews = reviews.map((entry) => secondByBatch.get(entry.batch.id) ?? entry);
+    const committedReanalysisIds = new Set(secondReviews
+      .filter((entry) => reanalyzedByBatch.has(entry.batch.id) && retryCandidateByBatch.has(entry.batch.id))
+      .map((entry) => entry.batch.id));
+    analyses = analyses.map((entry) => (
+      committedReanalysisIds.has(entry.batch.id) ? reanalyzedByBatch.get(entry.batch.id) : entry
+    ));
+    assembly = assemble(tentativeCandidates);
+    const secondQuestions = secondReviews.flatMap((entry) => entry.verification.questions);
+    if (secondQuestions.length > 0) {
+      return terminalResult({
+        source, wordCount, passages, analyses, finalCandidates: tentativeCandidates, finalReviews,
+        status: "needs-clarification", questions: secondQuestions.slice(0, 1), verificationPasses: round,
+        documentFindings: [...assembly.documentFindings, ...retryNotes],
+      });
+    }
+
+    candidates = tentativeCandidates;
+    reviews = finalReviews;
+    if (retriedCandidates.length) verificationPasses = round;
+    if (round === maximumPasses) break;
+    ({ targets: boundaryTargets, failed: failures } = failedGroups());
+    if (!failures.length) break;
+    if (boundaryTargets.size && assembly.documentFindings.every(f => deterministicFindingRule(f) === "D27")
+      && reviews.every(entry => !entry.deterministicFindings.length && (entry.verification.accepted || !entry.verification.available))) {
+      boundaryRechecks = new Set(reviews.filter(entry => !entry.verification.available).map(entry => entry.batch.id));
+    } else if (failures.some(entry => !entry.verification.available || !entry.verification.gates.languageSupported)) break;
+  }
+  const tentativeCandidates = candidates;
+  const finalReviews = reviews;
   let accepted = assembly.documentFindings.length === 0 && finalReviews.every((entry) => entry.verification.accepted);
   let certificationFindings = Object.freeze([]);
   let wholeDocumentCertification = null;
@@ -4123,7 +4786,7 @@ export async function runTextToLattice(value, options = {}) {
     : acceptedStatus(accepted, assembly.text, analyses);
   return terminalResult({
     source, wordCount, passages, analyses, finalCandidates: tentativeCandidates, finalReviews,
-    status: finalStatus, verificationPasses: retriedCandidates.length ? 2 : 1,
+    status: finalStatus, verificationPasses,
     documentFindings: [...assembly.documentFindings, ...retryNotes, ...certificationFindings],
     wholeDocumentCertification,
   });

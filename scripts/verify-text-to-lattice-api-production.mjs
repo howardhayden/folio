@@ -1,14 +1,19 @@
-import { createHash } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash, randomInt } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
+  LATTICE_CLIENT_TIMEOUT_MS, LATTICE_LONG_CLIENT_TIMEOUT_MS,
   LATTICE_API_ERROR_CODES,
   LATTICE_API_PATH,
   LATTICE_API_SCHEMA_VERSION,
+  LATTICE_PROCESSING_NOTICE,
+  LATTICE_PROCESSING_NOTICE_HEADER, LATTICE_REVIEW_PASSES_HEADER,
   LATTICE_RESULT_VERSION,
   LATTICE_VISITOR_SESSION_ACCEPT,
+  LATTICE_LONG_JOB_POLICY,
   exactRecord,
   isLatticeApiError,
   isLatticeApiResult,
@@ -44,6 +49,9 @@ import {
 import {
   LATTICE_ANALYSIS_VALIDATION_CATEGORIES,
 } from "../app/resume/lattice/promptContract.js";
+import { requestRemoteLattice, LatticeRemoteError } from "../app/resume/lattice/remoteRequest.js";
+import { LATTICE_SERVICE_EVENTS_MIME } from "../app/resume/lattice/serviceTelemetry.js";
+import { BATCH_PASSAGE_LIMIT } from "../app/resume/lattice/segments.js";
 import { countLatticeWords } from "../app/resume/lattice/inputPolicy.js";
 import {
   deterministicDocumentReview,
@@ -90,6 +98,7 @@ import {
 import {
   LATTICE_PRODUCTION_CANARY_REQUEST,
   LATTICE_PRODUCTION_CANARY_TEXT,
+  makeLongProseFixture,
 } from "./text-to-lattice-production-canary.mjs";
 import {
   createLatticeQualificationUsageEvidence,
@@ -100,6 +109,7 @@ import {
 export {
   LATTICE_PRODUCTION_CANARY_REQUEST,
   LATTICE_PRODUCTION_CANARY_TEXT,
+  makeLongProseFixture,
 } from "./text-to-lattice-production-canary.mjs";
 
 export const LATTICE_PRODUCTION_EVIDENCE_SCHEMA =
@@ -111,7 +121,7 @@ const API_RESPONSE_LIMIT = LATTICE_API_RESPONSE_BYTE_LIMIT;
 const ERROR_RESPONSE_LIMIT = 4_096;
 const PAGE_RESPONSE_LIMIT = 2 * 1024 * 1024;
 const NEGATIVE_PROBE_TIMEOUT_MS = 15_000;
-const CANARY_TIMEOUT_MS = 255_000;
+export const CANARY_TIMEOUT_MS = LATTICE_CLIENT_TIMEOUT_MS;
 const COOKIE_CLOCK_TOLERANCE_MS = 1_000;
 export const LATTICE_PRODUCTION_VISITOR_SESSION_ACCEPT = LATTICE_VISITOR_SESSION_ACCEPT;
 export const LATTICE_PRODUCTION_READINESS_CONTENT_TYPE = "application/json";
@@ -1251,14 +1261,16 @@ async function verifyNegativeProbes(origin, fetchImpl, monotonicNow, visitorCook
   return Object.freeze({ outcomes: Object.freeze(evidence), admissionObservations: Object.freeze(admissionObservations) });
 }
 
-async function verifyTransformationCanary(origin, fetchImpl, monotonicNow, visitorCookieHeader, requireAdmissionEvidence) {
+async function verifyTransformationCanary(origin, fetchImpl, monotonicNow, visitorCookieHeader, requireAdmissionEvidence, requestedMode) {
   const label = "synthetic transformation canary";
   const startedAt = monotonicNow();
   const response = await fetchOnce(
     fetchImpl,
     `${origin}${LATTICE_API_PATH}`,
-    withVisitorCookie(apiPost(LATTICE_PRODUCTION_CANARY_REQUEST, {
+    withVisitorCookie(apiPost({ ...LATTICE_PRODUCTION_CANARY_REQUEST, requested_mode: requestedMode }, {
       headers: {
+        [LATTICE_PROCESSING_NOTICE_HEADER]: LATTICE_PROCESSING_NOTICE,
+        [LATTICE_REVIEW_PASSES_HEADER]: "3",
         [LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]:
           LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE,
       },
@@ -1680,7 +1692,7 @@ async function verifyTransformationCanary(origin, fetchImpl, monotonicNow, visit
     automatic_retry: false,
     elapsed_ms: elapsedMilliseconds(startedAt, monotonicNow, label),
     response_bytes: bytes.byteLength,
-    input_id: "synthetic-notebook-certification-v2",
+    input_id: requestedMode === "auto" ? "synthetic-notebook-auto-certification-v2" : "synthetic-notebook-certification-v2",
     input_requires_document_certification: true,
     input_content_recorded: false,
     result_content_recorded: false,
@@ -1708,7 +1720,11 @@ async function verifyTransformationCanary(origin, fetchImpl, monotonicNow, visit
     || (!requireAdmissionEvidence && admissionObservation !== null)) {
     fail("the successful canary lacks complete request-scoped admission evidence");
   }
-  return Object.freeze({ canary, usageObservation, admissionObservation });
+  const releaseAdmission = response.headers.get("X-Lattice-Release-Admission");
+  if (releaseAdmission !== null && (requireAdmissionEvidence || releaseAdmission !== "targeted-smoke")) {
+    fail("The synthetic canary returned an unexpected release admission.");
+  }
+  return Object.freeze({ canary, usageObservation, admissionObservation, targetedSmoke: releaseAdmission !== null });
 }
 
 export function serializeLatticeProductionEvidence(evidence) {
@@ -1746,8 +1762,23 @@ export async function verifyTextToLatticeApiProduction({
   onPreflightEvidence,
   onUsageEvidence,
   requireAdmissionEvidence = true,
+  retryMaintenanceSmoke = false,
+  maintenanceVisitorCookie = null,
+  onMaintenanceAdmission,
+  canaryRequestedMode = LATTICE_PRODUCTION_CANARY_REQUEST.requested_mode,
   context,
 } = {}) {
+  if (!["operative", "auto"].includes(canaryRequestedMode)
+    || (canaryRequestedMode === "auto" && requireAdmissionEvidence !== true)) {
+    throw new TypeError("The live API verifier received an invalid qualification canary mode.");
+  }
+  if (typeof retryMaintenanceSmoke !== "boolean" || (retryMaintenanceSmoke && requireAdmissionEvidence)) {
+    throw new TypeError("One smoke retry is available only for an ordinary maintenance deployment.");
+  }
+  if ((maintenanceVisitorCookie !== null && (!retryMaintenanceSmoke || !releaseVisitorId(maintenanceVisitorCookie)))
+    || (onMaintenanceAdmission !== undefined && (!retryMaintenanceSmoke || typeof onMaintenanceAdmission !== "function"))) {
+    throw new TypeError("The protected release requires its own signed visitor and ordinary maintenance verification.");
+  }
   if (typeof requireAdmissionEvidence !== "boolean" || typeof fetchImpl !== "function" || typeof now !== "function"
     || typeof monotonicNow !== "function" || typeof wait !== "function"
     || (onPreflightEvidence !== undefined && typeof onPreflightEvidence !== "function")
@@ -1763,7 +1794,7 @@ export async function verifyTextToLatticeApiProduction({
 
   const documentPolicies = await verifyDocumentPolicies(exactOrigin, fetchImpl, monotonicNow);
   const deploymentReadiness = await verifyActiveApiReadiness(exactOrigin, fetchImpl, wait);
-  const visitorSession = await verifyVisitorSessionSetup(exactOrigin, fetchImpl, monotonicNow, now, null, null, requireAdmissionEvidence);
+  const visitorSession = await verifyVisitorSessionSetup(exactOrigin, fetchImpl, monotonicNow, now, maintenanceVisitorCookie, null, requireAdmissionEvidence);
   const negativeProbes = await verifyNegativeProbes(
     exactOrigin,
     fetchImpl,
@@ -1813,7 +1844,10 @@ export async function verifyTextToLatticeApiProduction({
       maximum_provider_call_timeout_ms: LATTICE_PROVIDER_MAX_CALL_TIMEOUT_MS,
       provider_request_bytes: LATTICE_PROVIDER_REQUEST_BYTE_LIMIT,
       provider_response_bytes: LATTICE_PROVIDER_RESPONSE_BYTE_LIMIT,
-      provider_calls_per_request: LATTICE_PROVIDER_CALL_LIMIT,
+      provider_calls_per_request: LATTICE_LONG_JOB_POLICY.providerCallLimit,
+      default_provider_calls_per_request: LATTICE_PROVIDER_CALL_LIMIT,
+      long_job_minimum_words: LATTICE_LONG_JOB_POLICY.minimumWords,
+      long_job_minimum_batches: LATTICE_LONG_JOB_POLICY.minimumBatches,
       provider_stage_max_output_tokens: LATTICE_PROVIDER_OUTPUT_TOKEN_LIMITS,
       maximum_requested_output_tokens_per_provider_call:
         LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_CALL,
@@ -1823,7 +1857,7 @@ export async function verifyTextToLatticeApiProduction({
       accepted_transformations_per_cooperating_ordinary_persistent_browser_cookie_jar_utc_day:
         LATTICE_TRANSFORMATIONS_PER_VISITOR_UTC_DAY,
       maximum_provider_calls_from_accepted_transformations_per_utc_day:
-        LATTICE_TRANSFORMATIONS_PER_UTC_DAY * LATTICE_PROVIDER_CALL_LIMIT,
+        LATTICE_TRANSFORMATIONS_PER_UTC_DAY * LATTICE_LONG_JOB_POLICY.providerCallLimit,
       maximum_requested_output_tokens_from_accepted_transformations_per_utc_day:
         LATTICE_TRANSFORMATIONS_PER_UTC_DAY
           * LATTICE_PROVIDER_MAX_OUTPUT_TOKENS_PER_ADMITTED_REQUEST,
@@ -1869,13 +1903,29 @@ export async function verifyTextToLatticeApiProduction({
     await onPreflightEvidence(preflightEvidence);
   }
 
-  const { canary: transformationCanary, usageObservation, admissionObservation } = await verifyTransformationCanary(
+  const runSmoke = () => verifyTransformationCanary(
     exactOrigin,
     fetchImpl,
     monotonicNow,
     visitorSession.requestHeader,
     requireAdmissionEvidence,
+    canaryRequestedMode,
   );
+  let smoke;
+  try {
+    smoke = await runSmoke();
+  } catch (firstFailure) {
+    if (!retryMaintenanceSmoke) throw firstFailure;
+    console.warn("The first maintenance smoke failed. Retrying once on the same version and visitor session.");
+    smoke = await runSmoke();
+  }
+  const { canary: transformationCanary, usageObservation, admissionObservation } = smoke;
+  if (smoke.targetedSmoke) console.info("The verified short canary used the protected release allowance after the public daily quota filled.");
+  if (onMaintenanceAdmission) await onMaintenanceAdmission({
+    format: "TEXT_TO_LATTICE_RELEASE_SMOKE_ADMISSION_V1",
+    commit: deployment.commit, runId: deployment.runId, runAttempt: deployment.runAttempt,
+    admission: smoke.targetedSmoke ? "targeted-release" : "ordinary",
+  });
   const visitorSessionPostflight = await verifyVisitorSessionPostflight(
     exactOrigin, fetchImpl, monotonicNow, now, visitorSession, requireAdmissionEvidence,
   );
@@ -1917,7 +1967,125 @@ export async function verifyTextToLatticeApiProduction({
   return evidence;
 }
 
-async function main() {
+// A candidate at zero percent receives this request via an explicit version
+// override. Only the generated fixture and its aggregate result exercise this route.
+export async function verifyLongProseCandidate(versionId, fetchImpl = fetch) {
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(versionId)) fail("invalid candidate version");
+  const source = makeLongProseFixture((choices) => choices[randomInt(choices.length)]);
+  const origin = LATTICE_API_ORIGIN;
+  const url = origin + LATTICE_API_PATH;
+  let cookie;
+  let lastPhase = "setup";
+  let streamStarted = false;
+  let lastByteAt = null;
+  const label = "synthetic long prose";
+  const clock = () => performance.now();
+  const started = clock();
+  // A Node runner supplies the origin and cookie that the browser attaches.
+  // Use the visitor's streaming protocol, including strict terminal/EOF checks.
+  const routedFetch = async (target, init) => {
+    if (String(target) !== url) fail("unexpected candidate request target");
+    const headers = new Headers(init.headers);
+    headers.set("Origin", origin);
+    headers.set("Cloudflare-Workers-Version-Overrides", `hahdev-text-to-lattice-api="${versionId}"`);
+    if (init.body) {
+      if (!cookie) fail("missing candidate visitor session");
+      headers.set("Cookie", cookie);
+    }
+    const response = await fetchImpl(target, { ...init, headers });
+    if (!init.body && response.status === 204) {
+      cookie = assertApiHeaders(response, label, { contentType: null, quotaCookie: "required" }).requestHeader;
+    } else if (init.body && response.status === 200) {
+      assertApiHeaders(response, label, { contentType: `${LATTICE_SERVICE_EVENTS_MIME}; charset=utf-8` });
+      const body = response.body.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+          if (chunk.byteLength) {
+            if (lastByteAt === null) streamStarted = chunk[0] === 0x20;
+            if (!streamStarted) throw new Error("missing candidate stream opening");
+            lastByteAt = clock();
+          }
+          controller.enqueue(chunk);
+        },
+      }));
+      return new Response(body, { status: response.status, headers: response.headers });
+    }
+    return response;
+  };
+  let result;
+  try {
+    result = await requestRemoteLattice(source, {
+      baseOrigin: origin, fetchImpl: routedFetch,
+      onServicePhase(phase) { lastPhase = phase; },
+    });
+  } catch (error) {
+    const code = error instanceof LatticeRemoteError ? error.code : "request_failed";
+    const transport = negativeTransportCode(ownDiagnosticValue(error, "cause"));
+    const idleMs = lastByteAt === null ? null : elapsedMilliseconds(lastByteAt, clock, label);
+    fail(`long prose stopped at ${lastPhase} (${code}) after ${elapsedMilliseconds(started, clock, label)} ms; candidate stream=${streamStarted}, idle ms=${idleMs}, transport=${transport}`);
+  }
+  const r = result;
+  const elapsedMs = elapsedMilliseconds(started, clock, label);
+  // Each group needs analysis and independent review. Every changed passage
+  // also needed a draft, and the multiline result needs a document certificate.
+  const minimumProviderCalls = 2 * r.batchCount + Math.ceil(r.revisedPassageCount / BATCH_PASSAGE_LIMIT) + 1;
+  if (!CERTIFICATION_CANARY_STATUS_SET.has(r.status) || r.findings.length || r.wordCount !== 688
+    || r.batchCount < LATTICE_LONG_JOB_POLICY.minimumBatches || minimumProviderCalls > LATTICE_LONG_JOB_POLICY.providerCallLimit
+    || r.passageCount >= 48 || r.batchCount > r.passageCount || r.verificationPasses < 1
+    || r.retainedPassageCount + r.revisedPassageCount !== r.passageCount
+    || (r.status === "translated" ? r.revisedPassageCount < 1 || !materiallyDifferent(source, r.text)
+      : r.revisedPassageCount !== 0 || source !== r.text)
+    || deterministicDocumentReview(source, r.text).length || elapsedMs >= LATTICE_LONG_CLIENT_TIMEOUT_MS) {
+    const finding = r.findings.find(({ id }) => UNABLE_CANARY_CLASSES.has(id))?.id ?? "none";
+    fail(`long prose ended with ${r.status} at ${lastPhase} (${finding}), ${r.batchCount} groups and ${r.verificationPasses} review passes after ${elapsedMs} ms`);
+  }
+  return { candidateVersion: versionId, inputWords: r.wordCount, batches: r.batchCount, elapsedMs, status: r.status };
+}
+
+function releaseVisitorId(header) {
+  if (typeof header !== "string" || !header.startsWith(LATTICE_API_VISITOR_COOKIE_NAME + "=")) return null;
+  const value = header.slice(LATTICE_API_VISITOR_COOKIE_NAME.length + 1);
+  return /^v1\.([A-Za-z0-9_-]{24})\.[A-Za-z0-9_-]{43}$/u.exec(value)?.[1] ?? null;
+}
+
+export function releaseSmokeGrant(header, revision, now) {
+  const id = releaseVisitorId(header);
+  if (!id || typeof revision !== "string" || !/^[a-f0-9]{40}$/u.test(revision) || !Number.isSafeInteger(now)
+    || !/^[1-9]\d{12}$/u.test(String(now))) throw new Error("Invalid protected release visitor or revision.");
+  return [revision, now, createHash("sha256").update(id).digest("hex")].join(".");
+}
+
+function protectedReleaseDirectory() {
+  const directory = process.env.RUNNER_TEMP;
+  if (process.env.GITHUB_REPOSITORY !== "howardhayden/folio" || process.env.GITHUB_JOB !== "deploy_text_to_lattice_services"
+    || process.env.GITHUB_REF !== "refs/heads/main" || process.env.GITHUB_EVENT_NAME !== "push" || !directory || !isAbsolute(directory)) {
+    throw new Error("Release session preparation requires the protected main deployment.");
+  }
+  return directory;
+}
+
+async function prepareReleaseVisitor(fetchImpl) {
+  const directory = protectedReleaseDirectory();
+  const session = await verifyVisitorSessionSetup(LATTICE_API_ORIGIN, fetchImpl, () => performance.now(), () => new Date(), null, null, false);
+  const grant = releaseSmokeGrant(session.requestHeader, process.env.GITHUB_SHA, Date.now());
+  await writeFile(resolve(directory, "lattice-release-visitor"), session.requestHeader, { mode: 0o600, flag: "wx" });
+  await writeFile(resolve(directory, "lattice-release-grant.json"), JSON.stringify(grant) + "\n", { mode: 0o600, flag: "wx" });
+  console.info("Prepared the protected release visitor on the preceding active Worker.");
+}
+
+// Node's default five-minute header and body-idle limits can interrupt a valid
+// model phase. Keep both within the same explicit budget as the browser.
+export async function withCanaryTransport(operation, Agent = createRequire(
+  new URL("../workers/package.json", import.meta.url),
+)("undici").Agent) {
+  const dispatcher = new Agent({ headersTimeout: LATTICE_LONG_CLIENT_TIMEOUT_MS, bodyTimeout: LATTICE_LONG_CLIENT_TIMEOUT_MS });
+  try {
+    return await operation((url, init) => fetch(url, { ...init, dispatcher }));
+  } finally {
+    await dispatcher.destroy();
+  }
+}
+
+async function main(fetchImpl) {
   const evidencePath = process.env.LATTICE_API_EVIDENCE_PATH;
   if (typeof evidencePath !== "string" || !isAbsolute(evidencePath)) {
     fail("LATTICE_API_EVIDENCE_PATH must be an absolute path");
@@ -1930,7 +2098,15 @@ async function main() {
   }
   let usageEvidence;
   const evidence = await verifyTextToLatticeApiProduction({
+    fetchImpl,
     origin: process.env.LATTICE_API_BASE_URL,
+    canaryRequestedMode: process.env.LATTICE_CANARY_REQUEST_MODE,
+    retryMaintenanceSmoke: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true",
+    maintenanceVisitorCookie: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true"
+      ? await readFile(resolve(protectedReleaseDirectory(), "lattice-release-visitor"), "utf8") : null,
+    onMaintenanceAdmission: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true" ? async receipt => {
+      await writeLatticeProductionEvidenceReceipt(resolve(dirname(resolvedEvidencePath), "release-smoke-admission.json"), receipt);
+    } : undefined,
     requireAdmissionEvidence: parseLatticeRequireAdmissionEvidence(process.env.LATTICE_REQUIRE_ADMISSION_EVIDENCE),
     onUsageEvidence(value) { usageEvidence = value; },
     onPreflightEvidence: async (preflightEvidence) => {
@@ -1960,4 +2136,11 @@ async function main() {
 const isCommand = process.argv[1]
   && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
-if (isCommand) await main();
+if (isCommand) {
+  await withCanaryTransport(async (fetchImpl) => {
+    if (process.argv[2] === "--prepare-release-smoke" && process.argv.length === 3) return prepareReleaseVisitor(fetchImpl);
+    if (process.argv[2] !== "--long-prose-candidate") return main(fetchImpl);
+    if (process.argv.length !== 4) fail("pass the staged candidate version");
+    console.log(JSON.stringify(await verifyLongProseCandidate(process.argv[3], fetchImpl)));
+  });
+}

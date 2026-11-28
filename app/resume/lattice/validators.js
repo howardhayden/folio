@@ -11,15 +11,15 @@ import {
   LATTICE_INPUT_SAFETY_LIMIT,
 } from "./inputPolicy.js";
 import { deterministicFindingRule, rememberDeterministicFinding } from "./rejectionDiagnostics.js";
-import { latticeProtectedLiteralMatches } from "./protectedSpans.js";
+import { latticeFormalIdentifierPattern, latticeProtectedLiteralMatches } from "./protectedSpans.js";
 const URL = /https?:\/\/[^\s<>"'`]+/gu;
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu;
 const PHONE = /(?<![\p{L}\p{N}])(?:(?:\+[ \t]*)?\(?\d[\d(). \t-]{5,}\d)(?![\p{L}\p{N}])/gu;
 const MARKDOWN_LINK = /\[[^\]\r\n]+\]\([^\r\n)]+\)/gu;
 const INLINE_CODE = /`[^`\r\n]*`/gu;
+const FORMAL_IDENTIFIER = latticeFormalIdentifierPattern();
 const MARKUP = /<!--[\s\S]*?-->|<!DOCTYPE\s+[A-Za-z][^>\r\n]*>|<\/?[A-Za-z][A-Za-z0-9:-]*(?:\s+[A-Za-z_:][A-Za-z0-9:._-]*(?:=(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/giu;
 const QUANTITY = /(?:^|(?<=[\s([{,:;]))(?:[<>≤≥≈~][ \t]*)?[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:\s*(?:-|–|—|to)\s*[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))?(?:(?:%|°[CF]|[\p{L}\p{M}µμ]+(?:\/[\p{L}\p{M}µμ]+)?)|[ \t]+(?:percent|degrees?|seconds?|minutes?|hours?|days?|weeks?|months?|years?|milliseconds?|kilograms?|grams?|milligrams?|micrograms?|liters?|litres?|milliliters?|millilitres?|meters?|metres?|centimeters?|centimetres?|millimeters?|millimetres?|kilometers?|kilometres?|miles?|yards?|feet|foot|inches?|pounds?|ounces?|bytes?|kilobytes?|megabytes?|gigabytes?|terabytes?|ms|kg|mg|µg|μg|ml|cm|mm|km|mi|yd|ft|lb|oz|kb|mb|gb|tb))?/giu;
-const FORMAL_IDENTIFIER = /(?<![\p{L}\p{N}])(?:[A-Z]{2,}[A-Z0-9]*(?:[-_.:/][A-Z0-9]+)+|[A-Z]{2,}\d+[A-Z0-9._/-]*|[A-Za-z]+-\d+(?:[-_.]\d+)*|v\d+(?:\.\d+){1,3}|[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})(?![\p{L}\p{N}])/gu;
 
 function occurrenceRecords(value, pattern, transform = (item) => item) {
   const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
@@ -392,18 +392,65 @@ function uniqueStructuralAnchors(value, signatureAt) {
   return anchors;
 }
 
-function hasRelocatedUniqueBoundaryAnchor(source, candidate) {
-  if (!sameLineBreakStructure(source, candidate) || lineBreakSignature(source).length === 0) return false;
+// Offsets stay private to the request. The document gate and its repair
+// locations use the identical definition of a unique word on a different line.
+export function relocatedLatticeBoundaryWords(source, candidate, limit = Infinity) {
+  if (!sameLineBreakStructure(source, candidate) || lineBreakSignature(source).length === 0) return [];
   const sourceOrdinals = lineBreakOrdinalTable(source);
   const candidateOrdinals = lineBreakOrdinalTable(candidate);
-  const sourceAnchors = uniqueStructuralAnchors(source, (index) => sourceOrdinals[index]);
-  const candidateAnchors = uniqueStructuralAnchors(candidate, (index) => candidateOrdinals[index]);
-  for (const [anchor, sourceOrdinal] of sourceAnchors) {
-    if (sourceOrdinal === null || !candidateAnchors.has(anchor)) continue;
-    const candidateOrdinal = candidateAnchors.get(anchor);
-    if (candidateOrdinal !== null && candidateOrdinal !== sourceOrdinal) return true;
+  const sourceAnchors = uniqueStructuralAnchors(source, index => index);
+  const candidateAnchors = uniqueStructuralAnchors(candidate, index => index);
+  const moves = [];
+  for (const [word, sourceOffset] of sourceAnchors) {
+    const candidateOffset = candidateAnchors.get(word);
+    if (sourceOffset == null || candidateOffset == null || sourceOrdinals[sourceOffset] === candidateOrdinals[candidateOffset]) continue;
+    moves.push({ word, sourceOffset, candidateOffset });
+    if (moves.length >= limit) break;
+  }
+  return moves;
+}
+
+export function containsLatticeBoundaryWord(text, word) {
+  for (const match of text.matchAll(BOUNDARY_ANCHOR_WORD)) {
+    if (normalizedMaterialRepresentation(match[0]) === word) return true;
   }
   return false;
+}
+
+// Positions belong to the exact assembled draft and use the document check's
+// Unicode normalization. A non-unique match cannot authorize a local edit.
+export function latticeBoundaryWordRanges(text, words) {
+  if (!words.length || words.length > 12) return null;
+  const requested = new Set(words);
+  const ranges = [];
+  for (const match of text.matchAll(BOUNDARY_ANCHOR_WORD)) {
+    const word = normalizedMaterialRepresentation(match[0]);
+    if (requested.has(word)) ranges.push({ word, text: match[0], start: match.index, end: match.index + match[0].length });
+  }
+  return ranges.length === requested.size && new Set(ranges.map(r => r.word)).size === requested.size ? ranges : null;
+}
+
+function hasRelocatedUniqueBoundaryAnchor(source, candidate) {
+  return relocatedLatticeBoundaryWords(source, candidate, 1).length > 0;
+}
+
+// Prefer a locally valid alternative that keeps distinctive words on their
+// source lines. Only the exact assembled-document check decides a violation.
+export function latticeBoundaryChoiceCost(source, passages) {
+  const sourceLines = lineBreakOrdinalTable(source);
+  const home = uniqueStructuralAnchors(source, index => sourceLines[index]);
+  const starts = new Map(passages.map(p => [p.id, sourceLines[p.startUtf16]]));
+  return (id, wording) => {
+    const firstLine = starts.get(id);
+    if (firstLine === undefined) return 0;
+    const lines = lineBreakOrdinalTable(wording);
+    let cost = 0;
+    for (const match of wording.matchAll(BOUNDARY_ANCHOR_WORD)) {
+      const original = home.get(normalizedMaterialRepresentation(match[0]));
+      if (original != null && original !== firstLine + lines[match.index]) cost++;
+    }
+    return cost;
+  };
 }
 
 function questionScopeTable(value) {

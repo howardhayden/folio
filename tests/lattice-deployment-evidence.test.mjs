@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -31,7 +31,11 @@ import {
 import { TEXT_TO_LATTICE_DOCUMENT_POLICY } from "../workers/text-to-lattice-response-policy/worker.js";
 import { LATTICE_RESULT_VERSION } from "../app/resume/lattice/remoteProtocol.js";
 import { hashRegularFileSha256 } from "../scripts/hash-regular-file-sha256.mjs";
-import { readTextToLatticeActiveVersion } from "../scripts/read-text-to-lattice-active-version.mjs";
+import {
+  intendedTextToLatticeApiVersion,
+  readTextToLatticeActiveVersion,
+  selectTextToLatticeApiDeployment,
+} from "../scripts/read-text-to-lattice-active-version.mjs";
 import {
   readCurrentGithubActionsJobId,
   resolveGithubActionsJobId,
@@ -50,15 +54,15 @@ const deploymentCustody = Object.freeze({
 const liveProviderContract = Object.freeze({
   endpoint: "https://router.huggingface.co/v1/chat/completions",
   verification_endpoint: "https://router.huggingface.co/v1/chat/completions",
-  verification_request_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+  verification_request_model: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
   verification_response_format: "json_schema",
   verification_schema_strict: true,
   certification_endpoint: "https://router.huggingface.co/v1/chat/completions",
-  certification_request_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+  certification_request_model: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
   certification_response_format: "json_schema",
   certification_schema_strict: true,
   generator_model: "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
-  verifier_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud",
+  verifier_model: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
   automatic_retry: false,
   alternate_provider_or_model_fallback: false,
 });
@@ -218,7 +222,7 @@ async function withEvidenceFiles(callback, overrides = {}) {
       schemaVersion: 3,
       verified_at: "2026-09-14T08:01:00.000Z",
       deployment: { repository: "howardhayden/folio", commit: "a".repeat(40), run_url: "https://github.com/howardhayden/folio/actions/runs/123456789", run_attempt: 2 },
-      request_admission: admissionFixture(Boolean(overrides.apiVersionPath?.resources?.bindings?.some((entry) => entry.name === "LATTICE_QUALIFICATION_EXPIRES_AT"))),
+      request_admission: admissionFixture(Boolean(overrides.apiVersionPath?.resources?.bindings?.some((entry) => ["LATTICE_QUALIFICATION_EXPIRES_AT", "LATTICE_QUALIFICATION_MODE"].includes(entry.name)))),
       declared_provider_contract: liveProviderContract,
       declared_hard_limits: {
         provider_stage_call_timeout_ms: LATTICE_PROVIDER_STAGE_CALL_TIMEOUTS_MS,
@@ -455,6 +459,153 @@ test("deployment status evidence requires one 100-percent immutable Worker versi
     ),
     /100 percent/u,
   );
+});
+
+test("active deploy identity comes from exactly one API Wrangler JSONL deploy record", () => {
+  const record = { type: "deploy", version: 1, worker_name: "hahdev-text-to-lattice-api", version_id: apiVersion };
+  const text = JSON.stringify(record);
+  assert.equal(intendedTextToLatticeApiVersion(`${text}\n`), apiVersion);
+  for (const bad of [text + "\n" + text, "not-json", JSON.stringify({ ...record, worker_name: "different" }),
+    JSON.stringify({ ...record, version: 2 }), JSON.stringify({ ...record, version_id: "invalid" }), " ".repeat(65537)]) {
+    assert.throws(() => intendedTextToLatticeApiVersion(bad), /invalid deploy/u);
+  }
+});
+
+test("intended deployment permits only bounded rereads of the exact preceding held version", async () => {
+  const held = deployment("held-deployment-1", policyVersion);
+  const active = deployment(apiDeploymentId, apiVersion);
+  const values = [held, held, active]; const waits = []; const timeouts = []; let clock = 0;
+  const result = await selectTextToLatticeApiDeployment(apiVersion, {
+    precedingVersionId: policyVersion,
+    readDeployment: timeout => { timeouts.push(timeout); return values.shift(); },
+    wait: ms => { waits.push(ms); clock += ms; }, monotonicNow: () => clock,
+  });
+  assert.deepEqual(waits, [1000, 3000]); assert.deepEqual(timeouts, [8000, 8000, 8000]);
+  assert.equal(result.raw, active); assert.equal(result.selected.versionId, apiVersion);
+  assert.equal(result.evidence.status, "matched"); assert.equal(result.evidence.observations.length, 3);
+  assert.doesNotMatch(JSON.stringify(result.evidence), /author_email|must-not-be-retained/u);
+  let reads = 0;
+  await assert.rejects(selectTextToLatticeApiDeployment(apiVersion, {
+    precedingVersionId: policyVersion, readDeployment: () => { reads += 1; return held; },
+    wait: () => {}, monotonicNow: () => 0,
+  }), error => error.selectionEvidence.boundary === "preceding-selection-did-not-converge"
+    && error.selectionEvidence.observations.length === 4);
+  assert.equal(reads, 4);
+});
+
+test("G06 waits for the observed incumbent and held bootstrap in order", async () => {
+  const priorId = "33333333-3333-4333-8333-333333333333";
+  const prior = deployment("original-held", priorId);
+  const bootstrap = deployment("new-bootstrap", policyVersion);
+  const active = deployment(apiDeploymentId, apiVersion);
+  const delays = [];
+  const options = {
+    precedingVersionId: policyVersion,
+    preBootstrapVersionId: priorId,
+    wait: async ms => { delays.push(ms); },
+    monotonicNow: () => 0,
+  };
+  const rollout = [prior, bootstrap, active];
+  const match = await selectTextToLatticeApiDeployment(apiVersion, {
+    ...options, readDeployment: () => rollout.shift(),
+  });
+  assert.equal(match.selected.versionId, apiVersion);
+  assert.deepEqual(delays, [1000, 3000]);
+  assert.deepEqual(match.evidence.observations.map(value => value.versionId), [priorId, policyVersion, apiVersion]);
+
+  const reversed = [bootstrap, prior];
+  await assert.rejects(selectTextToLatticeApiDeployment(apiVersion, {
+    ...options, readDeployment: () => reversed.shift(),
+  }), error => error.selectionEvidence.boundary === "unexpected-version");
+});
+
+test("wrong, partial, changed and post-probe selections refuse without broad retry", async t => {
+  const otherVersion = "33333333-3333-4333-8333-333333333333";
+  const active = deployment(apiDeploymentId, apiVersion);
+  const held = deployment("held-deployment-1", policyVersion);
+  for (const [label, snapshots, predecessor, boundary, count] of [
+    ["unrelated", [deployment("other-deployment-1", otherVersion)], policyVersion, "unexpected-version", 1],
+    ["partial", [deployment(apiDeploymentId, apiVersion, { versions: [{ version_id: apiVersion, percentage: 99 }] })], policyVersion, "invalid-selection", 1],
+    ["multiple", [deployment(apiDeploymentId, apiVersion, { versions: [{ version_id: apiVersion, percentage: 50 }, { version_id: policyVersion, percentage: 50 }] })], policyVersion, "invalid-selection", 1],
+    ["changed during settling", [held, deployment("other-deployment-1", otherVersion)], policyVersion, "unexpected-version", 2],
+    ["post-probe held", [held], null, "unexpected-version", 1],
+    ["malformed", [{ ...active, created_on: "invalid" }], policyVersion, "invalid-selection", 1],
+  ]) await t.test(label, async () => {
+    let reads = 0;
+    await assert.rejects(selectTextToLatticeApiDeployment(apiVersion, {
+      precedingVersionId: predecessor, readDeployment: () => snapshots[reads++], wait: () => {}, monotonicNow: () => 0,
+    }), error => error.selectionEvidence.boundary === boundary);
+    assert.equal(reads, count);
+  });
+  const matched = await selectTextToLatticeApiDeployment(apiVersion, {
+    readDeployment: () => active, wait: () => assert.fail("matching selections never wait"), monotonicNow: () => 0,
+  });
+  assert.equal(matched.evidence.observations.length, 1);
+});
+
+test("selection deadline and metadata failures retain only a closed safe boundary", async () => {
+  let clock = 0;
+  await assert.rejects(selectTextToLatticeApiDeployment(apiVersion, {
+    readDeployment: () => { clock = 30_000; return deployment(apiDeploymentId, apiVersion); },
+    monotonicNow: () => clock,
+  }), error => error.selectionEvidence.boundary === "deadline");
+  await assert.rejects(selectTextToLatticeApiDeployment(apiVersion, {
+    readDeployment: () => { throw new Error("private response token do not print"); }, monotonicNow: () => 0,
+  }), error => error.selectionEvidence.boundary === "metadata-read"
+    && !/private|token/u.test(JSON.stringify(error.selectionEvidence)));
+});
+
+test("selection CLI records a sanitized incumbent and binds the actual deployment command", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "lattice-selection-cli-"));
+  const script = resolve("scripts/read-text-to-lattice-active-version.mjs");
+  try {
+    await mkdir(join(directory, "workers/node_modules/.bin"), { recursive: true });
+    await mkdir(join(directory, "workers/text-to-lattice-api"), { recursive: true });
+    const wrangler = join(directory, "workers/node_modules/.bin/wrangler");
+    await writeFile(wrangler, `#!${process.execPath}\nconst fs=require("node:fs");process.stdout.write(fs.readFileSync("fixture-status.json","utf8"));\n`);
+    await chmod(wrangler, 0o755);
+    await writeFile(join(directory, "workers/text-to-lattice-api/wrangler.jsonc"), "{}\n");
+    const common = ["--wrangler", "./workers/node_modules/.bin/wrangler", "--config", "workers/text-to-lattice-api/wrangler.jsonc"];
+    const run = args => spawnSync(process.execPath, [script, ...args], { cwd: directory, encoding: "utf8" });
+    const held = deployment("incumbent-deployment-1", policyVersion);
+    await writeFile(join(directory, "fixture-status.json"), JSON.stringify(held));
+    const captured = run(["--capture-incumbent", ...common, "--output", "incumbent.json"]);
+    assert.equal(captured.status, 0, captured.stderr); assert.equal(captured.stdout, ""); assert.equal(captured.stderr, "");
+    const incumbentText = await readFile(join(directory, "incumbent.json"), "utf8");
+    assert.deepEqual(JSON.parse(incumbentText), sanitizeTextToLatticeDeploymentStatus(held, "hahdev-text-to-lattice-api"));
+    assert.doesNotMatch(incumbentText, /author_email|must-not-be-retained/u);
+    const active = deployment(apiDeploymentId, apiVersion);
+    await writeFile(join(directory, "fixture-status.json"), JSON.stringify(active));
+    await writeFile(join(directory, "deploy.jsonl"), JSON.stringify({ type: "deploy", version: 1, worker_name: "hahdev-text-to-lattice-api", version_id: apiVersion }) + "\n");
+    const select = ["--inspect-deployed", "--expected-deployment", "deploy.jsonl", ...common];
+    const accepted = run([...select, "--preceding-incumbent", "incumbent.json", "--output", "selected.json"]);
+    assert.equal(accepted.status, 0, accepted.stderr); assert.equal(accepted.stdout, `${apiVersion}\n`);
+    assert.equal(JSON.parse(accepted.stderr).status, "matched");
+    assert.deepEqual(JSON.parse(await readFile(join(directory, "selected.json"), "utf8")), active);
+    assert.doesNotMatch(accepted.stderr, /author_email|must-not-be-retained/u);
+    const bootstrapId = "33333333-3333-4333-8333-333333333333";
+    await writeFile(join(directory, "bootstrap.jsonl"), JSON.stringify({
+      type: "deploy", version: 1, worker_name: "hahdev-text-to-lattice-api", version_id: bootstrapId,
+    }));
+    const g06 = run([...select, "--preceding-held-deployment", "bootstrap.jsonl",
+      "--pre-bootstrap-incumbent", "incumbent.json", "--output", "g06.json"]);
+    assert.equal(g06.status, 0, g06.stderr);
+    assert.equal(JSON.parse(g06.stderr).preBootstrapVersionId, policyVersion);
+    await writeFile(join(directory, "fixture-status.json"), JSON.stringify(held));
+    const refused = run([...select, "--output", "after.json"]);
+    assert.equal(refused.status, 1); assert.equal(refused.stdout, "");
+    assert.equal(JSON.parse(refused.stderr).boundary, "unexpected-version");
+    assert.doesNotMatch(refused.stderr, /author_email|must-not-be-retained/u);
+    await assert.rejects(readFile(join(directory, "after.json")), { code: "ENOENT" });
+    await writeFile(join(directory, "incumbent.json"), JSON.stringify({ ...JSON.parse(incumbentText), extra: "private" }));
+    const changed = run([...select, "--preceding-incumbent", "incumbent.json", "--output", "changed.json"]);
+    assert.equal(changed.status, 1); assert.equal(JSON.parse(changed.stderr).boundary, "input-or-output");
+    await assert.rejects(readFile(join(directory, "changed.json")), { code: "ENOENT" });
+    await writeFile(join(directory, "fixture-status.json"), JSON.stringify({ ...held, versions: [{ version_id: policyVersion, percentage: 50 }] }));
+    const partial = run(["--capture-incumbent", ...common, "--output", "partial.json"]);
+    assert.equal(partial.status, 1); assert.equal(JSON.parse(partial.stderr).boundary, "input-or-output");
+    await assert.rejects(readFile(join(directory, "partial.json")), { code: "ENOENT" });
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test("the active API version has exactly the reviewed production bindings", async () => {
@@ -890,13 +1041,20 @@ test("deployment evidence binds format-specific versions and the complete curren
   });
   for (const [name, patch] of [
     ["old verification route", { verification_endpoint: "https://router.huggingface.co/deepinfra/v1/openai/chat/completions" }],
+    ["unselected Venice backup", { generator_model: "Qwen/Qwen3-235B-A22B-Instruct-2507:venice" }],
     ["prior Next80B generator selector", { generator_model: "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra" }],
     ["old generator selector", { generator_model: "Qwen/Qwen3-4B-Instruct-2507:nscale" }],
     ["old verifier selector", { verifier_model: "meta-llama/Llama-3.1-8B-Instruct:deepinfra" }],
     ["prior Nscale reviewer", { verifier_model: "meta-llama/Llama-3.1-8B-Instruct:nscale" }],
     ["prior Nscale verification request", { verification_request_model: "meta-llama/Llama-3.1-8B-Instruct:nscale" }],
     ["prior Nscale certification request", { certification_request_model: "meta-llama/Llama-3.1-8B-Instruct:nscale" }],
+    ["historical OVHcloud reviewer", { verifier_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud" }],
+    ["historical OVHcloud verification request", { verification_request_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud" }],
+    ["historical OVHcloud certification request", { certification_request_model: "meta-llama/Llama-3.3-70B-Instruct:ovhcloud" }],
     ["historical Scaleway reviewer", { verifier_model: "meta-llama/Llama-3.3-70B-Instruct:scaleway" }],
+    ["historical DeepInfra reviewer", { verifier_model: "meta-llama/Llama-3.3-70B-Instruct:deepinfra" }],
+    ["historical DeepInfra verification request", { verification_request_model: "meta-llama/Llama-3.3-70B-Instruct:deepinfra" }],
+    ["historical DeepInfra certification request", { certification_request_model: "meta-llama/Llama-3.3-70B-Instruct:deepinfra" }],
     ["historical Scaleway verification request", { verification_request_model: "meta-llama/Llama-3.3-70B-Instruct:scaleway" }],
     ["historical Scaleway certification request", { certification_request_model: "meta-llama/Llama-3.3-70B-Instruct:scaleway" }],
     ["unselected3.3 provider", { verifier_model: "meta-llama/Llama-3.3-70B-Instruct:novita" }],
@@ -922,7 +1080,7 @@ test("deployment evidence binds format-specific versions and the complete curren
   });
 });
 
-test("historical DeepInfra receipts retain their bytes and cannot qualify the OVHcloud deployment", async (context) => {
+test("historical Llama 3.1 receipts retain their bytes and cannot qualify the current Llama 3.3 deployment", async (context) => {
   for (const schemaVersion of [1, 2]) await context.test(`historical v${schemaVersion}`, async () => {
     const historicalProvider = {
       endpoint: "https://router.huggingface.co/v1/chat/completions",
@@ -1260,4 +1418,61 @@ test("second namespace inspection independently rejects mismatch and operation e
     assert.equal(calls, 2);
     assert.equal(before.validatedAt, "2026-09-14T08:00:01.000Z");
   }, { apiVersionPath: namespaceVersion() }));
+});
+
+
+function operatorEndedApiVersion() {
+  const version = apiVersionView();
+  version.resources.bindings.push({ name: "LATTICE_QUALIFICATION_MODE", type: "plain_text", text: "operator-ended" });
+  return version;
+}
+
+test("operator-ended deployment binds the actual closed mode without an expiry or fabricated admission", async () => {
+  const raw = operatorEndedApiVersion();
+  const options = { qualificationMode: "operator-ended" };
+  const sanitized = sanitizeTextToLatticeApiVersion(raw, apiVersion, options);
+  assert.deepEqual(sanitized.bindings.at(-1), { name: "LATTICE_QUALIFICATION_MODE", type: "plain_text", mode: "operator-ended" });
+  assert.equal(JSON.stringify(sanitized).includes('"text"'), false);
+  await withEvidenceFiles(async paths => {
+    const observed = await inspectTextToLatticeApiEnvironment({ ...paths, ...deploymentCustody, ...options,
+      environment: environment(), now: () => new Date("2026-09-14T08:05:00.000Z") });
+    assert.equal(observed.api.versionId, apiVersion);
+    const output = join(dirname(paths.apiVersionPath), "operator-inspection.json");
+    const args = [resolve("scripts/build-text-to-lattice-deployment-evidence.mjs"), "--inspect-api-environment",
+      "--api-deployment", paths.apiDeploymentPath, "--api-version", paths.apiVersionPath,
+      "--qualified-source-set-sha256", deploymentCustody.qualifiedSourceSetSha256,
+      "--qualification-mode", "operator-ended", "--output", output];
+    const inspected = spawnSync(process.execPath, args, { encoding: "utf8", env: { ...process.env, ...environment() } });
+    assert.equal(inspected.status, 0, inspected.stderr);
+    assert.equal(JSON.parse(await readFile(output, "utf8")).api.versionId, apiVersion);
+    const refused = spawnSync(process.execPath, [...args.slice(0, -2), "--qualification-expires-at", "2026-09-14T08:30:00.000Z", "--output", output + ".refused"], { encoding: "utf8", env: { ...process.env, ...environment() } });
+    assert.notEqual(refused.status, 0);
+    await assert.rejects(readFile(output + ".refused"), /ENOENT/u);
+    const buildOptions = { ...paths, ...deploymentCustody, ...options, environment: environment(), now: () => new Date("2026-09-14T08:05:00.000Z") };
+    const index = await buildTextToLatticeDeploymentEvidence(buildOptions);
+    assert.equal(index.qualificationExpiresAt, null);
+    assert.deepEqual(index.workers.api.activeVersionBindings.at(-1), sanitized.bindings.at(-1));
+    assert.doesNotThrow(() => verifyTextToLatticeDeploymentEvidenceIndex(index));
+    const incomplete = structuredClone(index); delete incomplete.admissionEnvironment;
+    assert.throws(() => verifyTextToLatticeDeploymentEvidenceIndex(incomplete), /requires actual admission/u);
+    const live = JSON.parse(await readFile(paths.liveEvidencePath, "utf8"));
+    for (const observation of [admissionFixture(false), { ...admissionFixture(true), canary: { status: "unavailable", claim: "unavailable", order: "unavailable", provider: "unavailable" } }]) {
+      live.request_admission = observation;
+      await writeFile(paths.liveEvidencePath, JSON.stringify(live));
+      await assert.rejects(buildTextToLatticeDeploymentEvidence(buildOptions), /admission/u);
+    }
+  }, { apiVersionPath: raw });
+});
+
+test("operator-ended mode cannot be inferred, spoofed, combined with expiry, or carried into normal deployment", () => {
+  const raw = operatorEndedApiVersion();
+  assert.throws(() => sanitizeTextToLatticeApiVersion(raw, apiVersion), /exactly|unreviewed/u);
+  assert.throws(() => sanitizeTextToLatticeApiVersion(apiVersionView(), apiVersion, { qualificationMode: "operator-ended" }), /exactly/u);
+  assert.throws(() => sanitizeTextToLatticeApiVersion(raw, apiVersion, { qualificationMode: "unknown" }), /mode/u);
+  assert.throws(() => sanitizeTextToLatticeApiVersion(raw, apiVersion, { qualificationMode: "operator-ended", qualificationExpiresAt: "2026-09-14T08:30:00.000Z" }), /cannot also/u);
+  for (const change of [v => v.resources.bindings.at(-1).text = "operator-ended\n", v => v.resources.bindings.at(-1).value = "operator-ended", v => v.resources.bindings.push({ ...v.resources.bindings.at(-1) })]) {
+    const invalid = structuredClone(raw); change(invalid);
+    assert.throws(() => sanitizeTextToLatticeApiVersion(invalid, apiVersion, { qualificationMode: "operator-ended" }));
+  }
+  assert.equal(sanitizeTextToLatticeApiVersion(apiVersionView(), apiVersion).bindings.some(b => b.name === "LATTICE_QUALIFICATION_MODE"), false);
 });
