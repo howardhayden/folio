@@ -81,7 +81,7 @@ jobs:
         name: Identify the approved Network map publication
         env:
           SELECTED: ${{ github.event_name == 'push' && github.event.before == 'cd0e45666b4d0aed3947a64d0c360f0cd3fc0949' && contains(github.event.head_commit.message, '[lattice-network-map-20261124]') }}
-          LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '17febcb338ee05e41a5514edd79ad2226a4d766d') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
+          LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7a733f143d4d2b08af5a278fd4f677524b60a452') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
         run: |
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
           echo "long_prose_update=$LONG_PROSE_UPDATE" >> "$GITHUB_OUTPUT"
@@ -577,8 +577,10 @@ jobs:
             --wrangler ./workers/node_modules/.bin/wrangler --config workers/text-to-lattice-api/wrangler.jsonc \
             --output "$RUNNER_TEMP/text-to-lattice-api-incumbent.json"
           incumbent="$(jq -er .versionId "$RUNNER_TEMP/text-to-lattice-api-incumbent.json")"
+          node scripts/verify-text-to-lattice-api-production.mjs --prepare-release-smoke
+          IFS= read -r grant < "$RUNNER_TEMP/lattice-release-grant.json"
           WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/long-prose-upload.jsonl" \
-            ./workers/node_modules/.bin/wrangler versions upload --config workers/text-to-lattice-api/wrangler.jsonc
+            ./workers/node_modules/.bin/wrangler versions upload --config workers/text-to-lattice-api/wrangler.jsonc --define "LATTICE_PROTECTED_SMOKE_GRANT:$grant"
           candidate="$(node scripts/read-text-to-lattice-active-version.mjs --uploaded-version "$RUNNER_TEMP/long-prose-upload.jsonl")"
           echo "incumbent=$incumbent" >> "$GITHUB_OUTPUT"
           echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
@@ -711,8 +713,6 @@ jobs:
       - name: Verify deployed Text to Lattice API boundary and response policy
         env:
           LATTICE_API_BASE_URL: https://hah.dev
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ needs.publication-boundary.outputs.long_prose_update == 'true' && secrets.CLOUDFLARE_TEXT_TO_LATTICE_DEPLOY_TOKEN || '' }}
           LATTICE_RETRY_MAINTENANCE_SMOKE: ${{ needs.publication-boundary.outputs.long_prose_update }}
           LATTICE_API_EVIDENCE_PATH: ${{ runner.temp }}/text-to-lattice-deployment-evidence/live-boundary.json
           LATTICE_REQUIRE_ADMISSION_EVIDENCE: ${{ needs.publication-boundary.outputs.release_phase != 'qualified' }}
@@ -1189,7 +1189,7 @@ jobs:
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
-      !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '17febcb338ee05e41a5514edd79ad2226a4d766d') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
+      !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7a733f143d4d2b08af5a278fd4f677524b60a452') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
       !(
         github.event_name == 'push' &&
         github.event.before == 'cd0e45666b4d0aed3947a64d0c360f0cd3fc0949' &&

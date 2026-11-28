@@ -1,6 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -209,8 +208,6 @@ const BROWSER_NAVIGATION_HEADERS = Object.freeze({
 function fail(message) {
   throw new Error(`Text to Lattice live API verification failed: ${message}`);
 }
-
-class OrdinarySmokeRateLimit extends Error {}
 
 function waitMilliseconds(milliseconds) {
   return new Promise((resolveWait) => setTimeout(resolveWait, milliseconds));
@@ -1546,9 +1543,6 @@ async function verifyTransformationCanary(origin, fetchImpl, monotonicNow, visit
       fail(`${label} returned a withheld diagnostic on a non-success response`);
     }
     if (diagnostic === null) {
-      if (response.status === 429 && code === "rate_limited" && !requireAdmissionEvidence) {
-        throw new OrdinarySmokeRateLimit("Text to Lattice live API verification failed: " + label + " returned HTTP 429 (rate_limited) without a qualification diagnostic");
-      }
       fail(`${label} returned HTTP ${response.status} (${code}) without a qualification diagnostic`);
     }
     fail(`${label} returned HTTP ${response.status} (${code}); `
@@ -1769,7 +1763,7 @@ export async function verifyTextToLatticeApiProduction({
   onUsageEvidence,
   requireAdmissionEvidence = true,
   retryMaintenanceSmoke = false,
-  enrollMaintenanceSmoke,
+  maintenanceVisitorCookie = null,
   onMaintenanceAdmission,
   canaryRequestedMode = LATTICE_PRODUCTION_CANARY_REQUEST.requested_mode,
   context,
@@ -1781,8 +1775,9 @@ export async function verifyTextToLatticeApiProduction({
   if (typeof retryMaintenanceSmoke !== "boolean" || (retryMaintenanceSmoke && requireAdmissionEvidence)) {
     throw new TypeError("One smoke retry is available only for an ordinary maintenance deployment.");
   }
-  if ([enrollMaintenanceSmoke, onMaintenanceAdmission].some(hook => hook !== undefined && (!retryMaintenanceSmoke || typeof hook !== "function"))) {
-    throw new TypeError("Release smoke enrollment requires ordinary maintenance verification.");
+  if ((maintenanceVisitorCookie !== null && (!retryMaintenanceSmoke || !releaseVisitorId(maintenanceVisitorCookie)))
+    || (onMaintenanceAdmission !== undefined && (!retryMaintenanceSmoke || typeof onMaintenanceAdmission !== "function"))) {
+    throw new TypeError("The protected release requires its own signed visitor and ordinary maintenance verification.");
   }
   if (typeof requireAdmissionEvidence !== "boolean" || typeof fetchImpl !== "function" || typeof now !== "function"
     || typeof monotonicNow !== "function" || typeof wait !== "function"
@@ -1799,7 +1794,7 @@ export async function verifyTextToLatticeApiProduction({
 
   const documentPolicies = await verifyDocumentPolicies(exactOrigin, fetchImpl, monotonicNow);
   const deploymentReadiness = await verifyActiveApiReadiness(exactOrigin, fetchImpl, wait);
-  const visitorSession = await verifyVisitorSessionSetup(exactOrigin, fetchImpl, monotonicNow, now, null, null, requireAdmissionEvidence);
+  const visitorSession = await verifyVisitorSessionSetup(exactOrigin, fetchImpl, monotonicNow, now, maintenanceVisitorCookie, null, requireAdmissionEvidence);
   const negativeProbes = await verifyNegativeProbes(
     exactOrigin,
     fetchImpl,
@@ -1921,13 +1916,6 @@ export async function verifyTextToLatticeApiProduction({
     smoke = await runSmoke();
   } catch (firstFailure) {
     if (!retryMaintenanceSmoke) throw firstFailure;
-    if (firstFailure instanceof OrdinarySmokeRateLimit && enrollMaintenanceSmoke) {
-      try {
-        await enrollMaintenanceSmoke(visitorSession.requestHeader, deployment);
-      } catch {
-        console.warn("The private release allowance is unavailable. The retry uses ordinary admission.");
-      }
-    }
     console.warn("The first maintenance smoke failed. Retrying once on the same version and visitor session.");
     smoke = await runSmoke();
   }
@@ -2053,28 +2041,35 @@ export async function verifyLongProseCandidate(versionId, fetchImpl = fetch) {
   return { candidateVersion: versionId, inputWords: r.wordCount, batches: r.batchCount, elapsedMs, status: r.status };
 }
 
-async function enrollProtectedReleaseSmoke(cookie, deployment) {
-  if (deployment.repository !== "howardhayden/folio" || deployment.job !== "deploy_text_to_lattice_services"
-    || process.env.GITHUB_REF !== "refs/heads/main" || process.env.GITHUB_EVENT_NAME !== "push") {
-    throw new Error("Release enrollment requires a protected main deployment.");
+function releaseVisitorId(header) {
+  if (typeof header !== "string" || !header.startsWith(LATTICE_API_VISITOR_COOKIE_NAME + "=")) return null;
+  const value = header.slice(LATTICE_API_VISITOR_COOKIE_NAME.length + 1);
+  return /^v1\.([A-Za-z0-9_-]{24})\.[A-Za-z0-9_-]{43}$/u.exec(value)?.[1] ?? null;
+}
+
+export function releaseSmokeGrant(header, revision, now) {
+  const id = releaseVisitorId(header);
+  if (!id || typeof revision !== "string" || !/^[a-f0-9]{40}$/u.test(revision) || !Number.isSafeInteger(now)
+    || !/^[1-9]\d{12}$/u.test(String(now))) throw new Error("Invalid protected release visitor or revision.");
+  return [revision, now, createHash("sha256").update(id).digest("hex")].join(".");
+}
+
+function protectedReleaseDirectory() {
+  const directory = process.env.RUNNER_TEMP;
+  if (process.env.GITHUB_REPOSITORY !== "howardhayden/folio" || process.env.GITHUB_JOB !== "deploy_text_to_lattice_services"
+    || process.env.GITHUB_REF !== "refs/heads/main" || process.env.GITHUB_EVENT_NAME !== "push" || !directory || !isAbsolute(directory)) {
+    throw new Error("Release session preparation requires the protected main deployment.");
   }
-  const directory = await mkdtemp(resolve(tmpdir(), "lattice-release-smoke-"));
-  let proxy;
-  try {
-    const configPath = resolve(directory, "wrangler.json");
-    await writeFile(configPath, JSON.stringify({
-      name: "lattice-protected-release-check", compatibility_date: "2026-09-14", workers_dev: false, preview_urls: false,
-      services: [{ binding: "RELEASE", service: "hahdev-text-to-lattice-api", entrypoint: "LatticeReleaseMaintenance", remote: true }],
-    }), { mode: 0o600 });
-    const { getPlatformProxy } = createRequire(new URL("../workers/package.json", import.meta.url))("wrangler");
-    proxy = await getPlatformProxy({ configPath, remoteBindings: true, persist: false, envFiles: [] });
-    const response = await proxy.env.RELEASE.fetch("https://lattice-release.internal/enroll-smoke", {
-      method: "POST", redirect: "manual", headers: { Cookie: cookie, "X-Lattice-Release": deployment.commit, "X-Lattice-Run": deployment.runId },
-    });
-    if (response.status !== 204) throw new Error("The private release allowance was declined.");
-  } finally {
-    try { await proxy?.dispose(); } finally { await rm(directory, { recursive: true, force: true }); }
-  }
+  return directory;
+}
+
+async function prepareReleaseVisitor(fetchImpl) {
+  const directory = protectedReleaseDirectory();
+  const session = await verifyVisitorSessionSetup(LATTICE_API_ORIGIN, fetchImpl, () => performance.now(), () => new Date(), null, null, false);
+  const grant = releaseSmokeGrant(session.requestHeader, process.env.GITHUB_SHA, Date.now());
+  await writeFile(resolve(directory, "lattice-release-visitor"), session.requestHeader, { mode: 0o600, flag: "wx" });
+  await writeFile(resolve(directory, "lattice-release-grant.json"), JSON.stringify(grant) + "\n", { mode: 0o600, flag: "wx" });
+  console.info("Prepared the protected release visitor on the preceding active Worker.");
 }
 
 // Node's default five-minute header and body-idle limits can interrupt a valid
@@ -2107,7 +2102,8 @@ async function main(fetchImpl) {
     origin: process.env.LATTICE_API_BASE_URL,
     canaryRequestedMode: process.env.LATTICE_CANARY_REQUEST_MODE,
     retryMaintenanceSmoke: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true",
-    enrollMaintenanceSmoke: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true" ? enrollProtectedReleaseSmoke : undefined,
+    maintenanceVisitorCookie: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true"
+      ? await readFile(resolve(protectedReleaseDirectory(), "lattice-release-visitor"), "utf8") : null,
     onMaintenanceAdmission: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true" ? async receipt => {
       await writeLatticeProductionEvidenceReceipt(resolve(dirname(resolvedEvidencePath), "release-smoke-admission.json"), receipt);
     } : undefined,
@@ -2142,6 +2138,7 @@ const isCommand = process.argv[1]
 
 if (isCommand) {
   await withCanaryTransport(async (fetchImpl) => {
+    if (process.argv[2] === "--prepare-release-smoke" && process.argv.length === 3) return prepareReleaseVisitor(fetchImpl);
     if (process.argv[2] !== "--long-prose-candidate") return main(fetchImpl);
     if (process.argv.length !== 4) fail("pass the staged candidate version");
     console.log(JSON.stringify(await verifyLongProseCandidate(process.argv[3], fetchImpl)));

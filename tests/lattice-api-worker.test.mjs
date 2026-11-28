@@ -1,3 +1,4 @@
+import { releaseSmokeGrant } from "../scripts/verify-text-to-lattice-api-production.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -83,8 +84,6 @@ import {
   isOperatorEndedQualification,
   claimLatticeTransformation,
   claimEnrolledLatticeReleaseSmoke,
-  enrollLatticeReleaseSmoke,
-  clearLatticeReleaseSmokeVisitor,
   LATTICE_RELEASE_SMOKE_LEASE_MS,
   latticeTransformationStateExpiresAt,
 } from "../workers/text-to-lattice-api/capacityPolicy.js";
@@ -2492,25 +2491,27 @@ test("a boundary repair edits only the marked occurrences in the actual draft", 
   const wording = base.candidate.passages[0].text;
   const text = marked.toUpperCase() + " " + wording + " " + other;
   const previous = { passages: [{ ...base.candidate.passages[0], text }] };
-  for (const scenario of ["valid", "new-collision", "alternate", "still-moved", "missing", "bad-width", "wrong-size", "truncated"]) {
+  for (const scenario of ["valid", "new-collision", "alternate", "still-moved", "missing", "bad-width", "wrong-size", "truncated", "compact", "compact-extra"]) {
+    const compact = scenario.startsWith("compact");
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
       const body = JSON.parse(init.body);
       assert.deepEqual(inertModelPayload(body).boundaryDrafts, [[id, text, [marked.toUpperCase(), other]]]);
       assert.deepEqual(inertModelPayload(body).wholePassages, []);
       assert.equal(inertModelPayload(body).wholePassageSources[0][0], id);
-      assert.match(body.messages[0].content, /one natural replacement word or short phrase/u);
+      assert.match(body.messages[0].content, compact ? /one short equivalent per occurrence/u : /one natural replacement word or short phrase/u);
       assert.doesNotMatch(body.messages[0].content, /two natural alternatives/u);
       const schema = body.response_format.json_schema.schema.properties[id];
-      assert.equal(schema.maxItems, 2);
+      assert.equal(schema.minItems, compact ? 1 : 2);
+      assert.equal(schema.maxItems, compact ? 1 : 2);
       assert.deepEqual(schema.items.required, ["replacements", "coverage"]);
       if (scenario === "truncated") return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
       const option = { replacements: scenario === "wrong-size" ? [first]
         : [scenario === "still-moved" ? other : first, last], coverage: scenario === "missing" ? "0" : scenario === "bad-width" ? "11" : "1" };
       const initial = scenario === "alternate" ? { ...option, replacements: [other, last] }
         : scenario === "new-collision" ? { ...option, replacements: [last, last] } : option;
-      return successfulProviderResponse({ [id]: [initial, option] });
+      return successfulProviderResponse({ [id]: scenario === "compact" ? [option] : [initial, option] });
     } });
-    const request = { ...base, candidate: previous, documentBoundaryRepairPassageIds: [id],
+    const request = { ...base, candidate: previous, documentBoundaryRepairPassageIds: [id], compactBoundaryRepair: compact,
       documentBoundaryMoves: [[other, "p009", id], [marked, "p008", id]],
       scoreBoundaryEdit: (passageId, candidate) => {
         assert.equal(passageId, id);
@@ -2522,34 +2523,32 @@ test("a boundary repair edits only the marked occurrences in the actual draft", 
       continue;
     }
     const result = await adapter.repair(request);
-    if (["bad-width", "wrong-size"].includes(scenario)) assert.deepEqual(result, {});
-    else assert.equal(result.passages[0].text, ["valid", "alternate", "new-collision"].includes(scenario) ? first + " " + wording + " " + last : text);
+    if (["bad-width", "wrong-size", "compact-extra"].includes(scenario)) assert.deepEqual(result, {});
+    else assert.equal(result.passages[0].text, ["valid", "alternate", "new-collision", "compact"].includes(scenario) ? first + " " + wording + " " + last : text);
     assert.equal(adapter.completionCapacity().used, 1);
   }
 });
 
 test("a targeted smoke grant is limited to its signed visitor, revision and lease", async () => {
   const data = new Map();
-  const transaction = { get: async k => data.get(k), put: async (k,v) => data.set(k,v), delete: async k => data.delete(k) };
-  const store = { transaction: work => work(transaction) };
-  const visitor = capacityVisitor(1), other = capacityVisitor(2), rev = "a".repeat(40), next = "b".repeat(40);
-  const time = 1000;
-  const claim = (id,t) => claimEnrolledLatticeReleaseSmoke(transaction,id,t);
-  assert.equal(await claim(visitor,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,rev,1,time), true);
-  assert.equal(await enrollLatticeReleaseSmoke(store,other,rev,1,time), false);
+  const tx = { get: async key => data.get(key), put: async (key,value) => data.set(key,value) };
+  const visitor = capacityVisitor(1), other = capacityVisitor(2), revision = "a".repeat(40), time = 1_800_000_000_000;
+  const cookie = id => LATTICE_API_VISITOR_COOKIE_NAME + "=v1." + id + "." + "s".repeat(43);
+  const grant = releaseSmokeGrant(cookie(visitor), revision, time);
+  const claim = (id,now,binding = grant) => claimEnrolledLatticeReleaseSmoke(tx,id,now,binding);
+  assert.equal(grant.includes(visitor), false);
   assert.equal(await claim(other,time), false);
   assert.equal(await claim(visitor,time - 1), false);
   assert.equal(await claim(visitor,time + LATTICE_RELEASE_SMOKE_LEASE_MS), false);
+  assert.equal(await claim(visitor,time,null), false);
+  assert.equal(await claim(visitor,time,grant + "x"), false);
   assert.equal(await claim(visitor,time), true);
-  await clearLatticeReleaseSmokeVisitor(transaction);
-  assert.equal(await claim(visitor,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,other,rev,2,time), true);
-  assert.equal(await claim(other,time), true);
-  assert.equal(await claim(other,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,rev,3,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,next,3,time), true);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,rev,1,time), false);
+  const reissued = releaseSmokeGrant(cookie(other),revision,time + 1);
+  assert.equal(await claim(other,time + 1,reissued), true);
+  assert.equal(await claim(visitor,time + 2), false);
+  assert.equal(await claim(other,time + 2,reissued), false);
+  assert.equal(await claim(other,time + 2,releaseSmokeGrant(cookie(other), "b".repeat(40), time)), true);
+  assert.throws(() => releaseSmokeGrant("invalid", revision, time));
 });
 
 test("long dialogue drafting distinguishes editable frames and grounds missing meaning in the same passage", async () => {
