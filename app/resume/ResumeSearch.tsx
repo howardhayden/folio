@@ -15,6 +15,7 @@ import { TimelineManifest } from "./ResumeExperience";
 import { ResumeProjectHeldCard } from "./ResumeProjectsHeld";
 import {
   RESUME_SEARCH_CLASS_ORDER,
+  resumeSearchEmptyMessage,
   resumeSearchIndex,
 } from "./resumeSearchOntology.ts";
 import { SkillStackCard } from "./SkillStacks";
@@ -392,7 +393,7 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
   ]));
   const status = failure
     || (!searching && displayedQuery && hits.length === 0
-      ? `No Resume records match “${displayedQuery}”.`
+      ? resumeSearchEmptyMessage(displayedQuery)
       : "");
 
   return (

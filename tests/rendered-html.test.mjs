@@ -820,6 +820,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
       items: [
         "Local-First Architecture",
         "API Integration and Boundary Design",
+        "Streaming HTTP APIs (NDJSON)",
         "State Modeling",
         "Deterministic Simulation",
         "Multi-Agent Systems",
@@ -843,6 +844,8 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
       title: "Security and Verification",
       items: [
         "Threat Modeling",
+        "Content Security Policy (CSP)",
+        "API Rate Limiting",
         "Input and Import Validation",
         "Adversarial Testing",
         "Regression Testing",
@@ -871,6 +874,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
       items: [
         "Architecture and Design Documentation",
         "Technical Guides and User Manuals",
+        "Standard Operating Procedures and Recovery Runbooks",
         "Unified Modeling Language (UML)",
         "Network Diagrams",
         "Data-Flow Diagrams",
@@ -922,6 +926,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
             "GitHub Actions",
             "Continuous Integration & Deployment (CI/CD)",
             "Cloudflare Workers",
+            "Cloudflare Durable Objects",
             "Wrangler",
           ],
         },
@@ -938,7 +943,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
             "Laser Cutting",
             "Machined Drilling",
             "Multi-Needle Embroidery",
-            "3D Printing",
+            "3D Printing (Fused Deposition Modeling)",
             "Sublimation Printing",
           ],
         },

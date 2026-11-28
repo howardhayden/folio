@@ -78,9 +78,9 @@ jobs:
       qualified_source_set_sha256: ${{ steps.release-state.outputs.qualified_source_set_sha256 }}
     steps:
       - id: editorial
-        name: Identify the verified Firefox result publication
+        name: Identify the reviewed résumé search publication
         env:
-          SELECTED: ${{ github.event_name == 'push' && github.event.before == 'dd540e19ba89be7b36c1a7fa68491cdb48b8eaed' && contains(github.event.head_commit.message, '[lattice-firefox-result-850]') }}
+          SELECTED: ${{ github.event_name == 'push' && github.event.before == '8ef65aff65c5c722db61820aa89407de63172454' && contains(github.event.head_commit.message, '[resume-search-170]') }}
           LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
         run: |
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
@@ -97,22 +97,23 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { execFileSync } from "node:child_process";
-          const baseline = "dd540e19ba89be7b36c1a7fa68491cdb48b8eaed";
+          const baseline = "8ef65aff65c5c722db61820aa89407de63172454";
           const head = process.env.GITHUB_SHA;
           const paths = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", baseline, head], { encoding: "utf8" }).split("\0").filter(Boolean);
           const allowed = new Set([
             ".github/workflows/pages.yml",
-            "app/projects/lattice/text-to-lattice/page.tsx", "app/resume/projects.js",
-            "scripts/verify-text-to-lattice-release.mjs", "tests/lattice-release-boundary.test.mjs",
-            "tests/lattice-deployment-workflow.test.mjs", "tests/semantic-layer.test.mjs",
-            "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
+            "app/data.ts", "app/resume/ResumeSearch.tsx", "app/resume/resumeSearchOntology.ts",
+            "tests/resume-search.test.mjs", "tests/rendered-html.test.mjs", "tests/semantic-layer.test.mjs",
+            "tests/lattice-deployment-workflow.test.mjs",
+            "scripts/verify-text-to-lattice-release.mjs",
+            "docs/release-evidence/text-to-lattice/nov28-resume-search-source-digests.json",
             "public/documentation/text-to-lattice/artifact-manifest.json",
           ]);
           for (const name of ["TEXT-TO-LATTICE-RELEASE-REGISTER.json", "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"]) {
             allowed.add("docs/text-to-lattice/" + name);
             allowed.add("public/documentation/text-to-lattice/" + name);
           }
-          if (!paths.length || paths.some((path) => !allowed.has(path))) throw new Error("The documentation-only publication includes unapproved files.");
+          if (!paths.length || paths.some((path) => !allowed.has(path))) throw new Error("The résumé search publication includes unapproved files.");
           NODE
       - id: release-state
         name: Read Text to Lattice publication boundary
@@ -1191,8 +1192,8 @@ jobs:
       !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
       !(
         github.event_name == 'push' &&
-        github.event.before == 'dd540e19ba89be7b36c1a7fa68491cdb48b8eaed' &&
-        contains(github.event.head_commit.message, '[lattice-firefox-result-850]')
+        github.event.before == '8ef65aff65c5c722db61820aa89407de63172454' &&
+        contains(github.event.head_commit.message, '[resume-search-170]')
       ) &&
       (
         (

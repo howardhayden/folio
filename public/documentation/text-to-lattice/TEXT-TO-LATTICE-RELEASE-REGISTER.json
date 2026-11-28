@@ -140,10 +140,12 @@
       "claimBoundary": "Dated original refusal and held observations. Daily exhaustion is conditional on stored-state continuity; the public 429 does not identify its originating layer."
     },
     "documentationPublication": {
-      "scopeOfCurrentPublication": "Publish the verified release 850 Firefox result on the project page and in the release qualification and register.",
+      "scopeOfCurrentPublication": "Publish the reviewed r\u00e9sum\u00e9 search terms, disambiguation and public skill stack changes. The converter and both Workers match the existing production evidence.",
       "serviceCheck": "https://github.com/howardhayden/folio/actions/runs/46176746167",
       "browserResult": "https://github.com/howardhayden/folio/pull/294",
-      "resultPointer": "#/latestProductionResult"
+      "resultPointer": "#/latestProductionResult",
+      "pullRequest": "https://github.com/howardhayden/folio/pull/170",
+      "previousPagesPublication": "https://github.com/howardhayden/folio/actions/runs/46180090969"
     },
     "precedingDocumentationPublication": {
       "ownerDecision": "Publish the reviewed documentation and presentation changes using the deployed service and original browser receipts.",
@@ -591,6 +593,12 @@
       "scopeOfCurrentPublication": "Network map, local step navigation and the project-page entry point",
       "converterAndWorkers": "Submission code, protocol and both Workers match the preceding publication.",
       "mapUrl": "https://hah.dev/resume/#text-to-lattice-network"
+    },
+    "precedingFirefoxResultPublication": {
+      "scopeOfCurrentPublication": "Publish the verified release 850 Firefox result on the project page and in the release qualification and register.",
+      "serviceCheck": "https://github.com/howardhayden/folio/actions/runs/46176746167",
+      "browserResult": "https://github.com/howardhayden/folio/pull/294",
+      "resultPointer": "#/latestProductionResult"
     }
   },
   "evidenceAppendix": {
@@ -1096,6 +1104,11 @@
       "path": "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
       "bytes": 23165,
       "sha256": "6a0407fb6032f6502e141fc1f378c7d50be64590e76b2147fb145b4430c54c34"
+    },
+    "resumeSearchPublicationSourceComparison": {
+      "path": "docs/release-evidence/text-to-lattice/nov28-resume-search-source-digests.json",
+      "bytes": 24338,
+      "sha256": "1244b6fd23c15d822ce8aeda4d0c8739ccee1d1c9c8a466ef5d584a01665addf"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1126,7 +1139,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c"
+    "qualifiedSourceSetSha256": "a23ef351ebffe9cdc70eedbafac3722772d502e6e920e7c0c762c3996c6322f3"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1141,7 +1154,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "ded59e5edad76cc7e9c4b5e935bbcd9e070ab6f5ad94cf2154dd47611bc84ba5",
+    "qualificationDossierSha256": "8b18e39645e7b28092a02918cc08b1972db80e1bbee3c9f5fcb1cd030f7e5ce8",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1214,7 +1227,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c",
+      "sha256": "a23ef351ebffe9cdc70eedbafac3722772d502e6e920e7c0c762c3996c6322f3",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1222,16 +1235,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "owner-approved-long-job-and-clearance-20261126",
+      "authorization": "owner-approved-resume-search-existing-evidence-20261128",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c",
+      "currentSourceSetSha256": "a23ef351ebffe9cdc70eedbafac3722772d502e6e920e7c0c762c3996c6322f3",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
-        "bytes": 23165,
-        "sha256": "6a0407fb6032f6502e141fc1f378c7d50be64590e76b2147fb145b4430c54c34"
+        "path": "docs/release-evidence/text-to-lattice/nov28-resume-search-source-digests.json",
+        "bytes": 24338,
+        "sha256": "1244b6fd23c15d822ce8aeda4d0c8739ccee1d1c9c8a466ef5d584a01665addf"
       }
     }
   },
