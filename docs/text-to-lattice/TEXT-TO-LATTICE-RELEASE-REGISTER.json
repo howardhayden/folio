@@ -901,6 +901,21 @@
       "path": "docs/release-evidence/text-to-lattice/nov28-release-smoke-source-digests.json",
       "bytes": 23410,
       "sha256": "30334c3ac9a040ccd2cd87da2651179ebbea7ae5b8060dcfebca6e9c8b1072b6"
+    },
+    "protectedSmokeSession20261128": {
+      "priorRun": "https://github.com/howardhayden/folio/actions/runs/46161392880",
+      "outcome": "private-enrollment-unavailable-and-ordinary-retry-rate-limited",
+      "recovery": "previous-active-worker-restored",
+      "method": "The protected uploader obtains its own signed visitor from the preceding active Worker and binds only its digest, issue time and release revision to the candidate. The same session runs the fixed short smoke.",
+      "maximumTargetedSmokesPerRevision": 2,
+      "durationMinutes": 15,
+      "eligibility": "ordinary-global-day-refusal-only",
+      "receipt": "release-smoke-admission.json"
+    },
+    "protectedReleaseVisitorComparison": {
+      "path": "docs/release-evidence/text-to-lattice/nov28-release-visitor-source-digests.json",
+      "bytes": 23165,
+      "sha256": "15efd906d8ea113cbe29cb391ff9f6ee3b1b1e5151093f85d69c8d75d5fc8cbe"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -931,7 +946,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "b25ffb2db373edb46c978df4cce7ecd3f5fe1261d92fab4d0b73e00fe2b7ef27"
+    "qualifiedSourceSetSha256": "b12abf8eafe7280d1a6d44209a6e988606538bbc0eba1f950d84c7c4d8f81914"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -946,7 +961,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "d4fe1aca1e602671fbda6e35e8cd6a2795e464360ea9736b6dedd9720e86a9ee",
+    "qualificationDossierSha256": "a5d5e40a424d7ce63fa8a60b21001d6e25f989d2fbbea199decb94b80a68f758",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1019,7 +1034,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "b25ffb2db373edb46c978df4cce7ecd3f5fe1261d92fab4d0b73e00fe2b7ef27",
+      "sha256": "b12abf8eafe7280d1a6d44209a6e988606538bbc0eba1f950d84c7c4d8f81914",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1030,13 +1045,13 @@
       "authorization": "owner-approved-long-job-and-clearance-20261126",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "b25ffb2db373edb46c978df4cce7ecd3f5fe1261d92fab4d0b73e00fe2b7ef27",
+      "currentSourceSetSha256": "b12abf8eafe7280d1a6d44209a6e988606538bbc0eba1f950d84c7c4d8f81914",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/nov28-release-smoke-source-digests.json",
-        "bytes": 23410,
-        "sha256": "30334c3ac9a040ccd2cd87da2651179ebbea7ae5b8060dcfebca6e9c8b1072b6"
+        "path": "docs/release-evidence/text-to-lattice/nov28-release-visitor-source-digests.json",
+        "bytes": 23165,
+        "sha256": "15efd906d8ea113cbe29cb391ff9f6ee3b1b1e5151093f85d69c8d75d5fc8cbe"
       }
     }
   },

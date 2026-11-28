@@ -1,11 +1,10 @@
+/* global LATTICE_PROTECTED_SMOKE_GRANT */
 import { DurableObject } from "cloudflare:workers";
 
 import {
   LATTICE_TRANSFORMATION_CAPACITY_SCHEMA_VERSION,
   claimLatticeTransformation,
   claimEnrolledLatticeReleaseSmoke,
-  clearLatticeReleaseSmokeVisitor,
-  enrollLatticeReleaseSmoke,
   isOperatorEndedQualification,
   isLatticeCapacityVisitorId,
   latticeTransformationStateExpiresAt,
@@ -14,7 +13,6 @@ import {
   LATTICE_TRANSFORMATION_CAPACITY_INTERNAL_URL,
   LATTICE_TRANSFORMATION_VISITOR_HEADER,
   LATTICE_RELEASE_SMOKE_INTERNAL_HEADER,
-  LATTICE_TRANSFORMATION_CAPACITY_OBJECT_NAME,
 } from "./capacityClient.js";
 
 const CAPACITY_STATE_KEY = "transformation-capacity-v1";
@@ -33,11 +31,6 @@ function jsonResponse(value, status, enrolledSmoke = false) {
 }
 
 export class LatticeTransformationBudget extends DurableObject {
-  async enrollReleaseSmoke(visitorId, revision, runId) {
-    if (!this.ctx.id.equals(this.env.LATTICE_TRANSFORMATION_BUDGET.idFromName(LATTICE_TRANSFORMATION_CAPACITY_OBJECT_NAME))) return false;
-    return enrollLatticeReleaseSmoke(this.ctx.storage, visitorId, revision, runId, Date.now());
-  }
-
   async fetch(request) {
     const visitorId = request.headers.get(LATTICE_TRANSFORMATION_VISITOR_HEADER);
     if (request.url !== LATTICE_TRANSFORMATION_CAPACITY_INTERNAL_URL
@@ -65,7 +58,8 @@ export class LatticeTransformationBudget extends DurableObject {
       );
       enrolledSmoke = outcome.result.scope === "global-day"
         && request.headers.get(LATTICE_RELEASE_SMOKE_INTERNAL_HEADER) === "1"
-        && await claimEnrolledLatticeReleaseSmoke(transaction, visitorId, now);
+        && typeof LATTICE_PROTECTED_SMOKE_GRANT === "string"
+        && await claimEnrolledLatticeReleaseSmoke(transaction, visitorId, now, LATTICE_PROTECTED_SMOKE_GRANT);
       if (outcome.stateChanged) {
         await transaction.put(CAPACITY_STATE_KEY, outcome.state);
       }
@@ -98,11 +92,9 @@ export class LatticeTransformationBudget extends DurableObject {
       const storedState = await transaction.get(CAPACITY_STATE_KEY);
       const expiresAt = latticeTransformationStateExpiresAt(storedState);
       if (expiresAt === null) {
-        await clearLatticeReleaseSmokeVisitor(transaction);
         await transaction.delete(QUALIFICATION_EXCESS_KEY);
         await this.ctx.storage.deleteAlarm();
       } else if (expiresAt <= Date.now()) {
-        await clearLatticeReleaseSmokeVisitor(transaction);
         await transaction.delete([CAPACITY_STATE_KEY, QUALIFICATION_EXCESS_KEY]);
         await this.ctx.storage.deleteAlarm();
       } else {

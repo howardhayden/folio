@@ -1,3 +1,4 @@
+import { releaseSmokeGrant } from "../scripts/verify-text-to-lattice-api-production.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -83,8 +84,6 @@ import {
   isOperatorEndedQualification,
   claimLatticeTransformation,
   claimEnrolledLatticeReleaseSmoke,
-  enrollLatticeReleaseSmoke,
-  clearLatticeReleaseSmokeVisitor,
   LATTICE_RELEASE_SMOKE_LEASE_MS,
   latticeTransformationStateExpiresAt,
 } from "../workers/text-to-lattice-api/capacityPolicy.js";
@@ -2530,26 +2529,24 @@ test("a boundary repair edits only the marked occurrences in the actual draft", 
 
 test("a targeted smoke grant is limited to its signed visitor, revision and lease", async () => {
   const data = new Map();
-  const transaction = { get: async k => data.get(k), put: async (k,v) => data.set(k,v), delete: async k => data.delete(k) };
-  const store = { transaction: work => work(transaction) };
-  const visitor = capacityVisitor(1), other = capacityVisitor(2), rev = "a".repeat(40), next = "b".repeat(40);
-  const time = 1000;
-  const claim = (id,t) => claimEnrolledLatticeReleaseSmoke(transaction,id,t);
-  assert.equal(await claim(visitor,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,rev,1,time), true);
-  assert.equal(await enrollLatticeReleaseSmoke(store,other,rev,1,time), false);
+  const tx = { get: async key => data.get(key), put: async (key,value) => data.set(key,value) };
+  const visitor = capacityVisitor(1), other = capacityVisitor(2), revision = "a".repeat(40), time = 1_800_000_000_000;
+  const cookie = id => LATTICE_API_VISITOR_COOKIE_NAME + "=v1." + id + "." + "s".repeat(43);
+  const grant = releaseSmokeGrant(cookie(visitor), revision, time);
+  const claim = (id,now,binding = grant) => claimEnrolledLatticeReleaseSmoke(tx,id,now,binding);
+  assert.equal(grant.includes(visitor), false);
   assert.equal(await claim(other,time), false);
   assert.equal(await claim(visitor,time - 1), false);
   assert.equal(await claim(visitor,time + LATTICE_RELEASE_SMOKE_LEASE_MS), false);
+  assert.equal(await claim(visitor,time,null), false);
+  assert.equal(await claim(visitor,time,grant + "x"), false);
   assert.equal(await claim(visitor,time), true);
-  await clearLatticeReleaseSmokeVisitor(transaction);
-  assert.equal(await claim(visitor,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,other,rev,2,time), true);
-  assert.equal(await claim(other,time), true);
-  assert.equal(await claim(other,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,rev,3,time), false);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,next,3,time), true);
-  assert.equal(await enrollLatticeReleaseSmoke(store,visitor,rev,1,time), false);
+  const reissued = releaseSmokeGrant(cookie(other),revision,time + 1);
+  assert.equal(await claim(other,time + 1,reissued), true);
+  assert.equal(await claim(visitor,time + 2), false);
+  assert.equal(await claim(other,time + 2,reissued), false);
+  assert.equal(await claim(other,time + 2,releaseSmokeGrant(cookie(other), "b".repeat(40), time)), true);
+  assert.throws(() => releaseSmokeGrant("invalid", revision, time));
 });
 
 test("long dialogue drafting distinguishes editable frames and grounds missing meaning in the same passage", async () => {
