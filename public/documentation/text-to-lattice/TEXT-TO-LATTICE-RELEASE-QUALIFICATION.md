@@ -66,7 +66,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `1b638673d6e5978fca04c1be1a2b77ba7c7b61f8582c90245c7bc72f8a050cfd`
+**Qualified source-set SHA-256:** `83e1010470b81e42587c7ff24b618433c40c845909dc1adb81669c2d5675b26c`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -100,7 +100,7 @@ These are the register’s current capability values, including the exact reques
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox decides long-job acceptance. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded.
 
-The current fingerprint is `1b638673d6e5978fca04c1be1a2b77ba7c7b61f8582c90245c7bc72f8a050cfd`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-readable-review-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
+The current fingerprint is `83e1010470b81e42587c7ff24b618433c40c845909dc1adb81669c2d5675b26c`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-readable-review-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

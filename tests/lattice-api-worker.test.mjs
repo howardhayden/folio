@@ -2412,6 +2412,12 @@ test("packed reviews require an explicit decision and one named judgment per ori
       const schema = paired ? spec.schema.properties[left.batch.id] : spec.schema;
       assert.deepEqual(schema.properties.d.enum, ["accept", "repair", "reject"]);
       assert.equal(schema.properties.p.properties[0].properties.a.minItems, 2);
+      const wireLayout = (paired ? inertModelPayload(body)[left.batch.id] : inertModelPayload(body)).wireLayout;
+      const corrected = verificationMessages({ ...left, protocolFeedback: { attempt: 3 } }, {
+        responseDialect: "compact-wire-v2", wireLayout, wireCorrection: "atom-verdict", missingPositions: [[0, [0]]],
+      });
+      assert.match(corrected[0].content, /Write d last as accept/u);
+      assert.doesNotMatch(corrected[0].content, /0 for accept/u);
       assert.equal(body.max_tokens, 2048);
       const wire = req => {
         const template = acceptingVerificationWire(req);
@@ -2906,7 +2912,9 @@ test("688-word narrative fits the production Worker, strict provider adapters an
           passageId: plan[0], layer: "operative", text: byId.get(plan[0]), preservedAtomIds: plan[5].map(([id]) => id),
         })) });
       }
-      if (body.response_format?.json_schema?.name === "lattice_named_register_verification_v1") {
+      const verifierName = body.response_format?.json_schema?.name;
+      if (["lattice_named_atom_verification_v1", "lattice_named_register_verification_v1"].includes(verifierName)) {
+        const named = verifierName === "lattice_named_atom_verification_v1";
         counts.verification += 1;
         assert.deepEqual(body.response_format.json_schema.schema.required, ["g", "p", "i", "d"]);
         assert.deepEqual(payload.wireLayout.rootFields, ["g", "p", "i", "d"]);
@@ -2923,14 +2931,14 @@ test("688-word narrative fits the production Worker, strict provider adapters an
           assert.match(body.messages[0].content, /sourceAtomsByPosition/u);
           const atoms = "1".repeat(plan[5].length);
           const evidence = "1".repeat(count);
-          return [String(i), { a: atoms, u: false, s: "0".repeat(count), f: "000000000", l: "operative",
+          return [String(i), { a: named ? plan[5].map(() => "preserved") : atoms, u: false, s: "0".repeat(count), f: "000000000", l: "operative",
             x: atoms, y: evidence, c: { v: true, s: evidence, k: plan[7].map(() => ({ v: true, s: evidence })) } }];
         }));
         if (counts.verification === 1) {
           assert.ok(p["0"].x.length > 1 && p["0"].y.length > 1);
           p["0"].x = "1" + "0".repeat(p["0"].x.length - 1);
         }
-        return successfulProviderResponse({ d: 0, g: "00000000000", p, i: [] });
+        return successfulProviderResponse({ d: named ? "accept" : 0, g: "00000000000", p, i: [] });
       }
       assert.equal(body.response_format.json_schema.name, CERTIFICATION_TOOL_NAME);
       counts.certification += 1;
