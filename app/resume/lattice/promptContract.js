@@ -403,9 +403,10 @@ function priorDraftFeedbackForModel(request) {
 }
 
 function frameDraftPayload(frames, request) {
-  const wholeIds = new Set(frames.filter(frame => !frame.slot && !frame.retained && !frame.boundaryDraft).map(frame => frame.id));
+  const wholeIds = new Set(frames.filter(frame => !frame.slot && !frame.retained && !frame.boundaryDraft && !frame.compactEdit).map(frame => frame.id));
   const clauseEdits = frames.filter(frame => frame.clauseEdit).map(frame => frame.id);
   const proseEdits = frames.filter(frame => frame.proseEdit).map(frame => frame.id);
+  const compactEdits = frames.filter(frame => frame.compactEdit).map(frame => frame.id);
   const retained = frames.filter(frame => frame.retained).map(frame => frame.id);
   const boundaryDrafts = frames.filter(frame => frame.boundaryDraft).map(({ id, boundaryDraft }) =>
     [id, boundaryDraft.text, boundaryDraft.ranges.map(range => range.text)]);
@@ -431,6 +432,7 @@ function frameDraftPayload(frames, request) {
     wholePassages: [...wholeIds],
     ...(clauseEdits.length ? { clauseEdits } : {}),
     ...(proseEdits.length ? { proseEdits } : {}),
+    ...(compactEdits.length ? { compactEdits } : {}),
     ...(retained.length ? { retainedPassages: retained } : {}),
     ...(boundaryDrafts.length ? { boundaryDrafts } : {}),
     ...(missingMeaningUnits.length ? { missingMeaningUnits } : {}),
@@ -439,7 +441,7 @@ function frameDraftPayload(frames, request) {
     ...(reviewed && !request.regenerationFromReanalysis && !prior ? { previouslyReviewed: {
       candidate: rejectedCandidateForRepair(request.candidate), feedback: verificationFeedbackForModel(request.verification),
     } } : {}),
-    ...(!request.candidate && frames.some(frame => !frame.slot && !frame.proseEdit && frame.choiceCount === 2)
+    ...(!request.candidate && frames.some(frame => !frame.slot && !frame.proseEdit && !frame.compactEdit && frame.choiceCount === 2)
       ? { wholePassageAlternatives: "Write the same meaning in two distinct ways. First change the main verb or its grammatical framing. Then change the clause structure. Keep the exact names, quoted speech, viewpoint, chronology and commitments in both." } : {}),
     ...(request.documentBoundaryMoves?.length ? { documentBoundaryMoves: request.documentBoundaryMoves.slice(0, 12) } : {}),
     ...(sourceIds.size ? { wholePassageSources: repairSourcePassagesForModel(request).filter(([id]) => sourceIds.has(id)) } : {}),
@@ -461,6 +463,12 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
       guide + " Return exactly one option keyed by the passage ID. Include one coverage bit per ordered meaning unit, set only if the reconstructed passage preserves it.");
   }
   let clauseGuide = frames.some(f => f.clauseEdit) || secondGroup?.frames.some(f => f.clauseEdit) ? CLAUSE_EDIT_GUIDE : "";
+  if (first.compactEdits?.length || secondGroup?.frames.some(f => f.compactEdit)) {
+    clauseGuide += " For compactEdits use only {from,options}. Copy one unique whole phrase or clause exactly from this frame's editable wording into from. Choose the governing action, relationship or point of view that needs the assigned register. Supply two short replacement wordings for that same phrase, each with its own coverage mask for the complete reconstructed passage. Prefer a grammatical rearrangement of this passage's own words first, then an equally faithful alternative. Keep names, modifiers, implications, intensity, quantities and the order of events. The host preserves every character outside from. Do not repeat the rest of the passage in either replacement. Judge the result in its fixed surroundings.";
+  }
+  if (first.retainedPassages?.length || secondGroup?.frames.some(f => f.retained)) {
+    clauseGuide += " For retainedPassages return only coverage for commitments actually present in the exact original.";
+  }
   if (first.proseEdits?.length || secondGroup?.frames.some(frame => frame.proseEdit)) {
     clauseGuide += " For a proseEdits ID, use the complete original in its own group's wholePassageSources. Return edit and passage. In edit.from quote a unique whole phrase or clause carrying the main action or relationship. In edit.to recast that clause for the assigned register and discourse function. Keep the same viewpoint, participants, intensity and modifiers. The host keeps every surrounding character on its source line. In passage.wording give a complete alternative if the register calls for a broader change. Account for every source commitment in each proposal's own coverage mask, including any missingMeaningUnits. Use a zero for a commitment the proposal loses.";
   }

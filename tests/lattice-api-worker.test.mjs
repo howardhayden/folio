@@ -2465,6 +2465,52 @@ test("paired reviewer replies bind each verdict and evidence to its own group an
   }
 });
 
+test("a packed writer recasts one exact phrase per passage and carries only its own checked claims", async () => {
+  const words = Array.from({ length: 6 }, (_, i) => "w" + String(i).padStart(4, "0"));
+  const base = minimalVerificationRequest(words.join(" "));
+  const passages = [1, 2, 3].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
+  const batch = { ...base.batch, passages };
+  const plans = passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+    disposition: i === 2 ? "retain-if-conformant" : "rewrite",
+    atoms: [{ ...base.analysis.passages[0].atoms[0], id: "claim-" + i }] }));
+  const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch), candidate: undefined,
+    analysis: { ...base.analysis, passages: plans } };
+  for (const mode of ["rewrite", "partial", "unmatched", "bad-mask", "unclaimed", "truncated"]) {
+    let calls = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      calls++;
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      const schema = body.response_format.json_schema.schema;
+      assert.deepEqual(schema.properties.p003.required, ["coverage"]);
+      if (mode === "truncated" && calls === 2) {
+        assert.equal(payload.compactEdits, undefined);
+        assert.equal(schema.properties.p001.maxItems, 1);
+        return successfulProviderResponse({ p001: [{ wording: words.toReversed().join(" "), coverage: "1" }],
+          p002: [{ wording: words.toReversed().join(" "), coverage: "1" }], p003: { coverage: "1" } });
+      }
+      assert.deepEqual(payload.compactEdits, ["p001", "p002"]);
+      assert.deepEqual(payload.retainedPassages, ["p003"]);
+      assert.deepEqual(schema.properties.p001.required, ["from", "options"]);
+      if (mode === "truncated") return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+      const from = mode === "partial" ? words[0].slice(2) : mode === "unmatched" ? "w9999" : words.slice(0, 2).join(" ");
+      const edit = { from, options: [
+        { wording: words.slice(0, 2).join(" "), coverage: "1" },
+        { wording: words.slice(0, 2).reverse().join(" "), coverage: mode === "bad-mask" ? "11" : "1" },
+      ] };
+      return successfulProviderResponse({ p001: edit, p002: edit, p003: { coverage: mode === "unclaimed" ? "0" : "1" } });
+    } });
+    const result = await adapter.generate(request);
+    if (["partial", "unmatched", "bad-mask"].includes(mode)) assert.deepEqual(result, {});
+    else {
+      const changed = mode === "truncated" ? words.toReversed() : [words[1], words[0], ...words.slice(2)];
+      assert.deepEqual(result.passages.map(p => p.text), [changed.join(" "), changed.join(" "), words.join(" ")]);
+      assert.deepEqual(result.passages.map(p => p.preservedAtomIds), [["claim-0"], ["claim-1"], mode === "unclaimed" ? [] : ["claim-2"]]);
+    }
+    assert.equal(calls, mode === "truncated" ? 2 : 1);
+  }
+});
+
 test("a truncated long draft recovers whole passages with explicit coverage and no partial result", async () => {
   const base = minimalVerificationRequest();
   const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
