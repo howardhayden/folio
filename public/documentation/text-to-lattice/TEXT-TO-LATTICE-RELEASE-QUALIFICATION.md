@@ -1,6 +1,27 @@
 # Text to Lattice release qualification — qualified
 
-Text to Lattice is qualified for short, non-sensitive passages. Safari and Brave cleared the visitor path, and the site owner accepts occasional provider refusal and imperfect wording. Confirm external processing and compare the result with your original before relying on it.
+Text to Lattice is live for non-sensitive passages up to 700 words. On November 28, 2026, the original regular Firefox session displayed a translated result for a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including the final check that certified the complete translation. [Firefox release evidence](https://github.com/howardhayden/folio/pull/294)
+
+The protected release check passed in 9.756 seconds with zero findings. At 18:47 UTC, Cloudflare confirmed that the tested Worker served 100% of production traffic. The [release register](TEXT-TO-LATTICE-RELEASE-REGISTER.json) records the exact elapsed time and counts under `latestProductionResult`. [Deployment 850](https://github.com/howardhayden/folio/actions/runs/46176746167)
+
+## What decided the release
+
+Earlier windows exposed two different failure modes. An unavailable provider could stop a request before review. When a draft changed meaning or failed certification, the service withheld it. Those outcomes justified an explicit refusal in the interface and a check on the actual visitor path.
+
+Both browsers completed that path on the same deployment. Safari returned a translation and focused the output 18 ms after response completion. Brave found the wording already suitable for its context and focused it 52 ms after response completion. Each sent one content-free setup request and one request containing the passage. After a hard reload, each showed an empty input and output. The earlier backend qualification and fourteen Firefox input checks stand.
+
+The site owner accepted the original browser evidence after a file-by-file comparison with the release candidate. Those observations cover visitor submission, privacy and result clearing. The November 28 Firefox result covers the long-passage planner and its extended deadlines. The fingerprints, original traces and approved differences are in the appendix.
+
+## Operating decision
+
+**The site owner accepts intermittent refusals and imperfect wording for this demonstrator.** Use a non-sensitive passage you are entitled to share, then compare the result with your original before relying on it. Typing stays local until you confirm external processing. Hugging Face routes the passage through OpenRouter to DeepInfra for drafting and CoreWeave for review. hah.dev keeps no copy of your passage or result. The external services apply their own processing and retention terms.
+
+**The owner limits the work a visitor can initiate.** Ordinary production admits 30 transformations globally per UTC day and 3 per cooperating browser cookie jar per UTC day. The application allows up to 32 provider calls for a standard request and 64 for a qualifying long request. The approved application ceiling across 30 qualifying admissions is 1,920 calls. The deployed edge permits 50 outbound calls per long job, or up to 1,500 across the 30 ordinary admissions. The November 23 usage reset allowed additional work on that date. A later service check took 8.49 seconds and five calls, with an estimated token cost of about $0.0062 for that passage. The budget limits work, and the bill depends on actual tokens and rates.
+
+**The maintainer withdraws the converter if consent, privacy, admission or result clearing fails.** A routine upstream refusal ends the individual request. The maintainer verifies both the API and public page when restoring held service and reassesses the affected behavior before publication resumes.
+
+<details>
+<summary>Earlier production checks and planner revisions</summary>
 
 The November 23 production check accepted the original passage in 10.563 seconds. The protected Pages publication delivered that build. [Service check](https://github.com/howardhayden/folio/actions/runs/45255468630) · [Publication receipt](https://github.com/howardhayden/folio/actions/runs/45259201772) · [Evidence by claim](https://hah.dev/documentation/text-to-lattice/evidence.html)
 
@@ -10,7 +31,7 @@ For larger review groups, the reviewer now names its verdict and judges each com
 
 A preceding regular Firefox run on the 50-call deployment consumed its last call during reverification. The reviewer returned four revised group acceptances before the next review stopped, and the stable Worker resumed all traffic. The corrected transport can carry two separately keyed group reviews in one request to the independent reviewer. Each group retains its complete evidence, verdict and correction path. Final certification still covers the assembled document. [Production check](https://github.com/howardhayden/folio/actions/runs/46132849054) · [Full Firefox outcome](https://github.com/howardhayden/folio/pull/280)
 
-The November 28 production check passed in 13.246 seconds. The full 697-word Firefox submission reached reverification in 6 minutes 50 seconds, when Cloudflare refused outbound call 51. The stable Worker resumed all traffic. The revised planner budgets for 50 outbound calls and can draft two groups in one response. Each group still needs its own independent review and the assembled result still needs certification. The next decision depends on the full result in the original Firefox tab. [Production check](https://github.com/howardhayden/folio/actions/runs/46130052119) · [Firefox outcome](https://github.com/howardhayden/folio/pull/279)
+The November 28 production check passed in 13.246 seconds. The full 697-word Firefox submission reached reverification in 6 minutes 50 seconds, when Cloudflare refused outbound call 51. The stable Worker resumed all traffic. The revised planner budgets for 50 outbound calls and can draft two groups in one response. Each group still needs its own independent review and the assembled result still needs certification. That release still needed a full result in the original Firefox tab. [Production check](https://github.com/howardhayden/folio/actions/runs/46130052119) · [Firefox outcome](https://github.com/howardhayden/folio/pull/279)
 
 The full regular Firefox submission reached its second independent review. Six of nine groups passed after 43 of 48 calls. Four passages still lacked meaning coverage, and the host found four copies in the final assembly. A second submission used all 48 calls while rechecking the revised groups. The stable Worker resumed all traffic after each run. The extended client reserves up to 64 calls for qualifying long jobs and can revise and independently review the remaining groups a third time before certification. Older open clients retain their two-pass limit. [Production smoke](https://github.com/howardhayden/folio/actions/runs/46123881852) · [Firefox outcome](https://github.com/howardhayden/folio/pull/277)
 
@@ -40,21 +61,7 @@ Each ordinary publication must pass its own production service check before inte
 
 The November 24 Network map publication carries the original converter results forward under the owner’s one-time decision. The map traces an example without submitting a passage. [Desktop and mobile navigation checks](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov24-network-map-ui.json) cover the changed modal.
 
-## What decided the release
-
-Earlier windows exposed two different failure modes. An unavailable provider could stop a request before review. When a draft changed meaning or failed certification, the service withheld it. Those outcomes justified an explicit refusal in the interface and a check on the actual visitor path.
-
-Both browsers completed that path on the same deployment. Safari returned a translation and focused the output 18 ms after response completion. Brave found the wording already suitable for its context and focused it 52 ms after response completion. Each sent one content-free setup request and one request containing the passage. After a hard reload, each showed an empty input and output. The earlier backend qualification and fourteen Firefox input checks stand.
-
-The site owner accepted the original browser evidence after a file-by-file comparison with the release candidate. Those observations cover visitor submission, privacy and result clearing. The planner and extended deadlines are qualified separately. The fingerprints, original traces and approved differences are in the appendix.
-
-## Operating decision
-
-**The site owner accepts intermittent refusals and imperfect wording for this demonstrator.** Use a short passage you are entitled to share, then compare the result with your original before relying on it. Typing stays local until you confirm external processing. Hugging Face routes the passage through OpenRouter to DeepInfra for drafting and CoreWeave for review. hah.dev keeps no copy of your passage or result. The external services apply their own processing and retention terms.
-
-**The owner limits the work a visitor can initiate.** Ordinary production admits 30 transformations globally per UTC day and 3 per cooperating browser cookie jar per UTC day. The application allows up to 32 provider calls for a standard request and 64 for a qualifying long request. The approved application ceiling across 30 qualifying admissions is 1,920 calls. The deployed edge permits 50 outbound calls per long job, or up to 1,500 across the 30 ordinary admissions. The one-off reset above permits additional work that day. A later service check took 8.49 seconds and five calls, with an estimated token cost of about $0.0062 for that passage. The budget limits work, and the bill depends on actual tokens and rates.
-
-**The maintainer withdraws the converter if consent, privacy, admission or result clearing fails.** A routine upstream refusal ends the individual request. The maintainer verifies both the API and public page when restoring held service and reassesses the affected behavior before publication resumes.
+</details>
 
 ## Evidence appendix
 
@@ -66,7 +73,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `83e1010470b81e42587c7ff24b618433c40c845909dc1adb81669c2d5675b26c`
+**Qualified source-set SHA-256:** `f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -98,9 +105,9 @@ These are the register’s current capability values, including the exact reques
 
 ### Current-to-captured source comparison
 
-The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox decides long-job acceptance. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded.
+The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The publication of this result changes seven qualified files for project copy, dates, release checks and their tests. The converter and both Workers match release 850 byte for byte.
 
-The current fingerprint is `83e1010470b81e42587c7ff24b618433c40c845909dc1adb81669c2d5675b26c`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-readable-review-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
+The current fingerprint is `f687e0e6515b4b557ff50df00a99907e0fa78d87096cdb814b51bf13b1e4af0c`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json) covers all 267 paths. It lists 47 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
@@ -141,4 +148,4 @@ The [previous machine register](https://github.com/howardhayden/folio/blob/b2119
 
 **Completed application usage reset:** Operation `text-to-lattice-ordinary-usage-2026-11-23-after-740` was applied at `2026-11-23T19:56:38.482Z` to namespace `1427646ecd3a43a6aa4fdf21a419675b`, singleton `text-to-lattice-transformation-budget-v1`. The ordinary count changed from 30 to 0 and qualification excess remained at 0. The separate post-operation readback matched the receipt’s after-state, with both usage keys absent and alarm `null`. The exact aggregate receipt is retained at repository path `docs/release-evidence/text-to-lattice/application-usage-reset-2026-11-23.json` (624 bytes, SHA-256 `038c8986a3eeec5d44f3ad08d1119a9134449e98d6b6ae13351712ead6db2a04`) and in the machine register’s publication decision.
 
-**Final production receipt:** Follow [PR #249](https://github.com/howardhayden/folio/pull/249) for the ordinary production run and verification of the public project page, converter, qualification dossier and machine register. The workflow publishes the interactive page only after its ordinary production request succeeds.
+**November 23 production receipt:** Follow [PR #249](https://github.com/howardhayden/folio/pull/249) for the ordinary production run and verification of the public project page, converter, qualification dossier and machine register. The workflow publishes the interactive page only after its ordinary production request succeeds.

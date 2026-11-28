@@ -1216,8 +1216,27 @@ test("project relationships and inherited requirements resolve in the graph", ()
   }
 });
 
+test("the published Firefox release result agrees with the visible project page", { skip: !releaseState.qualified }, async () => {
+  const html = await request(textToLatticeContract.canonicalPath, "text/html").then((response) => response.text());
+  const text = decodedText(authoredDocument(html));
+  const registerPath = "documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json";
+  const published = JSON.parse(await readFile(staticFileUrl(registerPath), "utf8"));
+  const result = published.latestProductionResult;
+  assert.deepEqual(result, releaseRegister.latestProductionResult);
+  assert.equal(result.outcome, "translated");
+  assert.equal(result.visibleOutput, true);
+  assert.equal(result.sameBrowserSession, true);
+  assert.equal(result.documentCertificationCalls, 1);
+  assert.ok(text.includes(result.browser));
+  assert.ok(text.includes(`${result.inputWords}-word passage`));
+  assert.ok(text.includes(`${result.logicalProviderCalls} provider calls`));
+  const seconds = Math.round(result.elapsedSeconds);
+  assert.ok(text.includes(`${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`));
+  assert.ok(authoredDocument(html).includes(published.operationalAssessment.documentationPublication.browserResult));
+});
+
 test("Text to Lattice dates agree across published surfaces without refreshing unrelated projects", async () => {
-  assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-11-27");
+  assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-11-28");
   assert.equal(textToLatticeContract.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   assert.equal(projects.find(({ id }) => id === "lattice")?.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   const [contractHtml, projectHtml, manifestText, resumeText, graphText, projectMarkdown, sitemap] = await Promise.all([
@@ -1229,8 +1248,8 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
     readFile(staticFileUrl("content/projects/lattice.md"), "utf8"),
     readFile(staticFileUrl("sitemap.xml"), "utf8"),
   ]);
-  assert.match(authoredDocument(contractHtml), /<time datetime="2026-11-27">2026-11-27<\/time>/iu);
-  assert.match(decodedText(projectHtml), /Last updated 2026-11-27/u);
+  assert.match(authoredDocument(contractHtml), /<time datetime="2026-11-28">2026-11-28<\/time>/iu);
+  assert.match(decodedText(projectHtml), /Last updated 2026-11-28/u);
   assert.ok(projectMarkdown.includes(`Status: public as of ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
   assert.ok(projectMarkdown.includes(`Last updated: ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
   const manifest = JSON.parse(manifestText);

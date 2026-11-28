@@ -78,9 +78,9 @@ jobs:
       qualified_source_set_sha256: ${{ steps.release-state.outputs.qualified_source_set_sha256 }}
     steps:
       - id: editorial
-        name: Identify the approved Network map publication
+        name: Identify the verified Firefox result publication
         env:
-          SELECTED: ${{ github.event_name == 'push' && github.event.before == 'cd0e45666b4d0aed3947a64d0c360f0cd3fc0949' && contains(github.event.head_commit.message, '[lattice-network-map-20261124]') }}
+          SELECTED: ${{ github.event_name == 'push' && github.event.before == 'dd540e19ba89be7b36c1a7fa68491cdb48b8eaed' && contains(github.event.head_commit.message, '[lattice-firefox-result-850]') }}
           LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
         run: |
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
@@ -97,16 +97,15 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { execFileSync } from "node:child_process";
-          const baseline = "cd0e45666b4d0aed3947a64d0c360f0cd3fc0949";
+          const baseline = "dd540e19ba89be7b36c1a7fa68491cdb48b8eaed";
           const head = process.env.GITHUB_SHA;
           const paths = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", baseline, head], { encoding: "utf8" }).split("\0").filter(Boolean);
           const allowed = new Set([
-            ".github/workflows/pages.yml", "app/globals.css", "app/resume/ResumeProjects.tsx",
-            "app/projects/[slug]/page.tsx", "scripts/verify-text-to-lattice-release.mjs",
-            "tests/lattice-release-boundary.test.mjs", "tests/lattice-service-view.test.mjs",
-            "tests/lattice-deployment-workflow.test.mjs",
-            "docs/release-evidence/text-to-lattice/nov23-architecture-source-comparison.json",
-            "docs/release-evidence/text-to-lattice/nov24-network-map-ui.json",
+            ".github/workflows/pages.yml",
+            "app/projects/lattice/text-to-lattice/page.tsx", "app/resume/projects.js",
+            "scripts/verify-text-to-lattice-release.mjs", "tests/lattice-release-boundary.test.mjs",
+            "tests/lattice-deployment-workflow.test.mjs", "tests/semantic-layer.test.mjs",
+            "docs/release-evidence/text-to-lattice/nov28-firefox-result-source-digests.json",
             "public/documentation/text-to-lattice/artifact-manifest.json",
           ]);
           for (const name of ["TEXT-TO-LATTICE-RELEASE-REGISTER.json", "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"]) {
@@ -1192,8 +1191,8 @@ jobs:
       !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
       !(
         github.event_name == 'push' &&
-        github.event.before == 'cd0e45666b4d0aed3947a64d0c360f0cd3fc0949' &&
-        contains(github.event.head_commit.message, '[lattice-network-map-20261124]')
+        github.event.before == 'dd540e19ba89be7b36c1a7fa68491cdb48b8eaed' &&
+        contains(github.event.head_commit.message, '[lattice-firefox-result-850]')
       ) &&
       (
         (
