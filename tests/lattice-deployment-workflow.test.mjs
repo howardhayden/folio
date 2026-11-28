@@ -2076,12 +2076,16 @@ test("the approved Network map publication builds Pages without starting a servi
 test("long-prose update keeps the active release on build, model or publication failure", async () => {
   const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "failure" } });
-  context.github.event.before = "c2db3959e9d226f90402efe6bc6a8255a3896861";
   context.github.event.head_commit.message = "Fit long prose [lattice-long-prose]";
-  for (const outcome of ["success", "failure"]) {
-    context.needs["publication-boundary"].result = outcome;
-    assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), false);
+  for (const parent of ["c2db3959e9d226f90402efe6bc6a8255a3896861", "02f34e103f9058daf8e86e071c1cc8c2ab6bcc3e"]) {
+    context.github.event.before = parent;
+    for (const outcome of ["success", "failure"]) {
+      context.needs["publication-boundary"].result = outcome;
+      assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), false);
+    }
   }
+  context.github.event.before = "unrelated";
+  assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), true);
   const service = workflow.slice(workflow.indexOf("  deploy_text_to_lattice_services:\n"), workflow.indexOf("\n  deploy:\n"));
   for (const [earlier, later] of [
     ["--capture-incumbent", "wrangler versions upload"], ["wrangler versions upload", "--maintenance-traffic staged"],

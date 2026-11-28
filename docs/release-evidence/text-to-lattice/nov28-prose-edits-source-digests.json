@@ -278,7 +278,7 @@
     {
       "path": "scripts/verify-text-to-lattice-release.mjs",
       "beforeSha256": "e171b7997594b9330bd2bf75a4b282b5bdd3512ba226bdf2da5cc722783d848a",
-      "afterSha256": "4676a4e7421813afd216e5cef3730ee69d77a2b84c5908d6647b0aac4bdf994e"
+      "afterSha256": "b5afd68678091fa58b4656c27f5c0604a026c28baafcfc47912f646e597ecc23"
     },
     {
       "path": "tests/lattice-documentation.test.mjs",
@@ -293,7 +293,7 @@
     {
       "path": ".github/workflows/pages.yml",
       "beforeSha256": "c23120677b068f817ad2a1261e76db63bc3ac0013d2e7426d46d7cf0b52792fd",
-      "afterSha256": "5ee9f4476bf1d4d1475a4b561de4bb0d4dea3095c5ed8e4ed99b2ee3860ff373"
+      "afterSha256": "b655eaa5ff3bb6b44b9c4de0d24850f2cea7b430e7d163ced5256e879d19a87b"
     },
     {
       "path": "app/content/projectDocuments.js",
@@ -318,7 +318,7 @@
     {
       "path": "tests/lattice-deployment-workflow.test.mjs",
       "beforeSha256": "3ff5d963b27488cac81ca7689636755ec9a6774dc8510387d688328fec541089",
-      "afterSha256": "db3de5aae975089e64a3674f4bd3f170bf9a995436f1d580f4fe7f5663167389"
+      "afterSha256": "3d1729b79ce69db37e54dc69d325fb95ac56b913be8a914df158fe77890045e4"
     },
     {
       "path": "app/resume/ProjectDescriptionDisclosure.tsx",
