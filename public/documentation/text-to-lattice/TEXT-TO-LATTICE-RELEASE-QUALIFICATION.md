@@ -4,7 +4,7 @@ Text to Lattice is qualified for short, non-sensitive passages. Safari and Brave
 
 The November 23 production check accepted the original passage in 10.563 seconds. The protected Pages publication delivered that build. [Service check](https://github.com/howardhayden/folio/actions/runs/45255468630) · [Publication receipt](https://github.com/howardhayden/folio/actions/runs/45259201772) · [Evidence by claim](https://hah.dev/documentation/text-to-lattice/evidence.html)
 
-Nine of ten groups cleared independent review in the 697-word Firefox run. The service withheld the draft after 14 minutes 13 seconds because one group lacked a valid review and the host found wording in the wrong paragraph. The stable Worker resumed all traffic. The final repair pass can now fix a misplaced word and request a fresh verdict for each changed or previously unverified group before document certification. [Production check](https://github.com/howardhayden/folio/actions/runs/46153873214) · [Firefox findings](https://github.com/howardhayden/folio/pull/286)
+All nine groups in the latest 697-word Firefox run passed independent meaning review. The service withheld the output because the assembled draft still placed a word on a different line. The corrected planner compares two targeted edits against the whole document before selecting one for independent review. The original Firefox result and the final certification remain the release decision. [Planner revision](https://github.com/howardhayden/folio/pull/287) · [Protected service check](https://github.com/howardhayden/folio/actions/runs/46156409368)
 
 A preceding regular Firefox run on the 50-call deployment consumed its last call during reverification. The reviewer returned four revised group acceptances before the next review stopped, and the stable Worker resumed all traffic. The corrected transport can carry two separately keyed group reviews in one request to the independent reviewer. Each group retains its complete evidence, verdict and correction path. Final certification still covers the assembled document. [Production check](https://github.com/howardhayden/folio/actions/runs/46132849054) · [Full Firefox outcome](https://github.com/howardhayden/folio/pull/280)
 
@@ -64,7 +64,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `13a65552e3de7e7752ca67fed885a2eea6946008b1a61c06ad64dd1651cf7e3d`
+**Qualified source-set SHA-256:** `b25ffb2db373edb46c978df4cce7ecd3f5fe1261d92fab4d0b73e00fe2b7ef27`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -98,7 +98,7 @@ These are the register’s current capability values, including the exact reques
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox decides long-job acceptance. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded.
 
-The current fingerprint is `13a65552e3de7e7752ca67fed885a2eea6946008b1a61c06ad64dd1651cf7e3d`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-boundary-recheck-source-digests.json) covers all 267 paths. It lists 44 differences and contains file names and hashes.
+The current fingerprint is `b25ffb2db373edb46c978df4cce7ecd3f5fe1261d92fab4d0b73e00fe2b7ef27`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov28-release-smoke-source-digests.json) covers all 267 paths. It lists 48 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

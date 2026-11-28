@@ -4133,8 +4133,16 @@ export async function executeLatticePlan(preflight, options) {
       const remaining = options.adapter.completionCapacity?.()?.remaining;
       if (!Number.isSafeInteger(remaining) || remaining <= reserveFor(entry)) continue;
       const moves = [...new Set(ids.flatMap(id => targets.get(id)))];
+      const knownMoves = new Set([...targets.values()].flat().map(([word]) => word));
+      const scoreBoundaryEdit = (id, wording) => {
+        const revised = [...assembly.candidateById.values()].map(p => p.passageId === id ? { ...p, text: wording } : p);
+        const trial = reassembleLatticeSource(source, passages, revised);
+        if (deterministicDocumentReview(source, trial).some(f => deterministicFindingRule(f) !== "D27")) return Infinity;
+        const remaining = relocatedLatticeBoundaryWords(source, trial);
+        return remaining.some(({ word }) => !knownMoves.has(word)) ? Infinity : remaining.length;
+      };
       const request = Object.freeze({ ...entry, verification: null, documentFindings: assembly.documentFindings,
-        documentBoundaryRepairPassageIds: ids, documentBoundaryMoves: moves });
+        documentBoundaryRepairPassageIds: ids, documentBoundaryMoves: moves, scoreBoundaryEdit });
       throwIfAborted(signal);
       attempts += 1;
       let proposed;

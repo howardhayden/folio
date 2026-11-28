@@ -2745,6 +2745,27 @@ test("ordinary maintenance retries only the smoke check, once, using the same vi
   assert.equal(fixture.calls.length, 0);
 });
 
+test("only an ordinary rate-limited release smoke enrolls its same visitor for the existing retry", async () => {
+  const fixture = successfulFixture();
+  const normal = stripAdmissionFixture(fixture.fetchImpl);
+  const cookies = [];
+  let enrolled;
+  const result = await verifyTextToLatticeApiProduction({
+    context, now: fixedNow, wait: noWait, requireAdmissionEvidence: false, retryMaintenanceSmoke: true,
+    enrollMaintenanceSmoke: async (cookie, identity) => { assert.equal(identity.commit, context.commit); enrolled = cookie; },
+    fetchImpl: async (url,init) => {
+      if (init.body === JSON.stringify(LATTICE_PRODUCTION_CANARY_REQUEST) && init.headers[LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER]) {
+        cookies.push(init.headers.Cookie);
+        if (cookies.length === 1) return apiJson({ error: "rate_limited" }, 429);
+      }
+      return normal(url,init);
+    },
+  });
+  assert.equal(result.transformation_canary.http_status, 200);
+  assert.ok(enrolled);
+  assert.deepEqual(cookies, [enrolled, enrolled]);
+});
+
 test("already-qualified absence is explicitly not-observed while qualification requires all actual observations", async () => {
   const fixture = successfulFixture();
   const evidence = await verifyTextToLatticeApiProduction({

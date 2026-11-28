@@ -68,6 +68,7 @@ import {
 import { isClosedWithheldTrace, withheldPipelineTraceIsConsistent } from "../../app/resume/lattice/qualificationDiagnostics.js";
 import {
   claimGlobalLatticeTransformation,
+  usedLatticeReleaseSmoke,
 } from "./capacityClient.js";
 import {
   LATTICE_QUALIFICATION_MODE_BINDING,
@@ -86,6 +87,17 @@ export { LATTICE_API_REQUEST_TIMEOUT_MS };
 // This deployment can make 50 external fetches per incoming Worker request.
 export const LATTICE_EDGE_EXTERNAL_CALL_LIMIT = 50;
 export const LATTICE_API_REQUEST_BYTE_LIMIT = 65_536;
+const RELEASE_SMOKE_SHA256 = "d6066ba65eeef647ff23bec6d85b6657d1643890d448f40d7c476ff1a225e69b";
+
+async function isFixedReleaseSmoke(request, payload) {
+  if (payload.requested_mode !== "operative" || payload.text.length !== 83
+    || request.headers.get("accept") !== "application/json"
+    || request.headers.get(LATTICE_PROCESSING_NOTICE_HEADER) !== LATTICE_PROCESSING_NOTICE
+    || request.headers.get(LATTICE_REVIEW_PASSES_HEADER) !== "3"
+    || request.headers.get(LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER) !== LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE) return false;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload.text)));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") === RELEASE_SMOKE_SHA256;
+}
 export const LATTICE_API_RESPONSE_BYTE_LIMIT = 262_144;
 export const LATTICE_API_RATE_LIMIT_KEY = "text-to-lattice:transform";
 export const LATTICE_API_RATE_LIMIT_RETRY_AFTER_SECONDS = 60;
@@ -1070,6 +1082,7 @@ export function createLatticeApiWorker({
             env.LATTICE_TRANSFORMATION_BUDGET,
             visitor.visitorId,
             deadline.signal,
+            !operatorEnded && qualificationWindow.expiresAt === null && await isFixedReleaseSmoke(request, payload),
           ), deadline.signal);
           endLatticeAdmissionClaim(admissionObservation, claim, admission);
         } catch (error) {
@@ -1193,6 +1206,7 @@ export function createLatticeApiWorker({
             qualificationDiagnosticRequested
               && qualificationWindowAllowsOutput(qualificationWindow, responseTime),
           );
+          if (usedLatticeReleaseSmoke(admission)) response.headers.set("X-Lattice-Release-Admission", "targeted-smoke");
           return response;
         };
         if (wantsServiceEvents) {

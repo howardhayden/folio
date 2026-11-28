@@ -1,5 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -208,6 +209,8 @@ const BROWSER_NAVIGATION_HEADERS = Object.freeze({
 function fail(message) {
   throw new Error(`Text to Lattice live API verification failed: ${message}`);
 }
+
+class OrdinarySmokeRateLimit extends Error {}
 
 function waitMilliseconds(milliseconds) {
   return new Promise((resolveWait) => setTimeout(resolveWait, milliseconds));
@@ -1543,6 +1546,9 @@ async function verifyTransformationCanary(origin, fetchImpl, monotonicNow, visit
       fail(`${label} returned a withheld diagnostic on a non-success response`);
     }
     if (diagnostic === null) {
+      if (response.status === 429 && code === "rate_limited" && !requireAdmissionEvidence) {
+        throw new OrdinarySmokeRateLimit("Text to Lattice live API verification failed: " + label + " returned HTTP 429 (rate_limited) without a qualification diagnostic");
+      }
       fail(`${label} returned HTTP ${response.status} (${code}) without a qualification diagnostic`);
     }
     fail(`${label} returned HTTP ${response.status} (${code}); `
@@ -1720,7 +1726,11 @@ async function verifyTransformationCanary(origin, fetchImpl, monotonicNow, visit
     || (!requireAdmissionEvidence && admissionObservation !== null)) {
     fail("the successful canary lacks complete request-scoped admission evidence");
   }
-  return Object.freeze({ canary, usageObservation, admissionObservation });
+  const releaseAdmission = response.headers.get("X-Lattice-Release-Admission");
+  if (releaseAdmission !== null && (requireAdmissionEvidence || releaseAdmission !== "targeted-smoke")) {
+    fail("The synthetic canary returned an unexpected release admission.");
+  }
+  return Object.freeze({ canary, usageObservation, admissionObservation, targetedSmoke: releaseAdmission !== null });
 }
 
 export function serializeLatticeProductionEvidence(evidence) {
@@ -1759,6 +1769,8 @@ export async function verifyTextToLatticeApiProduction({
   onUsageEvidence,
   requireAdmissionEvidence = true,
   retryMaintenanceSmoke = false,
+  enrollMaintenanceSmoke,
+  onMaintenanceAdmission,
   canaryRequestedMode = LATTICE_PRODUCTION_CANARY_REQUEST.requested_mode,
   context,
 } = {}) {
@@ -1768,6 +1780,9 @@ export async function verifyTextToLatticeApiProduction({
   }
   if (typeof retryMaintenanceSmoke !== "boolean" || (retryMaintenanceSmoke && requireAdmissionEvidence)) {
     throw new TypeError("One smoke retry is available only for an ordinary maintenance deployment.");
+  }
+  if ([enrollMaintenanceSmoke, onMaintenanceAdmission].some(hook => hook !== undefined && (!retryMaintenanceSmoke || typeof hook !== "function"))) {
+    throw new TypeError("Release smoke enrollment requires ordinary maintenance verification.");
   }
   if (typeof requireAdmissionEvidence !== "boolean" || typeof fetchImpl !== "function" || typeof now !== "function"
     || typeof monotonicNow !== "function" || typeof wait !== "function"
@@ -1906,10 +1921,23 @@ export async function verifyTextToLatticeApiProduction({
     smoke = await runSmoke();
   } catch (firstFailure) {
     if (!retryMaintenanceSmoke) throw firstFailure;
+    if (firstFailure instanceof OrdinarySmokeRateLimit && enrollMaintenanceSmoke) {
+      try {
+        await enrollMaintenanceSmoke(visitorSession.requestHeader, deployment);
+      } catch {
+        console.warn("The private release allowance is unavailable. The retry uses ordinary admission.");
+      }
+    }
     console.warn("The first maintenance smoke failed. Retrying once on the same version and visitor session.");
     smoke = await runSmoke();
   }
   const { canary: transformationCanary, usageObservation, admissionObservation } = smoke;
+  if (smoke.targetedSmoke) console.info("The verified short canary used the protected release allowance after the public daily quota filled.");
+  if (onMaintenanceAdmission) await onMaintenanceAdmission({
+    format: "TEXT_TO_LATTICE_RELEASE_SMOKE_ADMISSION_V1",
+    commit: deployment.commit, runId: deployment.runId, runAttempt: deployment.runAttempt,
+    admission: smoke.targetedSmoke ? "targeted-release" : "ordinary",
+  });
   const visitorSessionPostflight = await verifyVisitorSessionPostflight(
     exactOrigin, fetchImpl, monotonicNow, now, visitorSession, requireAdmissionEvidence,
   );
@@ -2025,6 +2053,30 @@ export async function verifyLongProseCandidate(versionId, fetchImpl = fetch) {
   return { candidateVersion: versionId, inputWords: r.wordCount, batches: r.batchCount, elapsedMs, status: r.status };
 }
 
+async function enrollProtectedReleaseSmoke(cookie, deployment) {
+  if (deployment.repository !== "howardhayden/folio" || deployment.job !== "deploy_text_to_lattice_services"
+    || process.env.GITHUB_REF !== "refs/heads/main" || process.env.GITHUB_EVENT_NAME !== "push") {
+    throw new Error("Release enrollment requires a protected main deployment.");
+  }
+  const directory = await mkdtemp(resolve(tmpdir(), "lattice-release-smoke-"));
+  let proxy;
+  try {
+    const configPath = resolve(directory, "wrangler.json");
+    await writeFile(configPath, JSON.stringify({
+      name: "lattice-protected-release-check", compatibility_date: "2026-09-14", workers_dev: false, preview_urls: false,
+      services: [{ binding: "RELEASE", service: "hahdev-text-to-lattice-api", entrypoint: "LatticeReleaseMaintenance", remote: true }],
+    }), { mode: 0o600 });
+    const { getPlatformProxy } = createRequire(new URL("../workers/package.json", import.meta.url))("wrangler");
+    proxy = await getPlatformProxy({ configPath, remoteBindings: true, persist: false, envFiles: [] });
+    const response = await proxy.env.RELEASE.fetch("https://lattice-release.internal/enroll-smoke", {
+      method: "POST", redirect: "manual", headers: { Cookie: cookie, "X-Lattice-Release": deployment.commit, "X-Lattice-Run": deployment.runId },
+    });
+    if (response.status !== 204) throw new Error("The private release allowance was declined.");
+  } finally {
+    try { await proxy?.dispose(); } finally { await rm(directory, { recursive: true, force: true }); }
+  }
+}
+
 // Node's default five-minute header and body-idle limits can interrupt a valid
 // model phase. Keep both within the same explicit budget as the browser.
 export async function withCanaryTransport(operation, Agent = createRequire(
@@ -2055,6 +2107,10 @@ async function main(fetchImpl) {
     origin: process.env.LATTICE_API_BASE_URL,
     canaryRequestedMode: process.env.LATTICE_CANARY_REQUEST_MODE,
     retryMaintenanceSmoke: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true",
+    enrollMaintenanceSmoke: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true" ? enrollProtectedReleaseSmoke : undefined,
+    onMaintenanceAdmission: process.env.LATTICE_RETRY_MAINTENANCE_SMOKE === "true" ? async receipt => {
+      await writeLatticeProductionEvidenceReceipt(resolve(dirname(resolvedEvidencePath), "release-smoke-admission.json"), receipt);
+    } : undefined,
     requireAdmissionEvidence: parseLatticeRequireAdmissionEvidence(process.env.LATTICE_REQUIRE_ADMISSION_EVIDENCE),
     onUsageEvidence(value) { usageEvidence = value; },
     onPreflightEvidence: async (preflightEvidence) => {
