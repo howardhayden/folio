@@ -806,6 +806,48 @@ test("whole-document repair reaches a misplaced word even when a different group
   }
 });
 
+test("final boundary repair accumulates single-word edits and withholds a partially fixed document", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const [home, , destination] = plan.batches;
+  const words = home.passages.slice(0, 2).map(passage => passage.text.split(" ")[0]);
+  for (const fixAll of [true, false]) {
+    const edits = [];
+    let freshReviews = 0, certificates = 0;
+    const misplaced = r => {
+      const draft = rawCandidate(r);
+      if (r.batch === destination) draft.passages[0].text += " " + words.join(" ");
+      return draft;
+    };
+    const adapter = scriptedAdapter({
+      generate: misplaced,
+      repair(r) {
+        if (!r.compactBoundaryRepair) return misplaced(r);
+        assert.equal(r.documentBoundaryMoves.length, 1);
+        const [[word, from, to]] = r.documentBoundaryMoves;
+        assert.equal(from, home.passages[words.indexOf(word)].id);
+        assert.equal(to, destination.passages[0].id);
+        edits.push(word);
+        const draft = rawCandidate(r);
+        const current = r.candidate.passages[0].text;
+        draft.passages[0].text = fixAll || edits.length === 1
+          ? current.split(" ").filter(token => token !== word).join(" ") : current;
+        return draft;
+      },
+      verify(r) {
+        if (r.batch === destination && !r.documentFindings.length && edits.length) freshReviews++;
+        return rawVerification(r);
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: 35 - edits.length });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    assert.deepEqual(edits, words);
+    assert.deepEqual([freshReviews, certificates], fixAll ? [1, 1] : [0, 0]);
+    assert.equal(result.status, fixAll ? "translated" : "unable-to-attempt");
+  }
+});
+
 test("a corrected final assembly receives a real verdict for every changed or previously unverified group", async () => {
   const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
   const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
