@@ -2373,7 +2373,7 @@ test("paired initial drafts share one fetch and preserve each original group's e
   assert.equal(truncated.completionCapacity().used, calls);
 });
 
-test("short plain passages can share one complete writer option per passage within the existing response budget", async () => {
+test("short groups share one source-anchored clause edit per passage and use it for copied group repairs", async () => {
   const base = minimalVerificationRequest();
   const group = (offset, words) => {
     const passages = Array.from({ length: 4 }, (_, i) => ({
@@ -2395,13 +2395,16 @@ test("short plain passages can share one complete writer option per passage with
     calls++;
     const body = JSON.parse(init.body);
     assert.equal(body.max_tokens, 800);
-    assert.match(body.messages[0].content, /recast the smallest clause/u);
+    assert.match(body.messages[0].content, /old phrase and its distinct replacement/u);
     const output = {};
-    for (const source of [...first.batch.passages, ...second.batch.passages]) {
+    const ids = body.response_format.json_schema.schema.required;
+    assert.match(body.messages[0].content, /whole reconstructed passage/u);
+    for (const source of [...first.batch.passages, ...second.batch.passages].filter(p => ids.includes(p.id))) {
       const shape = body.response_format.json_schema.schema.properties[source.id];
-      assert.equal(shape.minItems, 1);
-      assert.equal(shape.maxItems, 1);
-      output[source.id] = [{ wording: source.text.replaceAll("w", "v"), coverage: "1" }];
+      assert.equal(shape.properties.options.minItems, 1);
+      assert.equal(shape.properties.options.maxItems, 1);
+      const from = source.text.split(" ")[0];
+      output[source.id] = { from, options: [{ wording: from.replace("w", "v"), coverage: "1" }] };
     }
     return successfulProviderResponse(output);
   } });
@@ -2413,6 +2416,16 @@ test("short plain passages can share one complete writer option per passage with
   }
   assert.equal(await adapter.generatePair(first, group(5, 40)), null);
   assert.equal(calls, 1);
+  const copied = { passages: first.batch.passages.map((p, i) => ({ ...results[0].passages[i], text: p.text })) };
+  const findings = deterministicBatchReview(first.batch, first.analysis, copied);
+  assert.equal(findings.length, 4);
+  const repaired = await adapter.repair({ ...first, verification: null, candidate: copied,
+    deterministicFindings: findings, correctCopiedLongDraft: true });
+  assert.equal(calls, 2);
+  assert.deepEqual(deterministicBatchReview(first.batch, first.analysis, repaired), []);
+  for (const [i, source] of first.batch.passages.entries()) {
+    assert.equal(repaired.passages[i].text, source.text.replace("w", "v"));
+  }
 });
 
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
@@ -2688,6 +2701,34 @@ test("a truncated long draft recovers whole passages with explicit coverage and 
   }
 });
 
+test("truncated long draft repairs spend single calls only on host-identified failed passages", async () => {
+  const base = minimalVerificationRequest();
+  const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
+  const batch = { ...base.batch, passages };
+  const analysis = { ...base.analysis, passages: passages.map(p => ({ ...base.analysis.passages[0], passageId: p.id })) };
+  const candidate = { passages: passages.map((p, index) => ({ ...base.candidate.passages[0], passageId: p.id,
+    preservedAtomIds: index === 0 ? [] : ["a1"] })) };
+  const findings = deterministicBatchReview(batch, analysis, candidate);
+  assert.equal(findings.length, 1);
+  for (const trusted of [true, false]) {
+    const fetched = [];
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      if (body.response_format?.json_schema?.name !== "lattice_single_passage_draft_v1") {
+        return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+      }
+      fetched.push(inertModelPayload(body).targetPassage);
+      return successfulProviderResponse({ wording: base.candidate.passages[0].text, coverage: "1" });
+    } });
+    const result = await adapter.repair({ ...base, batch, analysis, candidate, sourceSpans: latticeSourceSpansForBatch(batch),
+      verification: null, deterministicFindings: trusted ? findings : findings.map(f => ({ ...f })) });
+    assert.deepEqual(fetched, trusted ? [passages[0].id] : passages.map(p => p.id));
+    assert.equal(adapter.completionCapacity().used, 1 + fetched.length);
+    if (trusted) assert.strictEqual(result.passages[1], candidate.passages[1]);
+    assert.deepEqual(deterministicBatchReview(batch, analysis, result), []);
+  }
+});
+
 test("a long draft starts its recovery only when every requested passage can be funded", async () => {
   const base = minimalVerificationRequest();
   const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
@@ -2767,6 +2808,34 @@ test("a boundary repair edits only the marked occurrences in the actual draft", 
     const result = await adapter.repair(request);
     if (["bad-width", "wrong-size", "compact-extra"].includes(scenario)) assert.deepEqual(result, {});
     else assert.equal(result.passages[0].text, ["valid", "alternate", "new-collision", "compact"].includes(scenario) ? first + " " + wording + " " + last : text);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a final plain-line repair compares local and full wording with separate coverage", async () => {
+  const base = minimalVerificationRequest();
+  const id = base.batch.passages[0].id;
+  const misplaced = "z".repeat(6);
+  const acceptedWording = base.candidate.passages[0].text;
+  const originalDraft = acceptedWording + " " + misplaced;
+  const prior = { passages: [{ ...base.candidate.passages[0], text: originalDraft }] };
+  for (const outcome of ["whole", "prefer-local", "missing", "still-misplaced", "new-move", "extra-line", "wrong-width"]) {
+    const patch = outcome === "prefer-local" ? "yx" : misplaced;
+    const wording = outcome === "still-misplaced" ? originalDraft : outcome === "extra-line" ? acceptedWording + "\nzz" : acceptedWording;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.max_tokens, 800);
+      assert.match(body.messages[0].content, /separate coverage mask/u);
+      assert.equal(body.response_format.json_schema.schema.properties[id].items.properties.passage.properties.wording.maxLength, 420);
+      return successfulProviderResponse({ [id]: [{ replacements: [patch], coverage: "1",
+        passage: { wording, coverage: outcome === "wrong-width" ? "11" : outcome === "missing" ? "0" : "1" } }] });
+    } });
+    const result = await adapter.repair({ ...base, candidate: prior, documentBoundaryRepairPassageIds: [id],
+      documentBoundaryMoves: [[misplaced, "p999", id]], compactBoundaryRepair: true, allowBoundaryPassageAlternative: true,
+      scoreBoundaryEdit: (_id, candidate) => outcome === "new-move" && candidate === acceptedWording ? Infinity : 0 });
+    if (["extra-line", "wrong-width"].includes(outcome)) assert.deepEqual(result, {});
+    else assert.equal(result.passages[0].text, outcome === "whole" ? acceptedWording
+      : outcome === "prefer-local" ? acceptedWording + " " + patch : originalDraft, outcome);
     assert.equal(adapter.completionCapacity().used, 1);
   }
 });

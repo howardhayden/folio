@@ -483,12 +483,21 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
     const guide = frames[0].boundaryDraft
       ? "For the marked words in boundaryDrafts, return one replacements array with one short equivalent per occurrence, in order. Prefer wording from that same original passage. The host preserves every other character."
       : "Return one wording for the editable frame, keeping its fixed surroundings and meaning. For a wholePassages ID return one complete rendering. Use only this passage's source.";
+    if (frames[0].boundaryDraft?.passageAlternative) {
+      return messages("Repair one source line whose word substitution failed.", payload,
+        "Use the exact original in wholePassageSources and the current wording in boundaryDrafts. Return one option with replacements, coverage and passage. For replacements give one short equivalent for the marked occurrence. In passage.wording start from the current draft and recast the clause containing the marked word. Change the predicate or rearrange a source-supported modifier if a synonym will not fit. Preserve the other local commitments and use this original line as evidence. The whole alternative must differ materially from the original even when it is already well written. Keep every local fact, implication, speaker and viewpoint. Use a separate coverage mask for the complete word-substituted version and for passage.wording. Mark only meaning that version actually preserves.");
+    }
     return messages("Correct one passage. Return minified JSON and stop at its closing brace.", payload,
       guide + " Return exactly one option keyed by the passage ID. Include one coverage bit per ordered meaning unit, set only if the reconstructed passage preserves it.");
   }
   let clauseGuide = frames.some(f => f.clauseEdit) || secondGroup?.frames.some(f => f.clauseEdit) ? CLAUSE_EDIT_GUIDE : "";
   if (first.compactEdits?.length || secondGroup?.frames.some(f => f.compactEdit)) {
-    clauseGuide += " For compactEdits use only {from,options}. Copy one unique whole phrase or clause exactly from this frame's editable wording into from. Choose the governing action, relationship or point of view that needs the assigned register. Supply two short replacement wordings for that same phrase, each with its own coverage mask for the complete reconstructed passage. Prefer a grammatical rearrangement of this passage's own words first, then an equally faithful alternative. Keep names, modifiers, implications, intensity, quantities and the order of events. The host preserves every character outside from. Do not repeat the rest of the passage in either replacement. Judge the result in its fixed surroundings.";
+    const oneEdit = frames.some(f => f.compactEdit && f.choiceCount === 1)
+      || secondGroup?.frames.some(f => f.compactEdit && f.choiceCount === 1);
+    const options = oneEdit
+      ? "Supply exactly the option count at the end of each frame. For a single option, change how the source expresses an action or relationship. For example, make the actor the subject, recast the main predicate or move a qualifying phrase when that preserves meaning. Return only the old phrase and its distinct replacement. Judge coverage on the whole reconstructed passage."
+      : "Supply two short replacement wordings for that same phrase, each with its own coverage mask for the complete reconstructed passage. Prefer a grammatical rearrangement of this passage's own words first, then an equally faithful alternative.";
+    clauseGuide += " For compactEdits use only {from,options}. Copy one unique whole phrase or clause exactly from this frame's editable wording into from. Choose the governing action, relationship or point of view that needs the assigned register. " + options + " Keep names, modifiers, implications, intensity, quantities and the order of events. The host preserves every character outside from. Do not repeat the rest of the passage in the replacement. Judge the result in its fixed surroundings.";
   }
   if (first.retainedPassages?.length || secondGroup?.frames.some(f => f.retained)) {
     clauseGuide += " For retainedPassages return only coverage for commitments actually present in the exact original.";

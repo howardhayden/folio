@@ -1200,12 +1200,75 @@
           "documentCertification": "not-reached"
         }
       ],
-      "productionCheckRecord": "https://github.com/howardhayden/folio/pull/298"
+      "productionCheckRecord": "https://github.com/howardhayden/folio/pull/298",
+      "rollout865": {
+        "url": "https://github.com/howardhayden/folio/actions/runs/46268743265",
+        "sourceWords": 698,
+        "paragraphs": 41,
+        "seconds": 772,
+        "terminalStatus": 413,
+        "lastPhase": "reverifying",
+        "outcome": "provider-call-allowance-exhausted",
+        "outputRendered": false
+      },
+      "followUpCheckRecord": "https://github.com/howardhayden/folio/pull/299",
+      "focusedRepairEnvironment": "Staged Worker versions with real providers and targeted test admission.",
+      "focusedRepairChecks": [
+        {
+          "sourceWords": 698,
+          "paragraphs": 41,
+          "seconds": 592,
+          "terminalStatus": 200,
+          "result": "unable-to-attempt",
+          "providerCalls": 45,
+          "findings": 1,
+          "documentCertificationReached": false,
+          "candidate": "focused-group-repair"
+        },
+        {
+          "candidate": "bounded-line-alternative",
+          "sourceWords": 698,
+          "paragraphs": 41,
+          "seconds": 680,
+          "terminalStatus": 200,
+          "result": "unable-to-attempt",
+          "providerCalls": 44,
+          "findings": 1,
+          "documentCertificationReached": false
+        },
+        {
+          "candidate": "source-anchored-short-group-edits",
+          "sourceWords": 698,
+          "paragraphs": 41,
+          "seconds": 347,
+          "terminalStatus": 200,
+          "result": "translated",
+          "providerCalls": 31,
+          "findings": 0,
+          "documentCertificationReached": true
+        }
+      ],
+      "unseenBrowserCheck": {
+        "sourceWords": 688,
+        "seconds": 329,
+        "terminalStatus": 200,
+        "result": "translated",
+        "outputRendered": true,
+        "findings": 0,
+        "documentCertificationReached": true,
+        "candidate": "focused-group-repair",
+        "environment": "dedicated Brave test browser, private candidate with targeted admission"
+      }
     },
     "longProseTierSourceComparison": {
       "path": "docs/release-evidence/text-to-lattice/nov29-long-prose-reliability-source-digests.json",
       "bytes": 25089,
       "sha256": "ede080bedc73e08432a0209c8ac4db9b20683fd9f13dc1381adff196cc1e2021"
+    },
+    "focusedLongRepairSourceComparison": {
+      "path": "docs/release-evidence/text-to-lattice/nov29-focused-long-repair-source-digests.json",
+      "bytes": 25089,
+      "sha256": "24f5d0c4667d498aa7df7099fc313ec8d37c37e7447b0205569e8857c6b06a41"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1236,7 +1299,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "a14abc759aacd0a915714780d899cbc3e3eaef3c6d9559cef68d52eb999d9c32"
+    "qualifiedSourceSetSha256": "45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1251,7 +1314,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "fcfbfc7abbb78bd140e4550813ebc9d64e278f8e3469ff22cd0a53928707edc7",
+    "qualificationDossierSha256": "33ee556b1e52b0a58401b2d78075a5f9b629de6cb4a77f39f3166f0d6f358291",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1324,7 +1387,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "a14abc759aacd0a915714780d899cbc3e3eaef3c6d9559cef68d52eb999d9c32",
+      "sha256": "45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1332,16 +1395,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "owner-approved-long-prose-reliability-existing-evidence-20261129",
+      "authorization": "owner-approved-focused-long-repair-existing-evidence-20261129",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "a14abc759aacd0a915714780d899cbc3e3eaef3c6d9559cef68d52eb999d9c32",
+      "currentSourceSetSha256": "45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/nov29-long-prose-reliability-source-digests.json",
+        "path": "docs/release-evidence/text-to-lattice/nov29-focused-long-repair-source-digests.json",
         "bytes": 25089,
-        "sha256": "ede080bedc73e08432a0209c8ac4db9b20683fd9f13dc1381adff196cc1e2021"
+        "sha256": "24f5d0c4667d498aa7df7099fc313ec8d37c37e7447b0205569e8857c6b06a41"
       }
     }
   },

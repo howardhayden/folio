@@ -3456,10 +3456,13 @@ async function repairResidualCopies(entry, adapter, reserve, signal, groupTarget
 
 // A localized omission can be repaired against its existing graph. When the
 // reviewer found it in a verbatim retained passage, revisit the graph itself.
-function isolatedMissingMeaning(entry) {
+function isolatedMissingMeaning(entry, boundaryTargets) {
   const review = entry.verification;
+  const unrelatedBoundary = boundaryTargets.size > 0
+    && entry.documentFindings.every(finding => deterministicFindingRule(finding) === "D27")
+    && entry.batch.passages.every(passage => !boundaryTargets.has(passage.id));
   if (!review.available || review.accepted || review.questions.length || review.issues.length
-    || entry.deterministicFindings.length || entry.documentFindings.length
+    || entry.deterministicFindings.length || (entry.documentFindings.length && !unrelatedBoundary)
     || LATTICE_VERIFICATION_GATES.some(gate => !review.gates[gate])) return [];
   const ids = [];
   for (const [i, passage] of review.passages.entries()) {
@@ -4241,7 +4244,8 @@ export async function executeLatticePlan(preflight, options) {
         };
         const request = Object.freeze({ ...current, verification: null, documentFindings: assembly.documentFindings,
           documentBoundaryRepairPassageIds: edit.ids, documentBoundaryMoves: edit.moves, scoreBoundaryEdit,
-          ...(edit.compact ? { compactBoundaryRepair: true } : {}) });
+          ...(edit.compact ? { compactBoundaryRepair: true } : {}),
+          ...(finalEdits ? { allowBoundaryPassageAlternative: true } : {}) });
         let proposed;
         try {
           proposed = normalizeCandidate(await options.adapter.repair(request), current.batch, current.analysis);
@@ -4398,7 +4402,7 @@ export async function executeLatticePlan(preflight, options) {
       return matches;
     };
     if (pipelineObservation !== null) pipelineObservation.structuralSelectionReached = true;
-    const missingByGroup = new Map(extended ? failures.map(entry => [entry.batch.id, isolatedMissingMeaning(entry)]) : []);
+    const missingByGroup = new Map(extended ? failures.map(entry => [entry.batch.id, isolatedMissingMeaning(entry, boundaryTargets)]) : []);
     const retainedOmission = entry => entry.analysis.passages.some((plan, i) =>
       plan.disposition === "retain-if-conformant" && missingByGroup.get(entry.batch.id)?.includes(plan.passageId)
       && entry.candidate.passages[i].text === entry.batch.passages[i].text);
@@ -4421,9 +4425,15 @@ export async function executeLatticePlan(preflight, options) {
     const unverifiedMaterialityRepairs = new Set(failures
       .filter(canRepairAfterEmptyLayerSupport)
       .map((entry) => entry.batch.id));
+    // The document repair below edits the misplaced wording and independently
+    // rechecks each change. A group that already passed needs no second full
+    // draft simply because its source line supplied the same word.
+    const separateWordRepair = extended && boundaryTargets.size > 0
+      && assembly.documentFindings.every(finding => deterministicFindingRule(finding) === "D27");
     const retryableFailures = boundaryRechecks ? [] : failures.filter((entry) => (
-      entry.verification.available !== false && entry.verification.gates.languageSupported
-      || unverifiedMaterialityRepairs.has(entry.batch.id)
+      (!separateWordRepair || !entry.verification.accepted)
+      && (entry.verification.available !== false && entry.verification.gates.languageSupported
+        || unverifiedMaterialityRepairs.has(entry.batch.id))
     ));
     const finalWork = new Map();
     let finalGroupDraft = boundaryRechecks !== null;
