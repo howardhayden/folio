@@ -1006,13 +1006,24 @@ function fitDraftPair(first, second) {
   if (!left || !right || left.every(f => f.retained) || right.every(f => f.retained)) return null;
   const frames = [...left, ...right];
   if (new Set(frames.map(f => f.id)).size !== frames.length) return null;
+  if (draftPairFits(frames)) return { left, right, frames, second };
+  // Two alternative edits per short passage can exhaust the response estimate.
+  // If one full wording per passage fits, keep both groups in one writer call.
+  if (!frames.every(f => f.retained || (f.compactEdit && !f.slot && countLatticeWords(f.source.text) <= 32))) return null;
+  const singleLeft = fitDraftFrames({ ...first, singleGroupWording: true }, "candidate", true);
+  const singleRight = fitDraftFrames({ ...second, singleGroupWording: true }, "candidate", true);
+  const singles = [...singleLeft, ...singleRight];
+  return draftPairFits(singles) ? { left: singleLeft, right: singleRight, frames: singles, second } : null;
+}
+
+function draftPairFits(frames) {
   const estimatedWords = frames.reduce((count, f) =>
     count + (f.retained ? 4 : f.compactEdit ? 3 * Math.min(18, countLatticeWords(f.slot?.editable ?? f.source.text)) + 10
       : f.choiceCount * (countLatticeWords(f.slot?.editable ?? f.source.text) + 6)), 0);
   const estimatedBytes = frames.reduce((count, f) =>
     count + (f.retained ? 32 : f.compactEdit ? 3 * Math.min(88, new TextEncoder().encode(f.slot?.editable ?? f.source.text).byteLength) + 64
       : f.choiceCount * (new TextEncoder().encode(f.slot?.editable ?? f.source.text).byteLength + 32)), 0);
-  return estimatedWords <= 380 && estimatedBytes <= 2300 ? { left, right, frames, second } : null;
+  return estimatedWords <= 380 && estimatedBytes <= 2300;
 }
 
 function expandFrameRepair(result, frames, previous) {

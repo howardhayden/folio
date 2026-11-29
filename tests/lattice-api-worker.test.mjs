@@ -2373,6 +2373,48 @@ test("paired initial drafts share one fetch and preserve each original group's e
   assert.equal(truncated.completionCapacity().used, calls);
 });
 
+test("short plain passages can share one complete writer option per passage within the existing response budget", async () => {
+  const base = minimalVerificationRequest();
+  const group = (offset, words) => {
+    const passages = Array.from({ length: 4 }, (_, i) => ({
+      ...base.batch.passages[0], id: "p" + (offset + i),
+      text: Array.from({ length: words }, (_, j) => "w" + (offset + i) + "x" + j).join(" "),
+    }));
+    const batch = { ...base.batch, id: "b" + offset, passages };
+    const spans = latticeSourceSpansForBatch(batch);
+    const plans = passages.map((passage, i) => ({
+      ...base.analysis.passages[0], passageId: passage.id,
+      atoms: [{ ...base.analysis.passages[0].atoms[0], id: "a" + i, evidenceSpanIds: [spans[i].spans[0].id] }],
+    }));
+    return { ...base, batch, analysis: { ...base.analysis, passages: plans }, sourceSpans: spans,
+      candidate: undefined, sourceFingerprint: "one-document" };
+  };
+  const first = group(1, 20), second = group(5, 20);
+  let calls = 0;
+  const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+    calls++;
+    const body = JSON.parse(init.body);
+    assert.equal(body.max_tokens, 800);
+    assert.match(body.messages[0].content, /recast the smallest clause/u);
+    const output = {};
+    for (const source of [...first.batch.passages, ...second.batch.passages]) {
+      const shape = body.response_format.json_schema.schema.properties[source.id];
+      assert.equal(shape.minItems, 1);
+      assert.equal(shape.maxItems, 1);
+      output[source.id] = [{ wording: source.text.replaceAll("w", "v"), coverage: "1" }];
+    }
+    return successfulProviderResponse(output);
+  } });
+  const results = await adapter.generatePair(first, second);
+  assert.equal(calls, 1);
+  for (const [i, request] of [first, second].entries()) {
+    assert.equal(deterministicBatchReview(request.batch, request.analysis, results[i]).length, 0);
+    assert.deepEqual(results[i].passages.map(p => p.passageId), request.batch.passages.map(p => p.id));
+  }
+  assert.equal(await adapter.generatePair(first, group(5, 40)), null);
+  assert.equal(calls, 1);
+});
+
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
   const base = minimalVerificationRequest();
   const names = ["operative", "experiential", "interpretive", "mixed", "accessibility"];
