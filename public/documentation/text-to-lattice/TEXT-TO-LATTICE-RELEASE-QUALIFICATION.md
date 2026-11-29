@@ -14,7 +14,7 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
-New 675-, 680- and 698-word passages in their original layouts earned whole-document certification. The 41-paragraph layout remains a difficult case. A separate 688-word narrative translated, passed certification and rendered in Brave in 5 minutes 29 seconds with zero findings. Each changed group returns to independent review before the complete draft can be released.
+In staging, the 698-word narrative in 41 short paragraphs passed whole-document certification with zero findings in 5 minutes 47 seconds. It used 31 of the 50 available outbound calls. A separate 688-word narrative passed certification and rendered in a staged Brave browser test in 5 minutes 29 seconds, also with zero findings. Each changed group returns to independent review before the complete draft can be released.
 
 The planner preserves the long-job allowance when it groups paragraphs and can recast one clause in each short passage while preserving its surrounding text. Standard jobs allow 32 logical calls. Qualifying long jobs allow 64 at the application level, subject to the deployed limit of 50 outbound provider calls per job. [Test results and rollout](https://github.com/howardhayden/folio/pull/299).
 

@@ -1212,6 +1212,7 @@
         "outputRendered": false
       },
       "followUpCheckRecord": "https://github.com/howardhayden/folio/pull/299",
+      "focusedRepairEnvironment": "Staged Worker versions with real providers and targeted test admission.",
       "focusedRepairChecks": [
         {
           "sourceWords": 698,
@@ -1234,6 +1235,17 @@
           "providerCalls": 44,
           "findings": 1,
           "documentCertificationReached": false
+        },
+        {
+          "candidate": "source-anchored-short-group-edits",
+          "sourceWords": 698,
+          "paragraphs": 41,
+          "seconds": 347,
+          "terminalStatus": 200,
+          "result": "translated",
+          "providerCalls": 31,
+          "findings": 0,
+          "documentCertificationReached": true
         }
       ],
       "unseenBrowserCheck": {
@@ -1244,6 +1256,7 @@
         "outputRendered": true,
         "findings": 0,
         "documentCertificationReached": true,
+        "candidate": "focused-group-repair",
         "environment": "dedicated Brave test browser, private candidate with targeted admission"
       }
     },
@@ -1301,7 +1314,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "5ce0e8c53220950bf828a54f1d76669bf3e107e29fd651ece8d18f735324046d",
+    "qualificationDossierSha256": "33ee556b1e52b0a58401b2d78075a5f9b629de6cb4a77f39f3166f0d6f358291",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
