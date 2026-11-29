@@ -991,12 +991,22 @@ function compactEditChoices(value, original, width, maximum, choiceCount) {
     && !containsUnpairedSurrogate(s) && !/[\r\n\u2028\u2029]/u.test(s);
   if (!exactKeys(value, ["from", "options"]) || !phrase(value.from) || !Array.isArray(value.options) || value.options.length !== choiceCount) return null;
   const choices = [];
+  const pronounChoices = [];
+  const at = original.indexOf(value.from);
+  const startsWithExplicitSubject = /^(?:the|these|those|this|that|both)\s+\p{L}/iu.test(value.from)
+    && (at === 0 || /[.!?…]["'”’)]*\s+$/u.test(original.slice(0, at)));
   for (const option of value.options) {
     if (!exactKeys(option, ["wording", "coverage"]) || !phrase(option.wording) || typeof option.coverage !== "string"
       || option.coverage.length !== width || /[^01]/u.test(option.coverage)) return null;
     const wording = replaceDraftPhrase(original, value.from, option.wording, maximum);
-    if (wording) choices.push({ wording, coverage: option.coverage });
+    if (!wording) continue;
+    // On otherwise equal choices, keep a stated subject visible to the reader.
+    // Pronouns are still eligible and each selected wording receives full review.
+    const alternatives = startsWithExplicitSubject && /^(?:they|it|she|he)\b/iu.test(option.wording)
+      ? pronounChoices : choices;
+    alternatives.push({ wording, coverage: option.coverage });
   }
+  choices.push(...pronounChoices);
   return choices.length ? choices : null;
 }
 
