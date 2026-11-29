@@ -2467,6 +2467,61 @@ test("compact edits are judged after both sides of their source phrases are put 
   }
 });
 
+test("compact alternatives retain a stated subject on a tie and still admit an unambiguous pronoun", async () => {
+  const base = minimalVerificationRequest();
+  const passages = ["The banners hung from hooks.", "The hinges turned quietly.", "Mara counted buttons."].map((text, i) => ({
+    ...base.batch.passages[0], id: "p" + i, text, wordCount: text.split(" ").length,
+  }));
+  const batch = { ...base.batch, passages };
+  const sourceSpans = latticeSourceSpansForBatch(batch);
+  const plans = passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+    atoms: [{ ...base.analysis.passages[0].atoms[0], id: "a" + i, evidenceSpanIds: [sourceSpans[i].spans[0].id] }] }));
+  const request = { ...base, batch, sourceSpans, analysis: { ...base.analysis, passages: plans }, candidate: undefined };
+  const options = (...phrases) => phrases.map(wording => ({ wording, coverage: "1" }));
+  const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async () =>
+    successfulProviderResponse({
+      p0: { from: "The banners hung", options: options("They dangled", "The banners dangled") },
+      p1: { from: "The hinges turned", options: options("They pivoted", "They swung") },
+      p2: { from: "counted", options: options("tallied", "tallied") },
+    }) });
+  const draft = await adapter.generate(request);
+  assert.equal(adapter.completionCapacity().used, 1);
+  assert.deepEqual(draft.passages.map(p => p.text), [
+    "The banners dangled from hooks.", "They pivoted quietly.", "Mara tallied buttons.",
+  ]);
+});
+
+test("long review sees exact local changes from this candidate within its complete evidence", async () => {
+  const base = minimalVerificationRequest("The dials pointed west above the hatch.");
+  const selected = text => ({ ...base, candidate: { passages: [{ ...base.candidate.passages[0], text }] } });
+  const id = base.batch.passages[0].id;
+  const examples = [
+    ["The dials were visible above the hatch.", [[id, "dials pointed west above", "dials were visible above"]]],
+    ["The dials still pointed west above the hatch.", [[id, "dials pointed", "dials still pointed"]]],
+    ["The dials pointed above the hatch.", [[id, "pointed west above", "pointed above"]]],
+    [base.batch.passages[0].text, undefined],
+    ["The dials " + "remained ".repeat(16) + "above the hatch.", undefined],
+  ];
+  for (const [text, expected] of examples) {
+    const req = selected(text);
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64,
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        const data = inertModelPayload(body);
+        assert.deepEqual(data.wordingChanges, expected);
+        assert.equal(data.candidate[0][2], text);
+        assert.equal(data.sourcePassages[0][1].map(span => span.at(-1)).join(""), base.batch.passages[0].text);
+        assert.ok(body.messages[0].content.includes("complete sentences and their neighbors"));
+        const wire = structuredClone(acceptingVerificationWire(req));
+        wire.p[0].l = "operative";
+        return successfulProviderResponse(wire);
+      } });
+    assert.equal((await adapter.verify(req)).decision, "accept");
+    assert.equal(adapter.completionCapacity().used, 1);
+    assert.equal(inertModelPayload({ messages: verificationMessages(req) }).wordingChanges, undefined);
+  }
+});
+
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
   const base = minimalVerificationRequest();
   const names = ["operative", "experiential", "interpretive", "mixed", "accessibility"];

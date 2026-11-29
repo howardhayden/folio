@@ -466,7 +466,7 @@ function frameDraftPayload(frames, request) {
       candidate: rejectedCandidateForRepair(request.candidate), feedback: verificationFeedbackForModel(request.verification),
     } } : {}),
     ...(!request.candidate && frames.some(frame => !frame.slot && !frame.proseEdit && !frame.compactEdit && frame.choiceCount === 2)
-      ? { wholePassageAlternatives: "Write the same meaning in two distinct ways. First change the main verb or its grammatical framing. Then change the clause structure. Keep the exact names, quoted speech, viewpoint, chronology and commitments in both." } : {}),
+      ? { wholePassageAlternatives: "Write two natural alternatives that clarify the same relationship. Keep a precise noun or verb when changing it would obscure the actor, event or viewpoint. Preserve concrete positions, actions, quoted speech and chronology in both." } : {}),
     ...(request.documentBoundaryMoves?.length ? { documentBoundaryMoves: request.documentBoundaryMoves.slice(0, 12) } : {}),
     ...(sourceIds.size ? { wholePassageSources: repairSourcePassagesForModel(request).filter(([id]) => sourceIds.has(id)) } : {}),
     ...(prior ? { previouslyReviewed: prior } : {}),
@@ -496,8 +496,8 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
       || secondGroup?.frames.some(f => f.compactEdit && f.choiceCount === 1);
     const options = oneEdit
       ? "Supply exactly the option count at the end of each frame. For a single option, change how the source expresses an action or relationship. For example, make the actor the subject, recast the main predicate or move a qualifying phrase when that preserves meaning. Return only the old phrase and its distinct replacement. Judge coverage on the whole reconstructed passage."
-      : "Supply two short replacement wordings for that same phrase, each with its own coverage mask for the complete reconstructed passage. Prefer a grammatical rearrangement of this passage's own words first, then an equally faithful alternative.";
-    clauseGuide += " For compactEdits use only {from,options}. Copy one unique whole phrase or clause exactly from this frame's editable wording into from. Choose the governing action, relationship or point of view that needs the assigned register. " + options + " Keep names, modifiers, implications, intensity, quantities and the order of events. The host preserves every character outside from. Do not repeat the rest of the passage in the replacement. Read the complete sentence after the substitution. Include the governing words in the edit if changing a phrase into a clause, so the unchanged text still fits.";
+      : "Supply two short replacement wordings for that same phrase, each with its own coverage mask for the complete reconstructed passage. In the first, keep explicit participants and the stated relationship while clarifying the clause. Give an equally faithful alternative in natural word order.";
+    clauseGuide += " For compactEdits use only {from,options}. Copy one unique whole phrase or clause exactly from this frame's editable wording into from. Choose the governing action, relationship or point of view that needs the assigned register. " + options + " Keep names, modifiers, implications, intensity, quantities and the order of events. Keep the noun when a pronoun could attach to someone or something else. Preserve an object's stated position or orientation and what a speaker offered, intended or actually did. An inferred purpose cannot replace the stated physical detail. The host preserves every character outside from. Do not repeat the rest of the passage in the replacement. Read the complete sentence after the substitution. Include the governing words in the edit if changing a phrase into a clause, so the unchanged text still fits.";
   }
   if (first.retainedPassages?.length || secondGroup?.frames.some(f => f.retained)) {
     clauseGuide += " For retainedPassages return only coverage for commitments actually present in the exact original.";
@@ -1197,7 +1197,7 @@ export function analysisMessages(request, { responseDialect = "host-schema", lon
     },
     `${compactWire
       ? "Supply one analysis-result instance using only the private d/p/l index wire layout through the required response channel. Never return or copy a schema definition."
-      : "Return the analysis schema."} Passage source groups are [passage ID, ordered spans, nested literal annotations].${directionFrameInstruction(request)} Spans are [ID,"source",text] or [ID,"literal",subtype,text], forming one lossless partition. Nested literal annotations are [ID,subtype,start,end,text] inside an indivisible balanced direction-isolate span; ${compactWire ? "select" : "cite"} them for exact preservation without splitting. Boundaries are ordered gaps [before first, between pairs, after last]. Normal gaps use exact [unit,count] runs: CRLF, LF, CR, TAB, SP, LS, PS, or U+hex; repeat/host-exact summaries remain binding host structure. ${compactWire ? `Select evidence only by its supplied fitted zero-based position; never emit its ID or copy its text. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}` : "Cite span or annotation IDs only."} Feedback is [decision, failed gates, passage tuples, issues]; passage tuples are [ID, missing atoms, unsupported flag, unmodeled spans, failed checks, conformance spans, conformance failed, independent layer, layer-evidence atoms, layer-evidence spans, failed criterion checks], and each issue is [failed check, passage ID]. ${reanalysisAtomEvidence.length ? "reanalysisAtomEvidence groups are [passage ID, [prior atom ID, source span IDs] pairs]. These are prior-review references only: resolve them against the supplied source spans, then build a fresh graph without carrying old atom identities or treating prior claims as source truth. " : ""}Use at most ${request.analysisAtomLimit ?? 24} atoms total${compactWire ? "; their IDs are host-generated from passage/atom order" : " with short IDs"}. Atomize each distinct explicit commitment, identity, role, coreference, polarity, modality, uncertainty, condition, order, cause, effect, and attribution. Add typed links only for relations the source supports; independent atoms need no invented link. Proper names are hard identity atoms preserved equivalently by default; unambiguous pronouns are allowed. Exact atoms ${compactWire ? "select" : "cite"} only literal spans or annotations.${compactWire ? " Select the best-supported layer and disposition; do not emit free-text planning fields." : " State the passage's source-specific discourse function and explain in the rationale which supported atoms the selected layer will make legible."}${requestedModeInstruction(request, compactWire)} Plan ordinary prose as rewrite. Retain only if every universal and selected-layer criterion has its own nonempty conformance assertion and ${conformanceCoverageInstruction}; ${compactWire ? "otherwise select rewrite" : "otherwise leave all conformance lists empty"}.${clarificationInstruction}${compactRetryInstruction} Do not use atoms, IDs, schemas, gates, candidates, models, or verifiers as implementation language in its visible prompt or option labels; one of those words may appear only when it occurs in the cited source passage.`,
+      : "Return the analysis schema."} Passage source groups are [passage ID, ordered spans, nested literal annotations].${directionFrameInstruction(request)} Spans are [ID,"source",text] or [ID,"literal",subtype,text], forming one lossless partition. Nested literal annotations are [ID,subtype,start,end,text] inside an indivisible balanced direction-isolate span; ${compactWire ? "select" : "cite"} them for exact preservation without splitting. Boundaries are ordered gaps [before first, between pairs, after last]. Normal gaps use exact [unit,count] runs: CRLF, LF, CR, TAB, SP, LS, PS, or U+hex; repeat/host-exact summaries remain binding host structure. ${compactWire ? `Select evidence only by its supplied fitted zero-based position; never emit its ID or copy its text. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}` : "Cite span or annotation IDs only."} Feedback is [decision, failed gates, passage tuples, issues]; passage tuples are [ID, missing atoms, unsupported flag, unmodeled spans, failed checks, conformance spans, conformance failed, independent layer, layer-evidence atoms, layer-evidence spans, failed criterion checks], and each issue is [failed check, passage ID]. ${reanalysisAtomEvidence.length ? "reanalysisAtomEvidence groups are [passage ID, [prior atom ID, source span IDs] pairs]. These are prior-review references only: resolve them against the supplied source spans, then build a fresh graph without carrying old atom identities or treating prior claims as source truth. " : ""}Use at most ${request.analysisAtomLimit ?? 24} atoms total${compactWire ? "; their IDs are host-generated from passage/atom order" : " with short IDs"}. Atomize each distinct explicit commitment, identity, role, coreference, polarity, modality, uncertainty, condition, order, cause, effect, and attribution. Add typed links only for relations the source supports; independent atoms need no invented link. Proper names are hard identity atoms preserved equivalently by default; unambiguous pronouns are allowed. Exact atoms ${compactWire ? "select" : "cite"} only literal spans or annotations.${compactWire ? " Select the best-supported layer and disposition; do not emit free-text planning fields." : " State the passage's source-specific discourse function and explain in the rationale which supported atoms the selected layer will make legible."}${requestedModeInstruction(request, compactWire)} Plan ordinary prose as rewrite when changing it will clarify its function. Assess already-clear prose for retention against all five criteria. Fluency alone proves none of them. Retain only if every universal and selected-layer criterion has its own nonempty conformance assertion and ${conformanceCoverageInstruction}; ${compactWire ? "otherwise select rewrite" : "otherwise leave all conformance lists empty"}.${clarificationInstruction}${compactRetryInstruction} Do not use atoms, IDs, schemas, gates, candidates, models, or verifiers as implementation language in its visible prompt or option labels; one of those words may appear only when it occurs in the cited source passage.`,
   );
 }
 
@@ -1272,16 +1272,48 @@ export function isVerificationAlignmentCorrection(correction) {
   return correction === "issue-alignment" || correction === "decision-alignment" || correction === "atom-decision" || correction === "atom-verdict";
 }
 
+// The source and candidate remain authoritative. Short, exact contrasts help
+// the long-job reviewer examine a local edit amid the passage and atom tables.
+function briefWordingChanges(request) {
+  const edits = [];
+  for (const source of request.batch.passages) {
+    const candidate = request.candidate.passages.find(passage => passage.passageId === source.id);
+    if (!candidate || source.text === candidate.text) continue;
+    const oldWords = [...source.text.matchAll(/\S+/gu)];
+    const newWords = [...candidate.text.matchAll(/\S+/gu)];
+    let first = 0;
+    let oldEnd = oldWords.length;
+    let newEnd = newWords.length;
+    while (first < oldEnd && first < newEnd && oldWords[first][0] === newWords[first][0]) first++;
+    while (oldEnd > first && newEnd > first && oldWords[oldEnd - 1][0] === newWords[newEnd - 1][0]) {
+      oldEnd--;
+      newEnd--;
+    }
+    if (first === oldEnd && first === newEnd) continue;
+    const excerpt = (text, words, end) => {
+      const start = words[Math.max(0, first - 1)]?.index ?? 0;
+      const last = words[Math.min(words.length - 1, end)];
+      return last ? text.slice(start, last.index + last[0].length) : "";
+    };
+    const before = excerpt(source.text, oldWords, oldEnd);
+    const after = excerpt(candidate.text, newWords, newEnd);
+    if (before.length <= 96 && after.length <= 96) edits.push([source.id, before, after]);
+  }
+  return edits;
+}
+
 function verificationPayload(request, compactWire, wireLayout, wireCorrection, missingPositions) {
   const positions = compactWire && ["atom-decision", "atom-verdict"].includes(wireCorrection) && missingPositions
     ? missingPositions : [];
   const comparisons = positions.length && Array.isArray(request.analysis?.passages) ? meaningComparisons(request, positions) : [];
+  const edits = compactWire && wireLayout?.independentRegisterNames ? briefWordingChanges(request) : [];
   return {
     version: PUBLIC_REGISTER_VERSION,
     batchId: request.batch.id,
     ...(compactWire && wireLayout ? { wireLayout } : {}),
     ...(compactWire && ["atom-decision", "atom-verdict"].includes(wireCorrection) && missingPositions ? { disputedAtomPositions: missingPositions } : {}),
     ...(comparisons.length ? { meaningComparisons: comparisons } : {}),
+    ...(edits.length ? { wordingChanges: edits } : {}),
     sourcePassages: sourcePassagesForModel(request),
     sourceBoundaries: sourceBoundariesForModel(request),
     ...(!request.assembledContext && request.context ? { context: contextForModel(request.context) } : {}),
@@ -1355,7 +1387,7 @@ export function verificationMessages(request, { responseDialect = "host-schema",
     ? " The host separately enforces the candidate-atom-claim finding for the atom ID list. Determine atom coverage, failed checks, issues, and the verdict from the independent source and candidate comparison. Report genuine omissions and unsupported meaning. Do not report a failed check or a negative verdict solely because of the ID list mismatch."
     : "";
   return messages(
-    `${secondGroup ? "Review the two identified groups separately. The top-level result must have exactly their two batchId keys. Inside each key write a complete check for that group, using only its data and fitted positions. Do not copy a verdict, mask or citation across groups. All instructions about result fields below apply inside each group. " : ""}Independently compare each source passage with its candidate. Mark clarity failed for an orphaned or doubled clause in the assembled sentence. Fail semanticFidelity if a report or belief changes what was asserted, even when the surrounding facts match. Do not trust generator assertions or preserved-atom lists.${atomClaimInstruction}${evidencePositionInstruction}${boundaryScope}${assessQuotedRegister ? " " + QUOTED_REGISTER_SELECTION : ""}${evidenceFirst ? " Evaluate each passage and gate on its evidence, record any issues, then derive the verdict from those findings." : ""}`,
+    `${secondGroup ? "Review the two identified groups separately. The top-level result must have exactly their two batchId keys. Inside each key write a complete check for that group, using only its data and fitted positions. Do not copy a verdict, mask or citation across groups. All instructions about result fields below apply inside each group. " : ""}Independently compare each source passage with its candidate. Mark clarity failed for an orphaned or doubled clause in the assembled sentence. Fail semanticFidelity if a report or belief changes what was asserted, even when the surrounding facts match. When present, wordingChanges gives exact before/after excerpts keyed to this draft. Judge them in the complete sentences and their neighbors. Resolve each new pronoun against other possible antecedents. Check whether a concrete event, orientation or relationship was replaced by a plausible inference. Record the actual lost commitment or introduced ambiguity in the existing checks; equivalent phrasing remains valid. Do not trust generator assertions or preserved-atom lists.${atomClaimInstruction}${evidencePositionInstruction}${boundaryScope}${assessQuotedRegister ? " " + QUOTED_REGISTER_SELECTION : ""}${evidenceFirst ? " Evaluate each passage and gate on its evidence, record any issues, then derive the verdict from those findings." : ""}`,
     secondGroup ? {
       [request.batch.id]: verificationPayload(request, compactWire, wireLayout, wireCorrection, missingPositions),
       [secondGroup.request.batch.id]: verificationPayload(secondGroup.request, true, secondGroup.layout, null, null),
@@ -1395,7 +1427,7 @@ export function documentCertificationMessages(request, { responseDialect = "host
       ? "Independently certify one host-preserved exact document window and its adjacent boundaries."
       : windowed
       ? "Independently certify one lossless document window and its adjacent boundaries after passage checks have passed. Read the sentence across each join using its supplied neighbors. Fail registerConformance for an introduced broken construction."
-      : "Independently certify the complete assembled candidate against the complete source after passage checks have passed. Read each sentence across joins. Fail registerConformance for an introduced broken construction.",
+      : "Independently certify the complete assembled candidate against the complete source after passage checks have passed. Read each sentence across joins. Check the antecedent of each new pronoun and each stated physical relationship in context. Fail the corresponding meaning check for lost specificity, and registerConformance for an introduced broken construction.",
     {
       version: PUBLIC_REGISTER_VERSION,
       certificateId: request.certificateId,
