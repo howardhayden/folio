@@ -2428,6 +2428,45 @@ test("short groups share one source-anchored clause edit per passage and use it 
   }
 });
 
+test("compact edits are judged after both sides of their source phrases are put back", async () => {
+  const base = minimalVerificationRequest();
+  const tail = "the spare lantern beside the steps at the back entrance";
+  const passages = ["The strap snapped, so they were stranded.", `Nora carried ${tail}.`, "Evan counted tickets."].map((text, i) => ({
+    ...base.batch.passages[0], id: "p" + i, text, wordCount: text.split(" ").length,
+  }));
+  const batch = { ...base.batch, passages };
+  const sourceSpans = latticeSourceSpansForBatch(batch);
+  const plans = passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+    atoms: [{ ...base.analysis.passages[0].atoms[0], id: "a" + i, evidenceSpanIds: [sourceSpans[i].spans[0].id] }] }));
+  const request = { ...base, batch, sourceSpans, analysis: { ...base.analysis, passages: plans }, candidate: undefined };
+  for (const failure of ["first-option", "both-result-clauses", "both-echoes"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.response_format.json_schema.schema.properties.p0.properties.options.maxItems, 2);
+      const options = (first, second) => [first, second].map(wording => ({ wording, coverage: "1" }));
+      return successfulProviderResponse({
+        p0: { from: "so", options: options("leaving", failure === "both-result-clauses" ? "leaving" : "which meant") },
+        p1: { from: "carried", options: options(tail + ", Nora brought", failure === "both-echoes" ? "brought " + tail : "brought") },
+        p2: { from: "counted", options: options("tallied", "tallied") },
+      });
+    } });
+    const draft = await adapter.generate(request);
+    assert.equal(adapter.completionCapacity().used, 1);
+    if (failure === "both-echoes") {
+      assert.deepEqual(draft, {});
+      continue;
+    }
+    const findings = deterministicBatchReview(batch, request.analysis, draft);
+    if (failure === "both-result-clauses") {
+      assert.deepEqual(findings.map(f => f.id), ["candidate-clause-syntax"]);
+    } else {
+      assert.deepEqual(findings, []);
+      assert.equal(draft.passages[0].text, "The strap snapped, which meant they were stranded.");
+      assert.equal(draft.passages[1].text, `Nora brought ${tail}.`);
+    }
+  }
+});
+
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
   const base = minimalVerificationRequest();
   const names = ["operative", "experiential", "interpretive", "mixed", "accessibility"];

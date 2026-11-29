@@ -1269,6 +1269,51 @@
       "path": "docs/release-evidence/text-to-lattice/nov29-focused-long-repair-source-digests.json",
       "bytes": 25089,
       "sha256": "24f5d0c4667d498aa7df7099fc313ec8d37c37e7447b0205569e8857c6b06a41"
+    },
+    "nov29FirefoxSentenceQuality": {
+      "date": "2026-11-29",
+      "environment": "regular Firefox on the ordinary production site",
+      "baselineCommit": "b4f64866a372009b51a812b6e548db52a0fc61a4",
+      "record": "https://github.com/howardhayden/folio/pull/300",
+      "observations": [
+        {
+          "words": 692,
+          "paragraphs": 8,
+          "serviceOutcome": "withheld",
+          "renderedRewrite": false
+        },
+        {
+          "words": 699,
+          "paragraphs": 8,
+          "serviceOutcome": "translated",
+          "renderedRewrite": true,
+          "editorialReview": "failed",
+          "categories": [
+            "duplicated-clause",
+            "changed-belief-content"
+          ]
+        },
+        {
+          "words": 698,
+          "paragraphs": 8,
+          "serviceOutcome": "service-error",
+          "lastVisiblePhase": "drafting",
+          "renderedRewrite": false
+        }
+      ],
+      "priorFirefoxReview": {
+        "words": 697,
+        "renderedRewrite": true,
+        "categories": [
+          "broken-result-clause",
+          "modifier-separated-from-noun"
+        ]
+      }
+    },
+    "firefoxSentenceQualitySourceComparison": {
+      "path": "docs/release-evidence/text-to-lattice/nov29-firefox-sentence-quality-source-digests.json",
+      "bytes": 25340,
+      "sha256": "b9655274cbe7cd67a1bffe6592684628421c3f52c1358f962aa250d15990d4d3"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1299,7 +1344,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2"
+    "qualifiedSourceSetSha256": "1c4d5dbc1468e0c664244b57a72d3b25783ebffc50821f9055f6818f0910d996"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1314,7 +1359,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "33ee556b1e52b0a58401b2d78075a5f9b629de6cb4a77f39f3166f0d6f358291",
+    "qualificationDossierSha256": "da9131c3a7b6de14cf005f580d45c86580fe7d8d23130384ac93ed1524408ec3",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1387,7 +1432,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2",
+      "sha256": "1c4d5dbc1468e0c664244b57a72d3b25783ebffc50821f9055f6818f0910d996",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1395,16 +1440,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "owner-approved-focused-long-repair-existing-evidence-20261129",
+      "authorization": "owner-approved-firefox-sentence-quality-existing-evidence-20261129",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2",
+      "currentSourceSetSha256": "1c4d5dbc1468e0c664244b57a72d3b25783ebffc50821f9055f6818f0910d996",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/nov29-focused-long-repair-source-digests.json",
-        "bytes": 25089,
-        "sha256": "24f5d0c4667d498aa7df7099fc313ec8d37c37e7447b0205569e8857c6b06a41"
+        "path": "docs/release-evidence/text-to-lattice/nov29-firefox-sentence-quality-source-digests.json",
+        "bytes": 25340,
+        "sha256": "b9655274cbe7cd67a1bffe6592684628421c3f52c1358f962aa250d15990d4d3"
       }
     }
   },
