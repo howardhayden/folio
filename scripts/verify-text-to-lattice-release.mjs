@@ -940,7 +940,7 @@ const approvedPublicationFiles = Object.freeze({
   "scripts/read-text-to-lattice-active-version.mjs": { before: "1063485afc31efd16123f80f585210c1ae0c9c4e7103cbe7c236e019f73a0155", after: "2f43abcca26e8450d96f0beef70f291cd6dd3cfa5024928a6943f1ea12637f08" },
   "scripts/text-to-lattice-production-canary.mjs": { before: "fb5ca18a973ad1a6d1eead16535a0c6c4cea8852b72dbd53764e20f0c2f4efa4", after: "270ba635a44916756a1154bfa498ef6432b489de8392fe1bf3ead9a75677293d" },
   "scripts/verify-text-to-lattice-api-production.mjs": { before: "3c3d1803cbc4f610f1da6a5f571d165782498a3056aea07fb2ca44a6c69f8b90", after: "7e00968f9183914f5d7642139bc2c30afa9926a5e9295b4552a6ba1dde7da170" },
-  "tests/lattice-api-worker.test.mjs": { before: "460458b7f94de503c46d150da4712ccaef5ed757578aee2ae7d2dca323c2fb29", after: "56f020cfe7e51496b17ad882a4de3e606294a53aa7fb2fbe82ca34f26ee906d6" },
+  "tests/lattice-api-worker.test.mjs": { before: "460458b7f94de503c46d150da4712ccaef5ed757578aee2ae7d2dca323c2fb29", after: "bdbdcd7f753957f74d77c3489a557ce94b4300eecb8131e1738a968aaee56bba" },
   "tests/lattice-demo.test.mjs": { before: "f02129d9939c76903310fae367146b85a5f7b62da55dd421c1a2d4229f5ed201", after: "8e501189e985fb60ccd44a187be6825c2650bc465bc138e69fa66a368c52691c" },
   "tests/lattice-network-capability.test.mjs": { before: "81b667a111103366cad61dae3486a69e3865ceb39b5ab1026319dfe61e39cab6", after: "771c069596ad3ed08a94f4f0cd089e20ef64e7d054e80e8710191193851d64c7" },
   "tests/lattice-production-api-verifier.test.mjs": { before: "b823726fa9b877151f29e48664a5bd7444bc7c205ddff11772e2cd4a55a260ce", after: "76697ce8260e87699b1b2a6c66a58a9af3c562582517b663acfbb054128e17a5" },

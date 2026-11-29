@@ -2847,13 +2847,17 @@ test("long review capacity negotiates independently of the processing notice", a
 });
 
 test("paragraph layout cannot demote dense near-limit prose to the standard review budget", async () => {
-  for (const words of [499, 670, 680, 700]) {
+  for (const [words, sentenceWords] of [[499, 34], [670, 34], [680, 34], [698, 17], [700, 34]]) {
     const segments = [];
-    for (let start = 0; start < words; start += 34) {
-      segments.push(Array.from({ length: Math.min(34, words - start) }, (_, i) => "w" + (start + i)).join(" ") + ".");
+    for (let start = 0; start < words; start += sentenceWords) {
+      const length = Math.min(sentenceWords, words - start);
+      segments.push(Array.from({ length }, (_, i) => "w" + (start + i)).join(" ") + ".");
     }
     for (const gap of [" ", "\n\n"]) {
       const text = segments.join(gap);
+      if (words === 698 && gap === "\n\n") {
+        assert.throws(() => preflightLatticeInput(text, { providerCallLimit: 32 }), /more work groups/u);
+      }
       for (const reviewPasses of [null, "3"]) {
         const expected = words < 500 ? 32 : reviewPasses === "3" ? 64 : 48;
         let selection;

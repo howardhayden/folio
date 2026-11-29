@@ -278,7 +278,7 @@
     {
       "path": "scripts/verify-text-to-lattice-release.mjs",
       "beforeSha256": "e171b7997594b9330bd2bf75a4b282b5bdd3512ba226bdf2da5cc722783d848a",
-      "afterSha256": "179f24b0d92584cf7bdf7d73b1f6494da3499710da8e4c7e4b524581a1a0c538"
+      "afterSha256": "ca6bf2b85a43b9b39e8f76c2c7680503d409895e1d54e04c404555bfeff682d1"
     },
     {
       "path": "tests/lattice-documentation.test.mjs",
@@ -388,7 +388,7 @@
     {
       "path": "tests/lattice-api-worker.test.mjs",
       "beforeSha256": "460458b7f94de503c46d150da4712ccaef5ed757578aee2ae7d2dca323c2fb29",
-      "afterSha256": "56f020cfe7e51496b17ad882a4de3e606294a53aa7fb2fbe82ca34f26ee906d6"
+      "afterSha256": "bdbdcd7f753957f74d77c3489a557ce94b4300eecb8131e1738a968aaee56bba"
     },
     {
       "path": "tests/lattice-demo.test.mjs",
