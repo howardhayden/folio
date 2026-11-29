@@ -2373,7 +2373,7 @@ test("paired initial drafts share one fetch and preserve each original group's e
   assert.equal(truncated.completionCapacity().used, calls);
 });
 
-test("short plain passages can share one complete writer option per passage within the existing response budget", async () => {
+test("short groups share one source-anchored clause edit per passage and use it for copied group repairs", async () => {
   const base = minimalVerificationRequest();
   const group = (offset, words) => {
     const passages = Array.from({ length: 4 }, (_, i) => ({
@@ -2395,13 +2395,16 @@ test("short plain passages can share one complete writer option per passage with
     calls++;
     const body = JSON.parse(init.body);
     assert.equal(body.max_tokens, 800);
-    assert.match(body.messages[0].content, /recast the smallest clause/u);
+    assert.match(body.messages[0].content, /old phrase and its distinct replacement/u);
     const output = {};
-    for (const source of [...first.batch.passages, ...second.batch.passages]) {
+    const ids = body.response_format.json_schema.schema.required;
+    assert.match(body.messages[0].content, /whole reconstructed passage/u);
+    for (const source of [...first.batch.passages, ...second.batch.passages].filter(p => ids.includes(p.id))) {
       const shape = body.response_format.json_schema.schema.properties[source.id];
-      assert.equal(shape.minItems, 1);
-      assert.equal(shape.maxItems, 1);
-      output[source.id] = [{ wording: source.text.replaceAll("w", "v"), coverage: "1" }];
+      assert.equal(shape.properties.options.minItems, 1);
+      assert.equal(shape.properties.options.maxItems, 1);
+      const from = source.text.split(" ")[0];
+      output[source.id] = { from, options: [{ wording: from.replace("w", "v"), coverage: "1" }] };
     }
     return successfulProviderResponse(output);
   } });
@@ -2413,6 +2416,16 @@ test("short plain passages can share one complete writer option per passage with
   }
   assert.equal(await adapter.generatePair(first, group(5, 40)), null);
   assert.equal(calls, 1);
+  const copied = { passages: first.batch.passages.map((p, i) => ({ ...results[0].passages[i], text: p.text })) };
+  const findings = deterministicBatchReview(first.batch, first.analysis, copied);
+  assert.equal(findings.length, 4);
+  const repaired = await adapter.repair({ ...first, verification: null, candidate: copied,
+    deterministicFindings: findings, correctCopiedLongDraft: true });
+  assert.equal(calls, 2);
+  assert.deepEqual(deterministicBatchReview(first.batch, first.analysis, repaired), []);
+  for (const [i, source] of first.batch.passages.entries()) {
+    assert.equal(repaired.passages[i].text, source.text.replace("w", "v"));
+  }
 });
 
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {

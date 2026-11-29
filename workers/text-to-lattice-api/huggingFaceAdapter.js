@@ -892,7 +892,8 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     const plain = group?.spans.length > 0 && group.spans.every(span => span.kind === "source")
       && !group.literalAnnotations?.length && !group.directionFrames?.length
       && group.spans.map(span => span.text).join("") === source.text && !/[\r\n\u2028\u2029]/u.test(source.text);
-    const compactEdit = includeWholeDrafts && ids.length >= 3 && (initial || reviewed) && !retained
+    const compactCopyEdit = copyRepair && plain && countLatticeWords(source.text) <= 32;
+    const compactEdit = includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
       && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot));
     const proseEdit = includeWholeDrafts && !retained && !slot && plain && !compactEdit
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
@@ -914,6 +915,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
       && countLatticeWords(frame.source.text) <= 100);
     frame.choiceCount = !frame.retained && (frame.boundaryDraft || alternatives) ? 2 : 1;
     if (request.finalGroupDraft && !frame.boundaryDraft && !frame.slot && !frame.proseEdit && !frame.compactEdit) frame.choiceCount = 1;
+    if (copyRepair && frame.compactEdit) frame.choiceCount = 1;
     if (request.singleGroupWording) {
       frame.choiceCount = 1;
       frame.clauseEdit = false;
@@ -945,7 +947,7 @@ function frameRepairSchema(frames) {
     if (compactEdit) {
       const phrase = { type: "string", minLength: 1, maxLength: 240 };
       return [id, closedWireObject({ from: phrase, options: {
-        type: "array", minItems: 2, maxItems: 2, items: closedWireObject({ wording: phrase, coverage }),
+        type: "array", minItems: choiceCount, maxItems: choiceCount, items: closedWireObject({ wording: phrase, coverage }),
       } })];
     }
     if (clauseEdit || proseEdit) {
@@ -967,10 +969,10 @@ function replaceDraftPhrase(original, from, to, maximum) {
   return wording.length <= maximum && isLatticeWholePhraseRange(wording, at, at + to.length) ? wording : null;
 }
 
-function compactEditChoices(value, original, width, maximum) {
+function compactEditChoices(value, original, width, maximum, choiceCount) {
   const phrase = s => typeof s === "string" && s.trim().length > 0 && s.length <= 240
     && !containsUnpairedSurrogate(s) && !/[\r\n\u2028\u2029]/u.test(s);
-  if (!exactKeys(value, ["from", "options"]) || !phrase(value.from) || !Array.isArray(value.options) || value.options.length !== 2) return null;
+  if (!exactKeys(value, ["from", "options"]) || !phrase(value.from) || !Array.isArray(value.options) || value.options.length !== choiceCount) return null;
   const choices = [];
   for (const option of value.options) {
     if (!exactKeys(option, ["wording", "coverage"]) || !phrase(option.wording) || typeof option.coverage !== "string"
@@ -1014,21 +1016,19 @@ function fitDraftPair(first, second) {
   const frames = [...left, ...right];
   if (new Set(frames.map(f => f.id)).size !== frames.length) return null;
   if (draftPairFits(frames)) return { left, right, frames, second };
-  // Two alternative edits per short passage can exhaust the response estimate.
-  // If one full wording per passage fits, keep both groups in one writer call.
+  // One source-anchored edit keeps the rest of a short passage in its own
+  // wording. It also avoids spending the next repair on a verbatim full draft.
   if (!frames.every(f => f.retained || (f.compactEdit && !f.slot && countLatticeWords(f.source.text) <= 32))) return null;
-  const singleLeft = fitDraftFrames({ ...first, singleGroupWording: true }, "candidate", true);
-  const singleRight = fitDraftFrames({ ...second, singleGroupWording: true }, "candidate", true);
-  const singles = [...singleLeft, ...singleRight];
-  return draftPairFits(singles) ? { left: singleLeft, right: singleRight, frames: singles, second } : null;
+  for (const frame of frames) frame.choiceCount = 1;
+  return draftPairFits(frames) ? { left, right, frames, second } : null;
 }
 
 function draftPairFits(frames) {
   const estimatedWords = frames.reduce((count, f) =>
-    count + (f.retained ? 4 : f.compactEdit ? 3 * Math.min(18, countLatticeWords(f.slot?.editable ?? f.source.text)) + 10
+    count + (f.retained ? 4 : f.compactEdit ? (1 + f.choiceCount) * Math.min(18, countLatticeWords(f.slot?.editable ?? f.source.text)) + 10
       : f.choiceCount * (countLatticeWords(f.slot?.editable ?? f.source.text) + 6)), 0);
   const estimatedBytes = frames.reduce((count, f) =>
-    count + (f.retained ? 32 : f.compactEdit ? 3 * Math.min(88, new TextEncoder().encode(f.slot?.editable ?? f.source.text).byteLength) + 64
+    count + (f.retained ? 32 : f.compactEdit ? (1 + f.choiceCount) * Math.min(88, new TextEncoder().encode(f.slot?.editable ?? f.source.text).byteLength) + 64
       : f.choiceCount * (new TextEncoder().encode(f.slot?.editable ?? f.source.text).byteLength + 32)), 0);
   return estimatedWords <= 380 && estimatedBytes <= 2300;
 }
@@ -1084,7 +1084,7 @@ function expandFrameRepair(result, frames, previous) {
       replacements.set(id, { passageId: id, layer: plan.layer, text: source.text, preservedAtomIds: claims.map(atom => atom.id) });
       continue;
     }
-    const choices = compactEdit ? compactEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, slot ? 240 : 2800) : clauseEdit || proseEdit
+    const choices = compactEdit ? compactEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, slot ? 240 : 2800, choiceCount) : clauseEdit || proseEdit
       ? wordingEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, proseEdit ? "passage" : "clause", proseEdit ? 2800 : 240)
       : value;
     if (!Array.isArray(choices) || (!compactEdit && !clauseEdit && !proseEdit && choices.length !== choiceCount)) return {};
