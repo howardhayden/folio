@@ -165,9 +165,8 @@ function wordLimitedEnd(value, start, hardEnd, wordLimit = PASSAGE_WORD_LIMIT) {
   return hardEnd;
 }
 
-function preferredBreak(value, start, proposedEnd, runEnd) {
+function preferredBreak(value, start, proposedEnd, runEnd, literalIntervals) {
   if (proposedEnd >= runEnd) return runEnd;
-  if (/\s/u.test(value[proposedEnd])) return proposedEnd;
   const window = value.slice(start, proposedEnd);
   const minimum = Math.max(1, Math.floor(window.length * 0.42));
   const sentencePattern = /[.!?。！？](?:["'”’»)\]]*)\s+/gu;
@@ -177,6 +176,18 @@ function preferredBreak(value, start, proposedEnd, runEnd) {
     if (candidate >= minimum) sentenceEnd = candidate;
   }
   if (sentenceEnd > 0) return start + sentenceEnd;
+
+  // When one sentence needs several work units, prefer a nearby clause or
+  // coordination boundary over splitting a modifier from the word it governs.
+  // Leave the conjunction in the following fragment and punctuation on the left.
+  const nearLimit = Math.ceil(window.length * 0.72);
+  let clauseEnd = -1;
+  for (const match of window.matchAll(/[,;:，；：—](?=[ \t])|[ \t]+(?=(?:and|but|or|yet|whereas|although|because|unless|while)\b)/giu)) {
+    const boundary = start + match.index + match[0].length;
+    if (boundary >= start + nearLimit && !literalContainingBoundary(literalIntervals, boundary)) clauseEnd = boundary;
+  }
+  if (clauseEnd > 0) return clauseEnd;
+  if (/\s/u.test(value[proposedEnd])) return proposedEnd;
 
   const whitespacePattern = /\s+/gu;
   let whitespaceEnd = -1;
@@ -363,7 +374,7 @@ function appendRunPassages(source, runStart, runEnd, passages, literalIntervals 
       Math.min(runEnd, cursor + PASSAGE_CHARACTER_LIMIT),
     );
     const proposedEnd = wordLimitedEnd(source, cursor, characterEnd);
-    let end = safeGraphemeBoundary(source, preferredBreak(source, cursor, proposedEnd, runEnd));
+    let end = safeGraphemeBoundary(source, preferredBreak(source, cursor, proposedEnd, runEnd, literalIntervals));
     end = literalSafePassageEnd(literalIntervals, cursor, end);
     end = trimTrailingWhitespaceGraphemes(source, cursor, end);
     if (end <= cursor) {

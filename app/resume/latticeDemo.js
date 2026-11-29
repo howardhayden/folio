@@ -1792,8 +1792,8 @@ async function callNormalizedStage({
       if (repairLongDraft && attempt === 1 && attempts > 1) {
         const findings = deterministicBatchReview(request.batch, request.analysis, normalized);
         const rules = findings.map(deterministicFindingRule);
-        const correctable = rules.length && rules.every(rule => ["D10", "D13", "D14"].includes(rule));
-        const correctFirstDraft = stage !== "generation" || repairInitialCopies || rules.includes("D10") || rules.includes("D13")
+        const correctable = rules.length && rules.every(rule => ["D10", "D13", "D14", "D47", "D48"].includes(rule));
+        const correctFirstDraft = stage !== "generation" || repairInitialCopies || rules.some(rule => ["D10", "D13", "D47", "D48"].includes(rule))
           || findings.some(finding => request.sourceSpans?.some(group =>
             group.passageId === finding.passageId && shortLatticeDialogueFrame(group)));
         if (correctable && correctFirstDraft) {

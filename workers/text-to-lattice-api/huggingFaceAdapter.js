@@ -962,10 +962,27 @@ function frameRepairSchema(frames) {
 
 // A short writer response can change a clause while the host carries the
 // surrounding facts. Both the source and the result must have whole boundaries.
+// A clause edit cannot take credit for words that the host will append
+// unchanged. A complete-passage alternative can express legitimate repetition.
+function repeatsFixedEditContext(replacement, removed, before, after) {
+  const words = value => value.toLowerCase().match(/[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu) ?? [];
+  const padded = value => " " + words(value).join(" ") + " ";
+  const proposed = padded(replacement);
+  const old = padded(removed);
+  const edges = [words(before).slice(-8), words(after).slice(0, 8)];
+  return edges.some(edge => {
+    if (edge.length < 8 || new Set(edge).size < 4) return false;
+    const fixed = " " + edge.join(" ") + " ";
+    return proposed.includes(fixed) && !old.includes(fixed);
+  });
+}
+
 function replaceDraftPhrase(original, from, to, maximum) {
   const at = original.indexOf(from);
   if (at < 0 || original.indexOf(from, at + 1) >= 0 || !isLatticeWholePhraseRange(original, at, at + from.length)) return null;
-  const wording = original.slice(0, at) + to + original.slice(at + from.length);
+  const before = original.slice(0, at), after = original.slice(at + from.length);
+  if (repeatsFixedEditContext(to, from, before, after)) return null;
+  const wording = before + to + after;
   return wording.length <= maximum && isLatticeWholePhraseRange(wording, at, at + to.length) ? wording : null;
 }
 
@@ -3716,7 +3733,7 @@ export function createHuggingFaceLatticeAdapter({
       if (providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit && stageName === "repair"
         && request.verification === null && request.candidate?.passages?.length === request.batch.passages.length
         && request.deterministicFindings?.length && request.deterministicFindings.every(
-          finding => ["D10", "D13", "D14"].includes(deterministicFindingRule(finding))
+          finding => ["D10", "D13", "D14", "D47", "D48"].includes(deterministicFindingRule(finding))
             && ids.includes(finding.passageId))) {
         const affected = new Set(request.deterministicFindings.map(finding => finding.passageId));
         ids = ids.filter(id => affected.has(id));

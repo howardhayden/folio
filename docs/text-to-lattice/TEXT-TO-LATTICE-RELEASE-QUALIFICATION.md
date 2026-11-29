@@ -14,6 +14,10 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
+A production Firefox check found that a completed translation could break a sentence or repeat a clause. One source of broken structure was a work-unit boundary inside a noun phrase. The planner now prefers nearby clause boundaries, and the writer and reviewer check each edit in its full sentence.
+
+The host also checks for newly introduced malformed result clauses and duplicated source wording. A correction still has to pass independent review and document certification. [Production test outcomes](https://github.com/howardhayden/folio/pulls?q=is%3Apr+head%3Acodex%2Flive-firefox-sentence-quality).
+
 In staging, the 698-word narrative in 41 short paragraphs passed whole-document certification with zero findings in 5 minutes 47 seconds. It used 31 of the 50 available outbound calls. A separate 688-word narrative passed certification and rendered in a staged Brave browser test in 5 minutes 29 seconds, also with zero findings. Each changed group returns to independent review before the complete draft can be released.
 
 The planner preserves the long-job allowance when it groups paragraphs and can recast one clause in each short passage while preserving its surrounding text. Standard jobs allow 32 logical calls. Qualifying long jobs allow 64 at the application level, subject to the deployed limit of 50 outbound provider calls per job. [Test results and rollout](https://github.com/howardhayden/folio/pull/299).
@@ -77,7 +81,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2`
+**Qualified source-set SHA-256:** `1c4d5dbc1468e0c664244b57a72d3b25783ebffc50821f9055f6818f0910d996`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -109,6 +113,8 @@ These are the register’s current capability values, including the exact reques
 
 ### Current-to-captured source comparison
 
+Submission, consent and result clearing retain their earlier browser evidence. Sentence planning, output checks and repair require fresh Firefox results.
+
 The follow-up keeps the same submission, privacy and result-clearing paths. Source differences cover scoped server repair, its regressions and the protected release check.
 
 The November 29 planner preserves long-job eligibility when it packs dense paragraphs. The earlier Safari and Brave captures still cover visitor submission, privacy and result clearing. New work-group and capacity checks exercise the changed planner.
@@ -119,7 +125,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `45311ca376217942a750c3b0d7ed63c5637d84fbd022c4f3fb50fcb36c7037a2`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-focused-long-repair-source-digests.json) covers all 267 paths. It lists 55 differences and contains file names and hashes.
+The current fingerprint is `1c4d5dbc1468e0c664244b57a72d3b25783ebffc50821f9055f6818f0910d996`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-firefox-sentence-quality-source-digests.json) covers all 267 paths. It lists 56 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

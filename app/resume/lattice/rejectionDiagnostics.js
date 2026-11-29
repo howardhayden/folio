@@ -48,7 +48,7 @@ rules(["A02"], {
 Object.freeze(RULE_CATEGORIES);
 export const LATTICE_REJECTION_RULES = Object.freeze(["unknown", ...Object.keys(RULE_CATEGORIES)]);
 export const LATTICE_DETERMINISTIC_RULES = Object.freeze([
-  "unknown", ...Array.from({ length: 47 }, (_value, index) => `D${String(index).padStart(2, "0")}`),
+  "unknown", ...Array.from({ length: 49 }, (_value, index) => `D${String(index).padStart(2, "0")}`),
 ]);
 const DETERMINISTIC_RULES = new Set(LATTICE_DETERMINISTIC_RULES);
 

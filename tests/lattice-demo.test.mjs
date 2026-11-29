@@ -3284,6 +3284,86 @@ test("materiality rejects presentation-only edits and admits a real lexical or s
   }
 });
 
+test("only newly broken result clauses and newly doubled source phrases fail syntax review", () => {
+  const original = "The latch slipped, so they were late.";
+  const clause = "the parcel had to travel through the sorting office again";
+  const source = `After the label tore, ${clause}.`;
+  const checks = (before, after) => [
+    deterministicPassageReview({ id: "p", text: before, wordCount: countLatticeWords(before) },
+      { layer: "interpretive", disposition: "rewrite", atoms: [] },
+      { text: after, layer: "interpretive", preservedAtomIds: [] }),
+    deterministicDocumentReview(before, after),
+  ].map(findings => findings.map(deterministicFindingRule));
+  for (const findings of checks(original, "The latch slipped, leaving they were late.")) assert.ok(findings.includes("D47"));
+  for (const acceptable of [
+    "The latch slipped, leaving them late.", "Leaving, they were late.", "The latch slipped, ensuring they were late.",
+    "The latch having slipped, they were late.", "They were late because the latch slipped.",
+  ]) for (const findings of checks(original, acceptable)) assert.ok(!findings.includes("D47"));
+  const quotation = "“It slipped, leaving they were late.”";
+  for (const findings of checks("Read " + quotation, "She read " + quotation)) assert.ok(!findings.includes("D47"));
+  for (const findings of checks(source, `Since the label tore, ${clause} ${clause}.`)) assert.ok(findings.includes("D48"));
+  for (const findings of checks(source, `Since the address label tore, ${clause}.`)) assert.ok(!findings.includes("D48"));
+  for (const findings of checks(`Before: ${clause}, and ${clause}.`, `After: ${clause}, and ${clause}.`)) assert.ok(!findings.includes("D48"));
+  const proposition = "she carried the fabric up the stairs to the sewing room";
+  for (const findings of checks(`Ali said while ${proposition} that she was doing exactly that.`,
+    `While ${proposition}, Ali said ${proposition}.`)) assert.ok(!findings.includes("D48"));
+  for (const findings of checks(`She explained that ${clause}. He said the same thing.`,
+    `She explained that ${clause}, and he said ${clause}.`)) assert.ok(!findings.includes("D48"));
+});
+
+test("a long sentence splits at a nearby coordination without separating a modifier from its noun", () => {
+  const lead = opaqueWords(32);
+  const source = lead + " and narrow painted shutters caught the afternoon light above the courtyard.";
+  const passages = segmentLatticeSource(source);
+  assert.equal(passages.length, 2);
+  assert.equal(passages[0].text, lead);
+  assert.ok(passages[1].text.startsWith("and narrow painted shutters"));
+  assert.equal(source.slice(passages[0].startUtf16, passages[1].endUtf16), source);
+  assert.ok(passages.every(p => p.wordCount <= 36));
+});
+
+test("long-job syntax repairs preserve neighboring drafts and still require the independent document check", async () => {
+  const phrase = "separate envelopes hold the spare keys for each platform";
+  const rest = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "q" + i + "u"));
+  for (const [original, broken, fixed, rule] of [
+    ["The signal changed, so they were early.", "The signal changed, forcing they were early.", "They were early because the signal changed.", "D47"],
+    [`At the desk, ${phrase}.`, `Behind the desk, ${phrase} ${phrase}.`, `At the desk, each platform has its spare keys in a separate envelope.`, "D48"],
+  ]) {
+    const plan = preflightLatticeInput([original, ...rest].join("\n\n"), { providerCallLimit: 32 });
+    const first = plan.batches[0];
+    let repairs = 0, reviews = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      generate(request) {
+        const draft = rawCandidate(request);
+        if (request.batch === first) draft.passages[0].text = broken;
+        return draft;
+      },
+      repair(request) {
+        const draft = rawCandidate(request);
+        if (request.batch === first) {
+          repairs++;
+          assert.ok(request.deterministicFindings.some(f => deterministicFindingRule(f) === rule));
+          draft.passages[0].text = fixed;
+          draft.passages[1].text += " unrelated";
+        }
+        return draft;
+      },
+      verify(request) {
+        if (request.batch === first) {
+          reviews++;
+          assert.equal(request.candidate.passages[0].text, fixed);
+          assert.ok(!request.candidate.passages[1].text.includes("unrelated"));
+        }
+      },
+      certify() { certificates++; },
+    });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    assert.equal(result.status, "translated");
+    assert.equal(repairs, 1);
+    assert.ok(reviews > 0 && certificates > 0);
+  }
+});
+
 test("question speech acts cannot move between unchanged propositions", () => {
   const source = "Alpha? Beta.";
   const candidate = "Alpha. Beta?";

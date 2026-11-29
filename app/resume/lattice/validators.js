@@ -88,6 +88,57 @@ const QUESTION_SENTENCE_SEGMENTER = typeof Intl !== "undefined" && typeof Intl.S
   ? new Intl.Segmenter("und", { granularity: "sentence" })
   : null;
 
+// These English resultative verbs take an object at this join. A newly
+// inserted nominative subject followed by a finite auxiliary cannot fill it.
+// Restrict the check to a free adjunct, leaving dialogue, dialect and valid
+// finite complements of verbs such as "ensuring" to the independent reviewer.
+const BROKEN_RESULT_CLAUSE = /(?:^|[,;:—.!?])[ \t]*((?:making|letting|leaving|forcing|causing|compelling|prompting)[ \t]+(?:I|he|she|we|they)[ \t]+(?:am|is|are|was|were|has|have|had|does|did|can|could|would|will|must|might|should|shall)\b)/gimu;
+
+function introducesBrokenResultClause(source, candidate) {
+  if (source === candidate) return false;
+  const signatures = value => Array.from(value.matchAll(BROKEN_RESULT_CLAUSE), match => match[1].toLowerCase().replace(/[ \t]+/gu, " "));
+  const added = signatures(candidate);
+  if (!added.length) return false;
+  const original = signatures(source);
+  for (const signature of added) {
+    const index = original.indexOf(signature);
+    if (index < 0) return true;
+    original.splice(index, 1);
+  }
+  return false;
+}
+
+// Compact replacements sometimes include the clause that the host will
+// append. Require evidence of a splice, not just a phrase used twice.
+function duplicatesSourcePhrase(source, candidate) {
+  if (source === candidate || !QUESTION_SENTENCE_SEGMENTER) return false;
+  const normalize = text => text.toLowerCase().replace(/[ \t]+/gu, " ");
+  const original = normalize(source);
+  const word = /[\p{L}\p{M}\p{N}]+(?:['’][\p{L}\p{M}\p{N}]+)*/gu;
+  const width = 8;
+  for (const { segment } of QUESTION_SENTENCE_SEGMENTER.segment(candidate)) {
+    const sentence = normalize(segment);
+    const tokens = [...sentence.matchAll(word)];
+    if (tokens.length < width * 2) continue;
+    const seen = new Map();
+    for (let i = 0; i <= tokens.length - width; i++) {
+      const last = tokens[i + width - 1];
+      const start = tokens[i].index;
+      const phrase = sentence.slice(start, last.index + last[0].length);
+      const prior = seen.get(phrase);
+      if (prior === undefined) { seen.set(phrase, i); continue; }
+      if (i - prior < width || new Set(tokens.slice(i, i + width).map(t => t[0])).size < 4) continue;
+      const at = original.indexOf(phrase);
+      if (at < 0 || original.indexOf(phrase, at + 1) >= 0) continue;
+
+      const intervening = sentence.slice(tokens[prior].index, start);
+      if (intervening.endsWith(" ") && sentence.startsWith(intervening.trimEnd(), start)) return true;
+
+    }
+  }
+  return false;
+}
+
 function scalarBefore(value, index) {
   if (index <= 0) return "";
   let start = index - 1;
@@ -684,6 +735,8 @@ const DETERMINISTIC_FINDING_RULES = Object.freeze({
   "deterministic-quantity-boundary": "D44",
   "deterministic-formal-identifier": "D45",
   "deterministic-formal-identifier-boundary": "D46",
+  "candidate-clause-syntax": "D47",
+  "candidate-duplicated-clause": "D48",
 });
 
 function finding(id, passageId, message, atomIds = []) {
@@ -825,6 +878,12 @@ export function deterministicPassageReview(sourcePassage, plan, candidate, obser
     || hasRelocatedUniqueQuestionAnchor(sourcePassage.text, candidate.text)) {
     findings.push(finding("candidate-speech-act", passageId, "The candidate changed a source question into a different speech act, or introduced one."));
   }
+  if (introducesBrokenResultClause(sourcePassage.text, candidate.text)) {
+    findings.push(finding("candidate-clause-syntax", passageId, "The rewrite introduced a malformed result clause. Recast its whole predicate and read the complete sentence with the surrounding text."));
+  }
+  if (duplicatesSourcePhrase(sourcePassage.text, candidate.text)) {
+    findings.push(finding("candidate-duplicated-clause", passageId, "The rewrite repeats a substantial source phrase within one sentence. Recast the sentence once, including the text left outside the edit."));
+  }
   if (countLatticeWords(candidate.text) > Math.max(120, sourcePassage.wordCount * 3 + 24)) {
     findings.push(finding("candidate-word-growth", passageId, "The candidate added too much unsupported language."));
   }
@@ -940,6 +999,12 @@ export function deterministicDocumentReview(source, candidate) {
   }
   if (!sameQuestionStructure(source, candidate) || hasRelocatedUniqueQuestionAnchor(source, candidate)) {
     findings.push(finding("document-speech-act", "", "The assembled candidate changed a source question into a different speech act, or introduced one."));
+  }
+  if (introducesBrokenResultClause(source, candidate)) {
+    findings.push(finding("candidate-clause-syntax", "", "A result clause is ungrammatical in the assembled sentence."));
+  }
+  if (duplicatesSourcePhrase(source, candidate)) {
+    findings.push(finding("candidate-duplicated-clause", "", "The assembled sentence repeats a substantial source phrase."));
   }
   if (countLatticeWords(candidate) > Math.max(1_400, countLatticeWords(source) * 2 + 100)) {
     findings.push(finding("document-word-growth", "", "The assembled candidate added too much unsupported language."));
