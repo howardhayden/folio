@@ -2439,14 +2439,14 @@ test("compact edits of continuing clauses are judged after both sides of their s
   const plans = passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
     atoms: [{ ...base.analysis.passages[0].atoms[0], id: "a" + i, evidenceSpanIds: [sourceSpans[i].spans[0].id] }] }));
   const request = { ...base, batch, sourceSpans, analysis: { ...base.analysis, passages: plans }, candidate: undefined };
-  for (const failure of ["first-option", "both-result-clauses", "both-echoes"]) {
+  for (const failure of ["first-option", "both-result-clauses", "both-echoes", "short-terminal"]) {
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
       const body = JSON.parse(init.body);
       assert.equal(body.response_format.json_schema.schema.properties.p0.properties.options.maxItems, 2);
       const options = (first, second) => [first, second].map(wording => ({ wording, coverage: "1" }));
       return successfulProviderResponse({
         p0: { from: "so", options: options("leaving", failure === "both-result-clauses" ? "leaving" : "which meant") },
-        p1: { from: "carried", options: options(tail + ", Nora brought", failure === "both-echoes" ? "brought " + tail : "brought") },
+        p1: { from: "carried", options: options(failure === "short-terminal" ? "ran." : tail + ", Nora brought", failure === "both-echoes" ? "brought " + tail : "brought") },
         p2: { from: "counted", options: options("tallied", "tallied") },
       });
     } });

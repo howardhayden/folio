@@ -1010,8 +1010,8 @@ function replaceDraftPhrase(original, from, to, maximum) {
   const before = original.slice(0, at), after = original.slice(at + from.length);
   // A finished sentence cannot replace only the start of one and leave
   // an uncapitalized source clause hanging after its new terminal mark.
-  if (/^[ \t]+\p{Ll}/u.test(after) && /(?:[!?]|\p{Ll}{4,}\.)$/u.test(to.trimEnd())
-    && !/[.!?]$/u.test(from.trimEnd())) return null;
+  if (/^[ \t]+\p{Ll}/u.test(after) && /[.!?]$/u.test(to.trimEnd())
+    && !latticeSentenceEndsAtAbbreviation(to) && !/[.!?]$/u.test(from.trimEnd())) return null;
   if (repeatsFixedEditContext(to, from, before, after)) return null;
   const wording = before + to + after;
   return wording.length <= maximum && isLatticeWholePhraseRange(wording, at, at + to.length) ? wording : null;
