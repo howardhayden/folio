@@ -2688,6 +2688,34 @@ test("a truncated long draft recovers whole passages with explicit coverage and 
   }
 });
 
+test("truncated long draft repairs spend single calls only on host-identified failed passages", async () => {
+  const base = minimalVerificationRequest();
+  const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
+  const batch = { ...base.batch, passages };
+  const analysis = { ...base.analysis, passages: passages.map(p => ({ ...base.analysis.passages[0], passageId: p.id })) };
+  const candidate = { passages: passages.map((p, index) => ({ ...base.candidate.passages[0], passageId: p.id,
+    preservedAtomIds: index === 0 ? [] : ["a1"] })) };
+  const findings = deterministicBatchReview(batch, analysis, candidate);
+  assert.equal(findings.length, 1);
+  for (const trusted of [true, false]) {
+    const fetched = [];
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      if (body.response_format?.json_schema?.name !== "lattice_single_passage_draft_v1") {
+        return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+      }
+      fetched.push(inertModelPayload(body).targetPassage);
+      return successfulProviderResponse({ wording: base.candidate.passages[0].text, coverage: "1" });
+    } });
+    const result = await adapter.repair({ ...base, batch, analysis, candidate, sourceSpans: latticeSourceSpansForBatch(batch),
+      verification: null, deterministicFindings: trusted ? findings : findings.map(f => ({ ...f })) });
+    assert.deepEqual(fetched, trusted ? [passages[0].id] : passages.map(p => p.id));
+    assert.equal(adapter.completionCapacity().used, 1 + fetched.length);
+    if (trusted) assert.strictEqual(result.passages[1], candidate.passages[1]);
+    assert.deepEqual(deterministicBatchReview(batch, analysis, result), []);
+  }
+});
+
 test("a long draft starts its recovery only when every requested passage can be funded", async () => {
   const base = minimalVerificationRequest();
   const passages = [1, 2].map(i => ({ ...base.batch.passages[0], id: "p00" + i }));
@@ -2767,6 +2795,34 @@ test("a boundary repair edits only the marked occurrences in the actual draft", 
     const result = await adapter.repair(request);
     if (["bad-width", "wrong-size", "compact-extra"].includes(scenario)) assert.deepEqual(result, {});
     else assert.equal(result.passages[0].text, ["valid", "alternate", "new-collision", "compact"].includes(scenario) ? first + " " + wording + " " + last : text);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a final plain-line repair compares local and full wording with separate coverage", async () => {
+  const base = minimalVerificationRequest();
+  const id = base.batch.passages[0].id;
+  const misplaced = "z".repeat(6);
+  const acceptedWording = base.candidate.passages[0].text;
+  const originalDraft = acceptedWording + " " + misplaced;
+  const prior = { passages: [{ ...base.candidate.passages[0], text: originalDraft }] };
+  for (const outcome of ["whole", "prefer-local", "missing", "still-misplaced", "new-move", "extra-line", "wrong-width"]) {
+    const patch = outcome === "prefer-local" ? "yx" : misplaced;
+    const wording = outcome === "still-misplaced" ? originalDraft : outcome === "extra-line" ? acceptedWording + "\nzz" : acceptedWording;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.equal(body.max_tokens, 800);
+      assert.match(body.messages[0].content, /separate coverage mask/u);
+      assert.equal(body.response_format.json_schema.schema.properties[id].items.properties.passage.properties.wording.maxLength, 420);
+      return successfulProviderResponse({ [id]: [{ replacements: [patch], coverage: "1",
+        passage: { wording, coverage: outcome === "wrong-width" ? "11" : outcome === "missing" ? "0" : "1" } }] });
+    } });
+    const result = await adapter.repair({ ...base, candidate: prior, documentBoundaryRepairPassageIds: [id],
+      documentBoundaryMoves: [[misplaced, "p999", id]], compactBoundaryRepair: true, allowBoundaryPassageAlternative: true,
+      scoreBoundaryEdit: (_id, candidate) => outcome === "new-move" && candidate === acceptedWording ? Infinity : 0 });
+    if (["extra-line", "wrong-width"].includes(outcome)) assert.deepEqual(result, {});
+    else assert.equal(result.passages[0].text, outcome === "whole" ? acceptedWording
+      : outcome === "prefer-local" ? acceptedWording + " " + patch : originalDraft, outcome);
     assert.equal(adapter.completionCapacity().used, 1);
   }
 });

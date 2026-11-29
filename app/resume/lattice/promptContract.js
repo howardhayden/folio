@@ -483,6 +483,10 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
     const guide = frames[0].boundaryDraft
       ? "For the marked words in boundaryDrafts, return one replacements array with one short equivalent per occurrence, in order. Prefer wording from that same original passage. The host preserves every other character."
       : "Return one wording for the editable frame, keeping its fixed surroundings and meaning. For a wholePassages ID return one complete rendering. Use only this passage's source.";
+    if (frames[0].boundaryDraft?.passageAlternative) {
+      return messages("Repair one source line whose word substitution failed.", payload,
+        "Use the exact original in wholePassageSources and the current wording in boundaryDrafts. Return one option with replacements, coverage and passage. For replacements give one short equivalent for the marked occurrence. In passage.wording recast the whole line naturally in its assigned register, using the relationships and vocabulary of this original line. A change in sentence structure may express the same meaning without the marked term. Keep every local fact, implication, speaker and viewpoint. Use a separate coverage mask for the complete word-substituted version and for passage.wording. Mark only meaning that version actually preserves.");
+    }
     return messages("Correct one passage. Return minified JSON and stop at its closing brace.", payload,
       guide + " Return exactly one option keyed by the passage ID. Include one coverage bit per ordered meaning unit, set only if the reconstructed passage preserves it.");
   }

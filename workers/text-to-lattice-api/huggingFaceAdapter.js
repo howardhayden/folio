@@ -33,6 +33,8 @@ import {
   isLatticeWholePhraseRange,
   LITERAL_BATCH_SPAN_LIMIT,
   MODEL_SOURCE_SPAN_LIMIT,
+  PASSAGE_CHARACTER_LIMIT,
+  PASSAGE_WORD_LIMIT,
   SOURCE_SPAN_LIMIT,
   graphemeExcerpt,
 } from "../../app/resume/lattice/segments.js";
@@ -874,7 +876,11 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
       ? latticeBoundaryWordRanges(draft, misplaced) : null;
     if (ranges) {
       frames.push({ id, source, plan, slot: null, foreignWords: misplaced,
-        boundaryDraft: { text: draft, ranges, score: request.scoreBoundaryEdit } });
+        boundaryDraft: { text: draft, ranges, score: request.scoreBoundaryEdit,
+          passageAlternative: request.allowBoundaryPassageAlternative === true && ids.length === 1 && ranges.length === 1
+            && request.compactBoundaryRepair === true && countLatticeWords(source.text) <= PASSAGE_WORD_LIMIT && source.text.length <= PASSAGE_CHARACTER_LIMIT
+            && literals.length === 0 && group.spans.every(span => span.kind === "source")
+            && group.spans.map(span => span.text).join("") === source.text && !/[\r\n\u2028\u2029]/u.test(source.text) } });
       continue;
     }
     const review = reviewed && priorReview?.passages?.find(p => p.passageId === id);
@@ -930,6 +936,7 @@ function frameRepairSchema(frames) {
         replacements: { type: "array", minItems: boundaryDraft.ranges.length, maxItems: boundaryDraft.ranges.length,
           items: { type: "string", minLength: 1, maxLength: 100 } },
         coverage,
+        ...(boundaryDraft.passageAlternative ? { passage: closedWireObject({ wording: { type: "string", minLength: 1, maxLength: PASSAGE_CHARACTER_LIMIT }, coverage }) } : {}),
       });
       return [id, { type: "array", minItems: choiceCount, maxItems: choiceCount, items: option }];
     }
@@ -1037,7 +1044,8 @@ function expandFrameRepair(result, frames, previous) {
       if (!Array.isArray(value) || value.length !== choiceCount) return {};
       let bestScore = Infinity;
       for (const option of value) {
-        if (!exactKeys(option, ["replacements", "coverage"]) || !Array.isArray(option.replacements)
+        const fields = boundaryDraft.passageAlternative ? ["replacements", "coverage", "passage"] : ["replacements", "coverage"];
+        if (!exactKeys(option, fields) || !Array.isArray(option.replacements)
           || option.replacements.length !== ranges.length || !option.replacements.every(word =>
             typeof word === "string" && word.trim() === word && word.length > 0 && word.length <= 100
             && !containsUnpairedSurrogate(word) && !/[\r\n\u2028\u2029]/u.test(word))) return {};
@@ -1047,12 +1055,24 @@ function expandFrameRepair(result, frames, previous) {
         for (let i = ranges.length - 1; i >= 0; i--) {
           text = text.slice(0, ranges[i].start) + option.replacements[i] + text.slice(ranges[i].end);
         }
-        const edited = { passageId: id, layer: plan.layer, text, preservedAtomIds: claims.map(atom => atom.id) };
-        if (foreignWords.some(word => containsLatticeBoundaryWord(text, word)) || deterministicPassageReview(source, plan, edited).length) continue;
-        const score = boundaryDraft.score?.(id, text) ?? 0;
-        if (score < bestScore) {
-          bestScore = score;
-          replacements.set(id, edited);
+        const proposals = [{ text, claims }];
+        if (boundaryDraft.passageAlternative) {
+          const passage = option.passage;
+          if (!exactKeys(passage, ["wording", "coverage"]) || typeof passage.wording !== "string"
+            || !passage.wording.trim() || passage.wording.length > PASSAGE_CHARACTER_LIMIT || /[\r\n\u2028\u2029]/u.test(passage.wording)
+            || containsUnpairedSurrogate(passage.wording)) return {};
+          const wholeClaims = wireMaskSelections(passage.coverage, plan.atoms);
+          if (wholeClaims === null) return {};
+          proposals.push({ text: passage.wording, claims: wholeClaims });
+        }
+        for (const proposal of proposals) {
+          const edited = { passageId: id, layer: plan.layer, text: proposal.text, preservedAtomIds: proposal.claims.map(atom => atom.id) };
+          if (foreignWords.some(word => containsLatticeBoundaryWord(edited.text, word)) || deterministicPassageReview(source, plan, edited).length) continue;
+          const score = boundaryDraft.score?.(id, edited.text) ?? 0;
+          if (score < bestScore) {
+            bestScore = score;
+            replacements.set(id, edited);
+          }
         }
       }
       continue;
@@ -3689,7 +3709,18 @@ export function createHuggingFaceLatticeAdapter({
         }
       }
       if (request.finalGroupDraft) throw error;
-      const ids = frames?.map(frame => frame.id) ?? request.batch.passages.map(p => p.id);
+      let ids = frames?.map(frame => frame.id) ?? request.batch.passages.map(p => p.id);
+      // The engine keeps the previous wording for every passage outside an
+      // authenticated draft finding. Spend single-passage recovery only on
+      // replacements it can actually use.
+      if (providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit && stageName === "repair"
+        && request.verification === null && request.candidate?.passages?.length === request.batch.passages.length
+        && request.deterministicFindings?.length && request.deterministicFindings.every(
+          finding => ["D10", "D13", "D14"].includes(deterministicFindingRule(finding))
+            && ids.includes(finding.passageId))) {
+        const affected = new Set(request.deterministicFindings.map(finding => finding.passageId));
+        ids = ids.filter(id => affected.has(id));
+      }
       if (budget.used + ids.length > outboundCallLimit) throw error;
       return draftPassagesIndividually(stageName, request, ids);
     }

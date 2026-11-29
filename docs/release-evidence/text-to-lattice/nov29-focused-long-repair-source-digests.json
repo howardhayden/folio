@@ -278,7 +278,7 @@
     {
       "path": "scripts/verify-text-to-lattice-release.mjs",
       "beforeSha256": "e171b7997594b9330bd2bf75a4b282b5bdd3512ba226bdf2da5cc722783d848a",
-      "afterSha256": "883762a6b9f0c9365e22474b1212326a83957ded4d8433d2fae09f6482409568"
+      "afterSha256": "3a493e8e4d32d2bb15d03bae7e17160660c99aab9382b139eeee225f081c59b4"
     },
     {
       "path": "tests/lattice-documentation.test.mjs",
@@ -368,7 +368,7 @@
     {
       "path": "app/resume/latticeDemo.js",
       "beforeSha256": "fec23b788e1bb970590a38d7046071ba90d62d268ff1cab4105dadaa84e50639",
-      "afterSha256": "6392ee47051efface5b86ac06ee699b9ba9b5cbe2a02c68782a5f0262add7b5e"
+      "afterSha256": "6489cb6fde968e77895e56633b9e943786d3f45d4d7c737eb9b9d97786754aa0"
     },
     {
       "path": "scripts/read-text-to-lattice-active-version.mjs",
@@ -388,7 +388,7 @@
     {
       "path": "tests/lattice-api-worker.test.mjs",
       "beforeSha256": "460458b7f94de503c46d150da4712ccaef5ed757578aee2ae7d2dca323c2fb29",
-      "afterSha256": "63dc1d4ec6f7767c602da8e860971377e098aa9e29c84e658c5dafd10db86d42"
+      "afterSha256": "afa820df86414e2dc676ff51b065467142f0fc2e2144a93529a63704004c00d5"
     },
     {
       "path": "tests/lattice-demo.test.mjs",
@@ -423,7 +423,7 @@
     {
       "path": "workers/text-to-lattice-api/huggingFaceAdapter.js",
       "beforeSha256": "1306ad3d60560cbc9cdb629d1ea3e1ed6abbeb6db7559cda18ccdabe397012a9",
-      "afterSha256": "06cdf1bcda7046fcb23520b18965b35f015371ecdb01dcbeeb23167d2b183caf"
+      "afterSha256": "4448d9674d4a97b07187af6dfcb174f4578460836f1e74fae29f58728cef4927"
     },
     {
       "path": "workers/text-to-lattice-api/worker.js",
@@ -448,7 +448,7 @@
     {
       "path": "app/resume/lattice/promptContract.js",
       "beforeSha256": "3f6d97345b7239ab28ab2a9c88d6063bde1fcf8a9689d786e3c58e0a54577525",
-      "afterSha256": "7fc00b0f3e8680977ac408857671096610dfdeebea90cb06b39aa2ceb7e83d58"
+      "afterSha256": "bbd9cb7f2459aaf7861e1e4cdba6913b6f69e0cacf8c91461e37681240453f2c"
     },
     {
       "path": "app/resume/lattice/regenerationContext.js",

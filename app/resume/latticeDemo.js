@@ -4244,7 +4244,8 @@ export async function executeLatticePlan(preflight, options) {
         };
         const request = Object.freeze({ ...current, verification: null, documentFindings: assembly.documentFindings,
           documentBoundaryRepairPassageIds: edit.ids, documentBoundaryMoves: edit.moves, scoreBoundaryEdit,
-          ...(edit.compact ? { compactBoundaryRepair: true } : {}) });
+          ...(edit.compact ? { compactBoundaryRepair: true } : {}),
+          ...(finalEdits ? { allowBoundaryPassageAlternative: true } : {}) });
         let proposed;
         try {
           proposed = normalizeCandidate(await options.adapter.repair(request), current.batch, current.analysis);
