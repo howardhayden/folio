@@ -428,6 +428,7 @@ function frameDraftPayload(frames, request) {
   const clauseEdits = frames.filter(frame => frame.clauseEdit).map(frame => frame.id);
   const proseEdits = frames.filter(frame => frame.proseEdit).map(frame => frame.id);
   const compactEdits = frames.filter(frame => frame.compactEdit).map(frame => frame.id);
+  const sentenceEdits = frames.filter(frame => frame.sentence).map(frame => frame.id);
   const retained = frames.filter(frame => frame.retained).map(frame => frame.id);
   const boundaryDrafts = frames.filter(frame => frame.boundaryDraft).map(({ id, boundaryDraft }) =>
     [id, boundaryDraft.text, boundaryDraft.ranges.map(range => range.text)]);
@@ -456,6 +457,7 @@ function frameDraftPayload(frames, request) {
     ...(clauseEdits.length ? { clauseEdits } : {}),
     ...(proseEdits.length ? { proseEdits } : {}),
     ...(compactEdits.length ? { compactEdits } : {}),
+    ...(sentenceEdits.length ? { sentenceEdits } : {}),
     ...(retained.length ? { retainedPassages: retained } : {}),
     ...(boundaryDrafts.length ? { boundaryDrafts } : {}),
     ...(missingMeaningUnits.length ? { missingMeaningUnits } : {}),
@@ -491,6 +493,9 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
       guide + " Return exactly one option keyed by the passage ID. Include one coverage bit per ordered meaning unit, set only if the reconstructed passage preserves it.");
   }
   let clauseGuide = frames.some(f => f.clauseEdit) || secondGroup?.frames.some(f => f.clauseEdit) ? CLAUSE_EDIT_GUIDE : "";
+  if (first.sentenceEdits || secondGroup?.frames.some(frame => frame.sentence)) {
+    clauseGuide += " For sentenceEdits write one complete replacement for the editable sentence, including its end punctuation. Return an array with one {wording,coverage} object. Keep precise wording that already works. Clarify the relationship with one natural structural change. Read the result between the fixed sentences: identify the subject of each verb, preserve the speaker's or narrator's degree of certainty, and keep lists parallel. Leave the fixed words out of the replacement. Its coverage mask describes the reconstructed passage.";
+  }
   if (first.compactEdits?.length || secondGroup?.frames.some(f => f.compactEdit)) {
     const oneEdit = frames.some(f => f.compactEdit && f.choiceCount === 1)
       || secondGroup?.frames.some(f => f.compactEdit && f.choiceCount === 1);
@@ -1387,7 +1392,7 @@ export function verificationMessages(request, { responseDialect = "host-schema",
     ? " The host separately enforces the candidate-atom-claim finding for the atom ID list. Determine atom coverage, failed checks, issues, and the verdict from the independent source and candidate comparison. Report genuine omissions and unsupported meaning. Do not report a failed check or a negative verdict solely because of the ID list mismatch."
     : "";
   return messages(
-    `${secondGroup ? "Review the two identified groups separately. The top-level result must have exactly their two batchId keys. Inside each key write a complete check for that group, using only its data and fitted positions. Do not copy a verdict, mask or citation across groups. All instructions about result fields below apply inside each group. " : ""}Independently compare each source passage with its candidate. Mark clarity failed for an orphaned or doubled clause in the assembled sentence. Fail semanticFidelity if a report or belief changes what was asserted, even when the surrounding facts match. When present, wordingChanges gives exact before/after excerpts keyed to this draft. Judge them in the complete sentences and their neighbors. Resolve each new pronoun against other possible antecedents. Check whether a concrete event, orientation or relationship was replaced by a plausible inference. Record the actual lost commitment or introduced ambiguity in the existing checks; equivalent phrasing remains valid. Do not trust generator assertions or preserved-atom lists.${atomClaimInstruction}${evidencePositionInstruction}${boundaryScope}${assessQuotedRegister ? " " + QUOTED_REGISTER_SELECTION : ""}${evidenceFirst ? " Evaluate each passage and gate on its evidence, record any issues, then derive the verdict from those findings." : ""}`,
+    `${secondGroup ? "Review the two identified groups separately. The top-level result must have exactly their two batchId keys. Inside each key write a complete check for that group, using only its data and fitted positions. Do not copy a verdict, mask or citation across groups. All instructions about result fields below apply inside each group. " : ""}Independently compare each source passage with its candidate. Mark clarity failed for an orphaned or doubled clause in the assembled sentence. Fail semanticFidelity if a report or belief changes what was asserted, even when the surrounding facts match. When present, wordingChanges gives exact before/after excerpts keyed to this draft. Judge them in the complete sentences and their neighbors. Read the candidate once on its own. Check that each changed sentence has a subject and finite predicate, that coordinated alternatives share the same construction, and that its words are idiomatic in context. Resolve each new pronoun against other possible antecedents. Check whether a concrete event, orientation or relationship was replaced by a plausible inference. Record the actual lost commitment or introduced ambiguity in the existing checks; equivalent phrasing remains valid. Do not trust generator assertions or preserved-atom lists.${atomClaimInstruction}${evidencePositionInstruction}${boundaryScope}${assessQuotedRegister ? " " + QUOTED_REGISTER_SELECTION : ""}${evidenceFirst ? " Evaluate each passage and gate on its evidence, record any issues, then derive the verdict from those findings." : ""}`,
     secondGroup ? {
       [request.batch.id]: verificationPayload(request, compactWire, wireLayout, wireCorrection, missingPositions),
       [secondGroup.request.batch.id]: verificationPayload(secondGroup.request, true, secondGroup.layout, null, null),
@@ -1427,7 +1432,7 @@ export function documentCertificationMessages(request, { responseDialect = "host
       ? "Independently certify one host-preserved exact document window and its adjacent boundaries."
       : windowed
       ? "Independently certify one lossless document window and its adjacent boundaries after passage checks have passed. Read the sentence across each join using its supplied neighbors. Fail registerConformance for an introduced broken construction."
-      : "Independently certify the complete assembled candidate against the complete source after passage checks have passed. Read each sentence across joins. Check the antecedent of each new pronoun and each stated physical relationship in context. Fail the corresponding meaning check for lost specificity, and registerConformance for an introduced broken construction.",
+      : "Independently certify the complete assembled candidate against the complete source after passage checks have passed. Read each sentence across joins. Read the finished clauses as prose. Check the antecedent of each new pronoun and each stated physical relationship in context. Reject broken coordination, an unattached fragment, or a word substitution that makes the sentence unintelligible. Fail the corresponding meaning check for lost specificity, and registerConformance for an introduced broken construction.",
     {
       version: PUBLIC_REGISTER_VERSION,
       certificateId: request.certificateId,

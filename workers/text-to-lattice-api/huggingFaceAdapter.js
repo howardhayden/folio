@@ -31,6 +31,7 @@ import {
 } from "../../app/resume/lattice/promptContract.js";
 import {
   isLatticeWholePhraseRange,
+  latticeSentenceEndsAtAbbreviation,
   LITERAL_BATCH_SPAN_LIMIT,
   MODEL_SOURCE_SPAN_LIMIT,
   PASSAGE_CHARACTER_LIMIT,
@@ -844,6 +845,27 @@ function writableQuoteSlot(source, group) {
   return { before: source.text.slice(0, slot.start), editable: slot.text, after: source.text.slice(slot.start + slot.text.length) };
 }
 
+const proseSentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("und", { granularity: "sentence" }) : null;
+
+// When prose has a complete sentence to edit, keep both joins outside it.
+// A partial first or last sentence can belong to an adjoining work unit.
+function writableSentenceSlot(text) {
+  if (!proseSentences) return null;
+  let selected = null;
+  let cursor = 0;
+  for (const { index, segment } of proseSentences.segment(text)) {
+    if (latticeSentenceEndsAtAbbreviation(segment)) continue;
+    const raw = text.slice(cursor, index + segment.length);
+    const start = cursor + raw.length - raw.trimStart().length;
+    const editable = raw.trim();
+    cursor = index + segment.length;
+    if (editable.length > 240 || !/^\p{Lu}/u.test(editable) || !/[.!?]$/u.test(editable)
+      || countLatticeWords(editable) < 6 || selected && selected.editable.length >= editable.length) continue;
+    selected = { before: text.slice(0, start), editable, after: text.slice(start + editable.length) };
+  }
+  return selected;
+}
+
 function fitDraftFrames(request, stageName, includeWholeDrafts) {
   const initial = stageName === "candidate" && !request.candidate;
   const boundaryIds = stageName === "repair" ? request.documentBoundaryRepairPassageIds : null;
@@ -864,7 +886,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     const retained = (reviewed || (initial && includeWholeDrafts)) && plan?.disposition === "retain-if-conformant";
     if (!source || (!retained && plan?.disposition !== "rewrite")) return null;
     const group = request.sourceSpans?.find(group => group.passageId === id);
-    const slot = !retained && writableQuoteSlot(source, group);
+    let slot = !retained && writableQuoteSlot(source, group);
     if (initial && !slot && !includeWholeDrafts) return null;
     const foreignWords = (request.documentBoundaryMoves ?? []).flatMap(([word, from, to]) =>
       from !== id && to === id ? [word] : []);
@@ -892,16 +914,20 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     const plain = group?.spans.length > 0 && group.spans.every(span => span.kind === "source")
       && !group.literalAnnotations?.length && !group.directionFrames?.length
       && group.spans.map(span => span.text).join("") === source.text && !/[\r\n\u2028\u2029]/u.test(source.text);
+    const phraseDraft = ids.length >= 3 || plan.atoms.length > 1;
+    const sentence = includeWholeDrafts && initial && !retained && plain && phraseDraft
+      ? writableSentenceSlot(source.text) : null;
+    if (sentence) slot = sentence;
     const compactCopyEdit = copyRepair && plain && countLatticeWords(source.text) <= 32;
-    const compactEdit = includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
+    const compactEdit = !sentence && includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
       && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot));
     const proseEdit = includeWholeDrafts && !retained && !slot && plain && !compactEdit
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
     const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
-    frames.push({ id, source, plan, slot, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
-      clauseEdit: Boolean(includeWholeDrafts && slot && !compactEdit),
+      clauseEdit: Boolean(includeWholeDrafts && slot && !sentence && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
   }
   if (reviewed && !localized && !request.finalGroupDraft && !request.singleGroupWording && !frames.some(frame => frame.slot || frame.proseEdit || frame.compactEdit)) return null;
@@ -914,6 +940,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     const alternatives = frame.slot || frame.proseEdit || frame.compactEdit || compactAlternatives || (frames.length === 1 && frame.source.text.length <= 600
       && countLatticeWords(frame.source.text) <= 100);
     frame.choiceCount = !frame.retained && (frame.boundaryDraft || alternatives) ? 2 : 1;
+    if (frame.sentence) frame.choiceCount = 1;
     if (request.finalGroupDraft && !frame.boundaryDraft && !frame.slot && !frame.proseEdit && !frame.compactEdit) frame.choiceCount = 1;
     if (copyRepair && frame.compactEdit) frame.choiceCount = 1;
     if (request.singleGroupWording) {
@@ -981,6 +1008,10 @@ function replaceDraftPhrase(original, from, to, maximum) {
   const at = original.indexOf(from);
   if (at < 0 || original.indexOf(from, at + 1) >= 0 || !isLatticeWholePhraseRange(original, at, at + from.length)) return null;
   const before = original.slice(0, at), after = original.slice(at + from.length);
+  // A finished sentence cannot replace only the start of one and leave
+  // an uncapitalized source clause hanging after its new terminal mark.
+  if (/^[ \t]+\p{Ll}/u.test(after) && /[.!?]$/u.test(to.trimEnd())
+    && !latticeSentenceEndsAtAbbreviation(to) && !/[.!?]$/u.test(from.trimEnd())) return null;
   if (repeatsFixedEditContext(to, from, before, after)) return null;
   const wording = before + to + after;
   return wording.length <= maximum && isLatticeWholePhraseRange(wording, at, at + to.length) ? wording : null;
@@ -1064,7 +1095,7 @@ function expandFrameRepair(result, frames, previous) {
   if (!exactKeys(result, frames.map(frame => frame.id))) return {};
   const replacements = new Map();
   const availableAlternatives = [];
-  for (const { id, source, plan, slot, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
+  for (const { id, source, plan, slot, sentence, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
@@ -1124,6 +1155,8 @@ function expandFrameRepair(result, frames, previous) {
         || (slot && /[\r\n\u2028\u2029]/u.test(choice.wording))
         || typeof choice.coverage !== "string" || choice.coverage.length !== plan.atoms.length
         || /[^01]/u.test(choice.coverage)) return {};
+      if (sentence && (!/^\p{Lu}/u.test(choice.wording.trim()) || !/[.!?]$/u.test(choice.wording.trim())
+        || repeatsFixedEditContext(choice.wording, slot.editable, slot.before, slot.after))) continue;
       const candidate = { passageId: id, layer: plan.layer,
         text: slot ? realizeClause(slot, choice.wording, clauseEdit) : choice.wording,
         preservedAtomIds: plan.atoms.filter((_, i) => choice.coverage[i] === "1").map(atom => atom.id) };
@@ -1139,6 +1172,7 @@ function expandFrameRepair(result, frames, previous) {
     // During initial drafting, surface the writer's actual failed proposal
     // for bounded correction. A correction with no valid choice keeps its D14.
     if (rejectedWording !== undefined && !replacements.has(id)) return {};
+    if (!first) return {};
     if (!previous && !replacements.has(id)) replacements.set(id, first);
     const selected = replacements.get(id);
     if (selected && eligible.length > 1) availableAlternatives.push([rememberAlternatives, plan, selected, eligible.filter(p => p.text !== selected.text)]);
@@ -2862,6 +2896,8 @@ function rejectedStoppedToolSubtype(message, providerFinishReason, allowStoppedT
   return "message_shape";
 }
 
+const incompleteReviewObjects = new WeakSet();
+
 function parsedProviderContent(body, responseSize, toolName, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls, acceptStoppedReviewMetadata, requireMinimalVerificationContent, compatibleVerificationContent, observeQualificationEnvelopeShape, observeQualificationStrictMessageShape, observeQualificationOutputLimitShape, observeUsage) {
   let envelope;
   try {
@@ -3120,10 +3156,12 @@ function parsedProviderContent(body, responseSize, toolName, allowStoppedToolCon
   try {
     parsed = JSON.parse(content);
   } catch (error) {
+    const failure = providerError("provider_malformed_response", "The Lattice provider returned invalid structured content.", { cause: error });
+    if (requireMinimalVerificationContent && providerFinishReason === "stop" && content.trimStart().startsWith("{")) {
+      incompleteReviewObjects.add(failure);
+    }
     throw withProviderDiagnostic(
-      providerError("provider_malformed_response", "The Lattice provider returned invalid structured content.", {
-        cause: error,
-      }),
+      failure,
       {
         subtype: "content_json",
         finishReason: providerFinishReason,
@@ -3639,6 +3677,13 @@ export function createHuggingFaceLatticeAdapter({
         maximumResponseBytes,
       }, stage);
     } catch (error) {
+      // A syntactically incomplete object contains no review. Let the host
+      // use its existing correction for this group; it still requires a
+      // complete independent verdict. A refusal or invalid envelope stops.
+      if (stageName === "verification" && providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
+        && !request.protocolFeedback && incompleteReviewObjects.has(error) && budget.used < outboundCallLimit) {
+        return reviewPair ? [{}, {}] : {};
+      }
       throw withQualificationDiagnostic(
         error,
         stageName,

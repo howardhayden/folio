@@ -48,6 +48,11 @@ function suspectedSingleTokenAbbreviation(value) {
   return stem.length === 1 || COMMON_ABBREVIATION.test(stem);
 }
 
+export function latticeSentenceEndsAtAbbreviation(value) {
+  const token = value.trimEnd().split(/\s+/u).at(-1) ?? "";
+  return suspectedSingleTokenAbbreviation(token) || /(?:\p{L}\.){2,}$/u.test(token);
+}
+
 function suspectedAbbreviationChain(value) {
   const tokens = value.trim().split(/\s+/u);
   return tokens.length > 0 && tokens.every(suspectedSingleTokenAbbreviation);

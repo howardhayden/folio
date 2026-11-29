@@ -30,7 +30,7 @@ import { isClosedPriorVerificationRejection, getLatticeAnalysisRetentionDowngrad
 import { getLatticeAnalysisPassageRetentionDowngrade } from "../app/resume/lattice/analysisProvenance.js";
 import { hasInvalidLatticeBidiIsolates } from "../app/resume/lattice/inputPolicy.js";
 import { rememberLatticeVerificationMissingUnitError, withLatticeVerificationCorrection } from "../app/resume/lattice/verificationCorrection.js";
-import { deterministicBatchReview, latticeBoundaryChoiceCost } from "../app/resume/lattice/validators.js";
+import { deterministicBatchReview, deterministicDocumentReview, latticeBoundaryChoiceCost } from "../app/resume/lattice/validators.js";
 import {
   LATTICE_REJECTION_CATEGORIES,
   rejectedErrorDiagnostic,
@@ -2428,10 +2428,10 @@ test("short groups share one source-anchored clause edit per passage and use it 
   }
 });
 
-test("compact edits are judged after both sides of their source phrases are put back", async () => {
+test("compact edits of continuing clauses are judged after both sides of their source phrases are put back", async () => {
   const base = minimalVerificationRequest();
   const tail = "the spare lantern beside the steps at the back entrance";
-  const passages = ["The strap snapped, so they were stranded.", `Nora carried ${tail}.`, "Evan counted tickets."].map((text, i) => ({
+  const passages = ["the strap snapped, so they were stranded.", `she carried ${tail}.`, "Evan counted tickets."].map((text, i) => ({
     ...base.batch.passages[0], id: "p" + i, text, wordCount: text.split(" ").length,
   }));
   const batch = { ...base.batch, passages };
@@ -2439,14 +2439,14 @@ test("compact edits are judged after both sides of their source phrases are put 
   const plans = passages.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
     atoms: [{ ...base.analysis.passages[0].atoms[0], id: "a" + i, evidenceSpanIds: [sourceSpans[i].spans[0].id] }] }));
   const request = { ...base, batch, sourceSpans, analysis: { ...base.analysis, passages: plans }, candidate: undefined };
-  for (const failure of ["first-option", "both-result-clauses", "both-echoes"]) {
+  for (const failure of ["first-option", "both-result-clauses", "both-echoes", "short-terminal"]) {
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
       const body = JSON.parse(init.body);
       assert.equal(body.response_format.json_schema.schema.properties.p0.properties.options.maxItems, 2);
       const options = (first, second) => [first, second].map(wording => ({ wording, coverage: "1" }));
       return successfulProviderResponse({
         p0: { from: "so", options: options("leaving", failure === "both-result-clauses" ? "leaving" : "which meant") },
-        p1: { from: "carried", options: options(tail + ", Nora brought", failure === "both-echoes" ? "brought " + tail : "brought") },
+        p1: { from: "carried", options: options(failure === "short-terminal" ? "ran." : tail + ", Nora brought", failure === "both-echoes" ? "brought " + tail : "brought") },
         p2: { from: "counted", options: options("tallied", "tallied") },
       });
     } });
@@ -2461,10 +2461,64 @@ test("compact edits are judged after both sides of their source phrases are put 
       assert.deepEqual(findings.map(f => f.id), ["candidate-clause-syntax"]);
     } else {
       assert.deepEqual(findings, []);
-      assert.equal(draft.passages[0].text, "The strap snapped, which meant they were stranded.");
-      assert.equal(draft.passages[1].text, `Nora brought ${tail}.`);
+      assert.equal(draft.passages[0].text, "the strap snapped, which meant they were stranded.");
+      assert.equal(draft.passages[1].text, `she brought ${tail}.`);
     }
   }
+});
+
+test("a long prose draft changes a complete sentence and preserves both of its neighbors", async () => {
+  const first = "The bell rang.";
+  const editable = "Dr. Vale wound the loose rope around the cleat.";
+  const last = "The deck was empty.";
+  const text = [first, editable, last].join(" ");
+  const base = minimalVerificationRequest(text);
+  const source = { ...base.batch.passages[0], text };
+  const batch = { ...base.batch, passages: [source] };
+  const sourceSpans = latticeSourceSpansForBatch(batch);
+  const atom = base.analysis.passages[0].atoms[0];
+  const plan = { ...base.analysis.passages[0], atoms: [atom, { ...atom, id: "a2" }] };
+  const request = { ...base, batch, sourceSpans, analysis: { ...base.analysis, passages: [plan] }, candidate: undefined };
+  for (const wording of ["Around the cleat, Dr. Vale wound the loose rope.", "the loose rope", "The loose rope"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const data = inertModelPayload(JSON.parse(init.body));
+      assert.deepEqual(data.sentenceEdits, [source.id]);
+      assert.deepEqual(data.frames[0].slice(2, 5), [first + " ", editable, " " + last]);
+      return successfulProviderResponse({ [source.id]: [{ wording, coverage: "11" }] });
+    } });
+    const draft = await adapter.generate(request);
+    assert.equal(adapter.completionCapacity().used, 1);
+    if (wording.endsWith(".")) assert.equal(draft.passages[0].text, [first, wording, last].join(" "));
+    else assert.deepEqual(draft, {});
+  }
+});
+
+test("complete prose rejects a stranded second predicate or a newly doubled article", () => {
+  const source = "They folded it under the flap and carried the parcel downstairs.";
+  const broken = (before, after) => deterministicDocumentReview(before, after).some(f => f.id === "candidate-clause-syntax");
+  assert.equal(broken(source, "Tucking it under the flap and carried the parcel downstairs."), true);
+  assert.equal(broken(source, "Tucking it under the flap, they carried the parcel downstairs."), false);
+  assert.equal(broken("She thought it hurt and left a bruise.", "Touching it hurt and left a bruise."), false);
+  assert.equal(broken("They fitted another seal.", "They fitted a an extra seal."), true);
+  assert.equal(broken("They called option A an improvement.", "They deemed option A an improvement."), false);
+  assert.equal(broken("They judged a to be an improvement.", "They called a an improvement."), false);
+  assert.equal(broken("She challenged the assumption.", "She challenged an a priori assumption."), false);
+});
+
+test("only an unfinished structured long review reaches the existing host correction", async () => {
+  const base = minimalVerificationRequest();
+  const response = content => providerChoiceResponse({ finish_reason: "stop", message: { role: "assistant", content } });
+  const adapterFor = (limit, content, outboundCallLimit = limit) => createHuggingFaceLatticeAdapter({
+    token: "fixture", providerCallLimit: limit, outboundCallLimit, fetchImpl: async () => response(content),
+  });
+  const invalid = error => error.code === "provider_malformed_response";
+  const long = adapterFor(64, '{"p":');
+  assert.deepEqual(await long.verify(base), {});
+  assert.equal(long.completionCapacity().used, 1);
+  await assert.rejects(long.verify({ ...base, protocolFeedback: { stage: "verification", attempt: 2 } }), invalid);
+  await assert.rejects(adapterFor(32, '{"p":').verify(base), invalid);
+  await assert.rejects(adapterFor(64, "I cannot review it.").verify(base), invalid);
+  await assert.rejects(adapterFor(64, '{"p":', 1).verify(base), invalid);
 });
 
 test("compact alternatives retain a stated subject on a tie and still admit an unambiguous pronoun", async () => {
