@@ -16,6 +16,8 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 On November 29, the serving release translated a new 692-word narrative and certified a 675-word essay as already suitable. Both completed independent review with zero findings. The essay exposed a planning error: packing 11 groups into six dropped it to the standard allowance. The same release rejected a 698-word narrative in 41 short paragraphs with HTTP 413 before inference. Its 11 review groups fit the long-job allowance. The corrected planner uses that allowance when it packs the text.
 
+In staging, 675- and 680-word passages earned document certification. A 698-word narrative stopped at independent review after 18 calls. The reviewer instructions now distinguish a language it cannot assess from a missing commitment or a mismatch in register. The [rollout record](https://github.com/howardhayden/folio/pull/298) reports the production check on the previously rejected layout.
+
 **The site owner accepts intermittent refusals and imperfect wording for this demonstrator.** Use a non-sensitive passage you are entitled to share, then compare the result with your original before relying on it. Typing stays local until you confirm external processing. Hugging Face routes the passage through OpenRouter to DeepInfra for drafting and CoreWeave for review. hah.dev keeps no copy of your passage or result. The external services apply their own processing and retention terms.
 
 **The owner limits the work a visitor can initiate.** Ordinary production admits 30 transformations globally per UTC day and 3 per cooperating browser cookie jar per UTC day. The application allows up to 32 provider calls for a standard request and 64 for a qualifying long request. The approved application ceiling across 30 qualifying admissions is 1,920 calls. The deployed edge permits 50 outbound calls per long job, or up to 1,500 across the 30 ordinary admissions. The November 23 usage reset allowed additional work on that date. A later service check took 8.49 seconds and five calls, with an estimated token cost of about $0.0062 for that passage. The budget limits work, and the bill depends on actual tokens and rates.
@@ -75,7 +77,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `b6176a72040b506432d3c836690b433090daa3d66c2013d5c4c09f6d665e935f`
+**Qualified source-set SHA-256:** `2ae6510bafd21fab2d88347aeb1be72b83562cbf4a31b4811826ba241580145a`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -115,7 +117,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `b6176a72040b506432d3c836690b433090daa3d66c2013d5c4c09f6d665e935f`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-long-prose-reliability-source-digests.json) covers all 267 paths. It lists 55 differences and contains file names and hashes.
+The current fingerprint is `2ae6510bafd21fab2d88347aeb1be72b83562cbf4a31b4811826ba241580145a`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-long-prose-reliability-source-digests.json) covers all 267 paths. It lists 55 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

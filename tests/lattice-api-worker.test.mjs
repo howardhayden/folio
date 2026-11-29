@@ -2474,6 +2474,7 @@ test("paired reviewer replies bind each verdict and evidence to its own group an
       const body = JSON.parse(init.body);
       assert.equal(body.max_tokens, 2048);
       assert.equal(body.response_format.json_schema.name, "lattice_paired_named_register_v1");
+      assert.match(body.messages[0].content, /In g and f, 0 means passed and 1 means failed/u);
       const payload = inertModelPayload(body);
       assert.deepEqual(Object.keys(payload), [first.batch.id, second.batch.id]);
       assert.equal(payload[second.batch.id].batchId, second.batch.id);
@@ -2957,6 +2958,7 @@ test("688-word narrative fits the production Worker, strict provider adapters an
         assert.deepEqual(body.response_format.json_schema.schema.required, ["g", "p", "i", "d"]);
         assert.deepEqual(payload.wireLayout.rootFields, ["g", "p", "i", "d"]);
         assert.match(body.messages[0].content, /record any issues, then derive the verdict/u);
+        assert.match(body.messages[0].content, /languageSupported failure bit when you cannot reliably assess the language/u);
         assert.match(body.messages[0].content, /narrated action alone is not an instruction/u);
         const p = Object.fromEntries(payload.analysisClaims[1].map((plan, i) => {
           const group = payload.sourcePassages[i];
