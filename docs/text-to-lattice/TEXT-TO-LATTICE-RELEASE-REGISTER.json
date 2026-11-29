@@ -1274,7 +1274,7 @@
       "date": "2026-11-29",
       "environment": "regular Firefox on the ordinary production site",
       "baselineCommit": "b4f64866a372009b51a812b6e548db52a0fc61a4",
-      "record": "https://github.com/howardhayden/folio/pulls?q=is%3Apr+head%3Acodex%2Flive-firefox-sentence-quality",
+      "record": "https://github.com/howardhayden/folio/pull/300",
       "observations": [
         {
           "words": 692,
@@ -1359,7 +1359,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "6aff002bae4cd7a261afa648c6f7771f894b2d717a3d31f4bf314b3d1d7543d1",
+    "qualificationDossierSha256": "da9131c3a7b6de14cf005f580d45c86580fe7d8d23130384ac93ed1524408ec3",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
