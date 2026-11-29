@@ -14,7 +14,7 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
-The long-passage reviewer now compares local wording changes with the complete sentences. An isolated reproduction returned a translation that left a pronoun ambiguous and lost a physical detail. The writer now favors explicit participants, and the reviewer checks whether the rewrite preserves the relationship the source actually states. [Live Firefox follow-up](https://github.com/howardhayden/folio/pulls?q=is%3Apr+head%3Acodex%2Fpreserve-explicit-meaning).
+The long-passage reviewer now compares local wording changes with the complete sentences. An isolated reproduction returned a translation that left a pronoun ambiguous and lost a physical detail. The writer now favors explicit participants, and the reviewer checks whether the rewrite preserves the relationship the source actually states. [Live Firefox follow-up](https://github.com/howardhayden/folio/pull/301).
 
 A production Firefox check found that a completed translation could break a sentence or repeat a clause. One source of broken structure was a work-unit boundary inside a noun phrase. The planner now prefers nearby clause boundaries, and the writer and reviewer check each edit in its full sentence.
 

@@ -1329,7 +1329,7 @@
           "lost-physical-detail"
         ]
       },
-      "record": "https://github.com/howardhayden/folio/pulls?q=is%3Apr+head%3Acodex%2Fpreserve-explicit-meaning"
+      "record": "https://github.com/howardhayden/folio/pull/301"
     },
     "explicitMeaningSourceComparison": {
       "path": "docs/release-evidence/text-to-lattice/nov29-explicit-meaning-source-digests.json",
@@ -1380,7 +1380,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "7e1667281b522afbca3384efdb5527c76b1dda49954560d902b8e329addf2f54",
+    "qualificationDossierSha256": "4794a4ca91b768cc95658f2ed39cc3b05fbc206bac99b97c33f16f5f4dc96abb",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
