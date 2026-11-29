@@ -822,6 +822,7 @@ test("final boundary repair accumulates single-word edits and withholds a partia
     const adapter = scriptedAdapter({
       generate: misplaced,
       repair(r) {
+        assert.ok(r.documentBoundaryRepairPassageIds, "already accepted groups keep their full drafts");
         if (!r.compactBoundaryRepair) return misplaced(r);
         assert.equal(r.documentBoundaryMoves.length, 1);
         const [[word, from, to]] = r.documentBoundaryMoves;
@@ -854,7 +855,7 @@ test("a corrected final assembly receives a real verdict for every changed or pr
   const [home, unverified, destination] = plan.batches;
   const word = home.passages[0].text.split(" ")[0];
   for (const scenario of ["fixed", "still-moved", "invalid-review", "negative-review", "reserved"]) {
-    let earlierRechecks = 0, certificates = 0;
+    let reviewedAllGroups = false, certificates = 0;
     const finalGroups = [];
     const misplaced = r => {
       const candidate = rawCandidate(r);
@@ -864,13 +865,13 @@ test("a corrected final assembly receives a real verdict for every changed or pr
     const adapter = scriptedAdapter({
       generate: misplaced,
       repair(r) {
-        if (earlierRechecks && r.documentBoundaryRepairPassageIds && scenario !== "still-moved") return rawCandidate(r);
+        if (r.compactBoundaryRepair && scenario !== "still-moved") return rawCandidate(r);
         return misplaced(r);
       },
       verify(r) {
         if (r.documentFindings.length) {
           if (r.batch === unverified) return {};
-          if (r.verification) earlierRechecks++;
+          if (r.batch === plan.batches.at(-1)) reviewedAllGroups = true;
           return rawVerification(r);
         }
         finalGroups.push(r.batch.id);
@@ -880,7 +881,7 @@ test("a corrected final assembly receives a real verdict for every changed or pr
       },
       certify() { certificates++; },
     });
-    adapter.completionCapacity = () => ({ remaining: earlierRechecks && scenario === "reserved" ? 6 : 35 });
+    adapter.completionCapacity = () => ({ remaining: reviewedAllGroups && scenario === "reserved" ? 6 : 35 });
     const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64, allowClarification: false });
     const fresh = !["still-moved", "reserved"].includes(scenario);
     assert.deepEqual(finalGroups.sort(), fresh ? [destination.id, unverified.id].sort() : [], scenario);
@@ -1337,6 +1338,45 @@ test("the extended planner repairs an explicit missing unit and still rechecks i
     assert.equal(repairs, Number(!needsAccounting), scenario);
     assert.equal(certificates, Number(scenario !== "repeated"));
     assert.equal(result.status, scenario === "repeated" ? "unable-to-attempt" : "translated", scenario);
+  }
+});
+
+test("an isolated omission keeps its own repair scope when another group has a word on the wrong line", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const [home, unrelated, destination] = plan.batches;
+  const moved = home.passages[0].text.split(" ")[0];
+  for (const target of [unrelated, destination]) {
+    let sawLocalScope = false, reviewed = false;
+    const candidate = request => {
+      const draft = rawCandidate(request);
+      if (request.batch === destination) draft.passages[0].text += " " + moved;
+      return draft;
+    };
+    const adapter = scriptedAdapter({
+      generate: candidate,
+      verify(request) {
+        const review = rawVerification(request);
+        if (request.batch === target && !reviewed) {
+          reviewed = true;
+          const row = review.passages[0];
+          row.missingAtomIds = [row.checkedAtomIds.pop()];
+        }
+        return review;
+      },
+      repair(request) {
+        if (request.documentBoundaryRepairPassageIds) return candidate(request);
+        if (request.batch === target) {
+          assert.deepEqual(request.localizedMeaningIds, target === unrelated ? [target.passages[0].id] : []);
+          sawLocalScope = true;
+        }
+        return candidate(request);
+      },
+    });
+    adapter.completionCapacity = () => ({ remaining: 35 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    assert.ok(sawLocalScope);
+    assert.equal(result.status, "unable-to-attempt", "a word still crosses a line");
   }
 });
 
