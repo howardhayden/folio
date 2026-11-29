@@ -2057,11 +2057,11 @@ test("active deployment selection binds the deploy JSONL before and after unchan
   assert.ok(!after.includes("--preceding-"), "no post-probe settling or provider retry");
 });
 
-test("the reviewed résumé search publication builds Pages without starting a service or held rollback", async () => {
+test("the reviewed provider documentation publication builds Pages without starting a service or held rollback", async () => {
   const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
-  context.github.event.before = "8ef65aff65c5c722db61820aa89407de63172454";
-  context.github.event.head_commit.message = "Publish résumé search [resume-search-170]";
+  context.github.event.before = "f4c89211cf3e3adf491ad00b32ea1c7fc4cb4bac";
+  context.github.event.head_commit.message = "Publish provider documentation [provider-docs]";
   context.needs["publication-boundary"].outputs.documentation_only = "true";
   assert.equal(workflowJobGuard(workflow, "deploy_text_to_lattice_services", context), false);
   assert.equal(workflowJobGuard(workflow, "deploy", context), true);
