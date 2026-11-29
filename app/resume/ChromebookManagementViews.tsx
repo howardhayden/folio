@@ -298,8 +298,8 @@ function ReconciliationMatrixView({
             <td>{actionPath.physicalEvidence}</td>
           </tr>
           <tr>
-            <th scope="row">Sierra ILS</th>
-            <td>{actionPath.sierraEvidence}</td>
+            <th scope="row">LMS</th>
+            <td>{actionPath.lmsEvidence}</td>
           </tr>
           <tr>
             <th scope="row">Endpoint context</th>

@@ -39,15 +39,18 @@ test("models every operating condition as evidence to ordered action and outcome
   assert.deepEqual(overdue.activeDomains, ["return-timing", "endpoint-control"]);
   assert.deepEqual(late.activeDomains, ["return-timing", "endpoint-control", "return-assurance"]);
   for (const path of chromebookActionPaths) {
-    for (const field of ["condition", "physicalEvidence", "sierraEvidence", "endpointEvidence", "interpretation", "outcome"]) {
+    for (const field of ["condition", "physicalEvidence", "lmsEvidence", "endpointEvidence", "interpretation", "outcome"]) {
       assert.ok(path[field].trim(), `${path.id} exposes ${field}`);
     }
   }
 
-  assert.match(chromebookStateFlows["normal-return"].diagram, /SIERRA ILS[\s\S]*GOOGLE ADMIN[\s\S]*WIPE[\s\S]*VERIFY[\s\S]*DEVICE WIPED AND VERIFIED/u);
+  assert.match(chromebookStateFlows["normal-return"].diagram, /LMS[\s\S]*GOOGLE ADMIN[\s\S]*WIPE[\s\S]*VERIFY[\s\S]*DEVICE WIPED AND VERIFIED/u);
   assert.match(chromebookStateFlows["overdue-unreturned"].diagram, /NOT TURNED IN FOR TOO LONG[\s\S]*LOCK[\s\S]*LOCKED PENDING PHYSICAL RETURN/u);
   assert.match(chromebookStateFlows["late-return"].diagram, /LOCKED WHILE STILL OUT[\s\S]*TURNED IN AFTER BEING OUT TOO LONG[\s\S]*UNLOCK[\s\S]*WIPE[\s\S]*VERIFY/u);
-  for (const { diagram } of Object.values(chromebookStateFlows)) {
+  for (const { diagram, description } of Object.values(chromebookStateFlows)) {
+    assert.match(diagram, /\bLMS\b/u);
+    assert.match(description, /\bLMS\b/u);
+    assert.doesNotMatch(diagram + description, /Sierra|\bILS\b/iu);
     assert.ok(Math.max(...diagram.split("\n").map((line) => line.length)) <= 36, "the colored-text flow fits a phone at a readable size without horizontal panning");
   }
   assert.match(component, /export function TerminalStateDiagram/u);
@@ -245,10 +248,10 @@ test("shows one selected reconciliation case instead of a six-column scenario du
   const component = await readSource("../app/resume/ChromebookManagementViews.tsx");
   assert.match(component, /function ReconciliationMatrixView[\s\S]*?find\(\(\{ id \}\) => id === conditionId\)/u);
   assert.match(component, /<table className="chromebook-evidence-table">/u);
-  for (const heading of ["Physical evidence", "Sierra ILS", "Endpoint context", "Interpretation", "Action sequence", "Operational result"]) {
+  for (const heading of ["Physical evidence", "LMS", "Endpoint context", "Interpretation", "Action sequence", "Operational result"]) {
     assert.match(component, new RegExp(`<th scope="row">${heading}<\\/th>`, "u"));
   }
-  assert.match(component, /\{actionPath\.physicalEvidence\}[\s\S]*?\{actionPath\.sierraEvidence\}[\s\S]*?\{actionPath\.endpointEvidence\}/u);
+  assert.match(component, /\{actionPath\.physicalEvidence\}[\s\S]*?\{actionPath\.lmsEvidence\}[\s\S]*?\{actionPath\.endpointEvidence\}/u);
   assert.match(component, /chromebook-matrix-action teaching-manifest-entry--\$\{actionPath\.tone\}[\s\S]*?<ActionSequence value=\{actionPath\.actions\.join\(" → "\)\}/u);
   assert.doesNotMatch(component, /chromebookActionPaths\.map[\s\S]*?<tr/u, "all scenarios are not rendered as adjacent matrix rows");
   assert.match(component, /Every physical return proceeds through <ReadableSequence value="Wipe → Verify" \/>/u);
@@ -259,7 +262,7 @@ test("renders one vertical blueprint while retaining the full late-return except
   assert.deepEqual(chromebookServiceBlueprints["normal-return"].map(({ lane }) => lane), [
     "Trigger",
     "Physical custody",
-    "Sierra ILS evidence",
+    "LMS evidence",
     "Endpoint context",
     "Interpretation",
     "Action sequence",

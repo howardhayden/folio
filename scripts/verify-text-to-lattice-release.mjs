@@ -913,7 +913,7 @@ const sourceCarryCapture = Object.freeze({
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/nov29-provider-docs-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/nov29-chromebook-lms-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -921,12 +921,12 @@ const sourceCarryEditorialPage = Object.freeze({
   afterSha256: "514d83852ce23b99961457fb33ee63d518383aab24c6ce495228aa37023a1b34",
 });
 const approvedPublicationFiles = Object.freeze({
-  ".github/workflows/pages.yml": { before: "c23120677b068f817ad2a1261e76db63bc3ac0013d2e7426d46d7cf0b52792fd", after: "60f381d574f3d64ed2b3822f31f60407fd7686582ccb673757d2fdb07add07ca" },
+  ".github/workflows/pages.yml": { before: "c23120677b068f817ad2a1261e76db63bc3ac0013d2e7426d46d7cf0b52792fd", after: "8c429853bf85f684eef09f8bfa306e86fc7425f423cb1c1efebd261dfad0004b" },
   "app/content/projectDocuments.js": { before: "261c3150e2b68cc0c6944da91c29dca26544ec73126de52dbff195ed6a9c7251", after: "a7e92316b513757b6a19ece0fbc2fd4390e08d3c8766edc146c61184e4d21ca3" },
   "app/projects/[slug]/page.tsx": { before: "d9c197e75d35c3522104367272ab426f8c9bdec2253b7a619eecd2a47f4abf62", after: "43ab6d037e0c9eb5609ce5c17b0a4bbfdbd6a58689fc478f5b3b64f5464d268a" },
   "app/semantic/portfolio.js": { before: "7fcc144c8b57b75973b78ce43c9a407ac85d941d0ed8271c4e94b82c7195ffe6", after: "8506fd4f7d49f5b6ab672b5ba00265c39774c4e71ff035fee70beaa82462380c" },
   "scripts/docs/build-text-to-lattice-documentation.mjs": { before: "69908da7315c7d07500b18196cfe76912d3c58560510aec7a3b3a1474f810afc", after: "a16b05ab3b2caddfaab4dafc4d4146c7c6e0966a2fdd761e6c42158c0fe9d8a2" },
-  "tests/lattice-deployment-workflow.test.mjs": { before: "3ff5d963b27488cac81ca7689636755ec9a6774dc8510387d688328fec541089", after: "e6ad71632be97db47ccd4d4f7699826c33cb23ad9b2521a586164b20807bd59a" },
+  "tests/lattice-deployment-workflow.test.mjs": { before: "3ff5d963b27488cac81ca7689636755ec9a6774dc8510387d688328fec541089", after: "1f90de620083ae4ebc04826006faaf84c934fad5257c6235a9551b105b488f4b" },
   "app/resume/ProjectDescriptionDisclosure.tsx": { before: "5e75a6ab95b261ea2ff77c5012998f618126de1c59456acde2310b663b174e89", after: "cef3f61fa66e2ceeb91cb61f8d236751c9d6f2e4688062bb496741110541d832" },
   "app/resume/ResumeProjects.tsx": { before: "42b88aa9be93601a305f266f2948722f401dc17d712293fee6e6ea78bffa7db4", after: "2b952acfbedcaa5ca6eae5b4114a7b7f8e77420bca4f3ed62757e4cb50579684" },
   "app/globals.css": { before: "c92afb6efeb29bdbb96462810cc458137e9ced07d89aab7023f07f701c55663f", after: "cefefec324c8ad824e125be7d465ce9ebbf3e645bc95e5a8754cb84de742f7b1" },
@@ -955,7 +955,7 @@ const approvedPublicationFiles = Object.freeze({
   "app/resume/lattice/promptContract.js": { before: "3f6d97345b7239ab28ab2a9c88d6063bde1fcf8a9689d786e3c58e0a54577525", after: "28687dc12a21757b0059c7d463019428d0008c01a3f7ea93e707c4bb89e2b00c" },
   "app/resume/lattice/regenerationContext.js": { before: "000181ce30f4a44ff44a18cbaeb4f95674a2363241e35054b4a253794cc014fd", after: "02684fc4acd89396ae89d1f6c46d7c5d758ea5291396aa17b0a65d96ffce6a09" },
   "THIRD_PARTY_NOTICES.md": { before: "adcf64ae5a593ec15ec9be7c9287eba6d618541f8572e8b503e460838e2a288b", after: "41e3de3f20eeceed331ba02f33cf2bf12a5f120b8f02d44fdb09f42adc4d3cf6" },
-  "app/resume/projects.js": { before: "67c1dc2c78fa4da256a805737ef857e7696e605f0d99d768539a2dedef2b0554", after: "ab6cf78a55cbd7fc966f5e7716ad95ac1babc91e3850dc4b41ed1ea6b4a01a73" },
+  "app/resume/projects.js": { before: "67c1dc2c78fa4da256a805737ef857e7696e605f0d99d768539a2dedef2b0554", after: "5a2e02614adadd9a8ce6c764fb045f0ff0fb77e98952b73afd7ae3f91852f9f6" },
   "scripts/text-to-lattice-qualification-usage.mjs": { before: "e3f6b991a6d13078d32ef16e7c5dab0277ecd78b412e6e6cfca83933bfcbe18b", after: "fdb0376c0955ee02e9f070042791805ae61a4ce25d187cd3e72b9f89bbbb9a41" },
   "tests/build-output-hygiene.test.mjs": { before: "bf2300a8ce5e340bcd22a6c85a2e1ebcae8cae5fa482a96873d12d897fdea6d2", after: "f615b48c100388bce39367f8864d29746d2e55a8d0c62b9fe8547085405d6a63" },
   "tests/lattice-qualification-usage-evidence.test.mjs": { before: "3bce30a1156371af248bdc1a959b449f38781b93dddce3b693b88bee64709c27", after: "aed68b3f98a8537719f817b733d3c9c964d06c2dce5a17270d53a57e763dcfea" },
@@ -968,7 +968,10 @@ const approvedPublicationFiles = Object.freeze({
   "app/resume/ResumeSearch.tsx": { before: "d63453a7b2d4e100549bc446dcf55133b511d576862f97fb352d652ff6b2191c", after: "d2607ff2ced7bd5cefd0192881eb1683131de4766144dc5cd7e31c14d7dbed4b" },
   "app/resume/resumeSearchOntology.ts": { before: "15d142919ebdb415b8cc34ccb0f15ff9beef8edd057baf6ee404036abc8701ee", after: "33725a5b779337fb16cfa0aa4a3f095f3579eebdc415dacd910c0740f9f2a254" },
   "tests/rendered-html.test.mjs": { before: "12474e5cb2191d995a616cd111f991d7dc28393151bbecdfd0ec775294568911", after: "b1987308e4421f8ead5738c5a16ec3564387fd2b21de6e0bed335c8193af3cc1" },
-  "tests/resume-search.test.mjs": { before: "29f4b7f9440e4c9b01ffef8b82a575f505c87a1a0d1ebffd9a1e68ce3d5e717d", after: "a5cb851e71fe7968ce486bd0c5679a0729d5ddef8d0298001580b9cb82e41091" },
+  "tests/resume-search.test.mjs": { before: "29f4b7f9440e4c9b01ffef8b82a575f505c87a1a0d1ebffd9a1e68ce3d5e717d", after: "76f3ebbe4372fc2c51fc266b676c47db74344149fdb5a413dd5682f379fc6af4" },
+  "app/resume/ChromebookManagementViews.tsx": { before: "25f0b0a5d3348f994f6f55cd2be18d55dc9e801030775d1a5dce0ed64ff5f3c4", after: "6962a604b1b0bf62e6b291bc9f881a58b28b4038a833270edb023d2ad037e40f" },
+  "app/resume/chromebookManagementViewData.js": { before: "45dc809d7af8c1b4e79875c360b61ff8e9089eda73475f7a636217c60d8ee418", after: "6bd700fb14b9b4fc87a33074d57ba0d2a8e0422e20dbabeffa391d89bff7b500" },
+  "tests/chromebook-management-modal.test.mjs": { before: "f85ac88943a24bbd278d123a14962c14a126454291ae1a018ce796b47629a8a2", after: "c0ebcdd7fe22942a75839cf83f4c36402315a995e76ce45f9f04d7d7557a85a3" },
 });
 const sourceCarryExceptions = Object.freeze({
   [sourceCarryEditorialPage.path]: sourceCarryEditorialPage.beforeSha256,
@@ -989,7 +992,7 @@ function approvedSourceCarry(register) {
   const carry = register?.authority?.browserEvidenceSourceCarry;
   const record = register?.authority?.browserEvidence;
   return carry?.format === "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    && carry.authorization === "owner-approved-provider-docs-existing-evidence-20261129"
+    && carry.authorization === "owner-approved-chromebook-lms-existing-evidence-20261129"
     && carry.capturedCommit === sourceCarryCapture.commit && record?.deployedCommit === carry.capturedCommit
     && carry.capturedSourceSetSha256 === sourceCarryCapture.source && record.qualifiedSourceSetSha256 === carry.capturedSourceSetSha256
     && carry.evidenceId === sourceCarryCapture.evidenceId && record.evidenceId === carry.evidenceId
@@ -1037,7 +1040,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
     ["format", "authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256", "proof"],
     "authority.browserEvidenceSourceCarry");
   if (carry.format !== "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    || carry.authorization !== "owner-approved-provider-docs-existing-evidence-20261129"
+    || carry.authorization !== "owner-approved-chromebook-lms-existing-evidence-20261129"
     || carry.capturedCommit !== sourceCarryCapture.commit || record.deployedCommit !== carry.capturedCommit
     || carry.capturedSourceSetSha256 !== sourceCarryCapture.source || record.qualifiedSourceSetSha256 !== carry.capturedSourceSetSha256
     || carry.evidenceId !== sourceCarryCapture.evidenceId || record.evidenceId !== carry.evidenceId

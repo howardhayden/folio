@@ -78,9 +78,9 @@ jobs:
       qualified_source_set_sha256: ${{ steps.release-state.outputs.qualified_source_set_sha256 }}
     steps:
       - id: editorial
-        name: Identify the reviewed provider documentation publication
+        name: Identify the reviewed Chromebook diagram publication
         env:
-          SELECTED: ${{ github.event_name == 'push' && github.event.before == 'f4c89211cf3e3adf491ad00b32ea1c7fc4cb4bac' && contains(github.event.head_commit.message, '[provider-docs]') }}
+          SELECTED: ${{ github.event_name == 'push' && github.event.before == '9eb7fa49fbe48670ce1c23b84df388715c2ceae3' && contains(github.event.head_commit.message, '[chromebook-lms]') }}
           LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
         run: |
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
@@ -97,34 +97,26 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { execFileSync } from "node:child_process";
-          const baseline = "f4c89211cf3e3adf491ad00b32ea1c7fc4cb4bac";
+          const baseline = "9eb7fa49fbe48670ce1c23b84df388715c2ceae3";
           const head = process.env.GITHUB_SHA;
           const paths = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", baseline, head], { encoding: "utf8" }).split("\0").filter(Boolean);
           const allowed = new Set([
             ".github/workflows/pages.yml",
-            "docs/release-evidence/text-to-lattice/nov29-provider-docs-source-digests.json",
-            "docs/text-to-lattice/LATTICE-CONCEPT-MAP.md",
-            "docs/text-to-lattice/LATTICE-DOCUMENTATION-ATLAS.json",
+            "app/resume/ChromebookManagementViews.tsx",
+            "app/resume/chromebookManagementViewData.js",
+            "app/resume/projects.js",
+            "docs/release-evidence/text-to-lattice/nov29-chromebook-lms-source-digests.json",
             "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
             "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
-            "docs/text-to-lattice/TEXT-TO-LATTICE-SECURITY-MODEL.md",
-            "docs/text-to-lattice/TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md",
-            "public/documentation/text-to-lattice/LATTICE-CONCEPT-MAP.md",
             "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
             "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
-            "public/documentation/text-to-lattice/TEXT-TO-LATTICE-SECURITY-MODEL.md",
-            "public/documentation/text-to-lattice/TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md",
             "public/documentation/text-to-lattice/artifact-manifest.json",
-            "public/documentation/text-to-lattice/documentation-atlas.json",
-            "public/documentation/text-to-lattice/lattice-concept-map.html",
-            "public/documentation/text-to-lattice/text-to-lattice-security-model.html",
-            "public/documentation/text-to-lattice/text-to-lattice-service-blueprint.html",
-            "scripts/docs/build-text-to-lattice-documentation.mjs",
             "scripts/verify-text-to-lattice-release.mjs",
+            "tests/chromebook-management-modal.test.mjs",
             "tests/lattice-deployment-workflow.test.mjs",
-            "tests/lattice-documentation.test.mjs",
+            "tests/resume-search.test.mjs",
           ]);
-          if (!paths.length || paths.some((path) => !allowed.has(path))) throw new Error("The provider documentation publication includes unapproved files.");
+          if (!paths.length || paths.some((path) => !allowed.has(path))) throw new Error("The Chromebook diagram publication includes unapproved files.");
           NODE
       - id: release-state
         name: Read Text to Lattice publication boundary
@@ -1203,8 +1195,8 @@ jobs:
       !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
       !(
         github.event_name == 'push' &&
-        github.event.before == 'f4c89211cf3e3adf491ad00b32ea1c7fc4cb4bac' &&
-        contains(github.event.head_commit.message, '[provider-docs]')
+        github.event.before == '9eb7fa49fbe48670ce1c23b84df388715c2ceae3' &&
+        contains(github.event.head_commit.message, '[chromebook-lms]')
       ) &&
       (
         (

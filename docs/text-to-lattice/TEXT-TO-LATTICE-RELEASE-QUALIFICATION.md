@@ -73,7 +73,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `c8a33a147cd75645d33411fb2ffbc9efab69f953e252f6eecd049d1874aa7fc3`
+**Qualified source-set SHA-256:** `d4d2003858c4bf36f4a0fff4a0f5b4bb37e5a1719048188475d65b12dc949335`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -105,11 +105,13 @@ These are the register’s current capability values, including the exact reques
 
 ### Current-to-captured source comparison
 
+This portfolio publication changes the Chromebook Management diagram label. The Text to Lattice Worker, converter and browser submission code match the preceding production release.
+
 This documentation publication moves the dated provider wording into the release register. The Worker, converter and browser submission code match the preceding production release.
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. The converter and both Workers match release 850 byte for byte.
 
-The current fingerprint is `c8a33a147cd75645d33411fb2ffbc9efab69f953e252f6eecd049d1874aa7fc3`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-provider-docs-source-digests.json) covers all 267 paths. It lists 52 differences and contains file names and hashes.
+The current fingerprint is `d4d2003858c4bf36f4a0fff4a0f5b4bb37e5a1719048188475d65b12dc949335`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-chromebook-lms-source-digests.json) covers all 267 paths. It lists 55 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
