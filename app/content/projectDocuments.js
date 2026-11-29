@@ -1,5 +1,11 @@
+import {
+  LATTICE_EDGE_EXTERNAL_CALL_LIMIT,
+  LATTICE_LONG_JOB_POLICY,
+  LATTICE_PROVIDER_CALL_LIMIT,
+} from "../resume/lattice/remoteProtocol.js";
+
 export const PROJECT_DOCUMENTS_VERSION = "hah-portfolio-project-documents.v3";
-export const PROJECT_DOCUMENTS_UPDATED = "2026-11-23";
+export const PROJECT_DOCUMENTS_UPDATED = "2026-11-29";
 
 const documentationRoot = "https://hah.dev/documentation/text-to-lattice/";
 
@@ -165,9 +171,9 @@ export const latticeReadingGuide = {
     },
     {
       id: "admission-and-consent", subject: "text-to-lattice-api", title: "Consent and admission bound each submission",
-      observation: "Typing stays local until the visitor confirms external processing. The API validates the request before inference. Edge requests share a named Durable Object. It reserves both daily allowances in one transaction and stores counts and opaque browser identifiers. Ordinary service permits 30 admissions globally and three per cooperating browser cookie jar per UTC day. Each admission allows up to 32 logical provider calls. Cloudflare meters edge usage separately from model inference. External providers apply their own processing terms.",
+      observation: `Typing stays local until the visitor confirms external processing. A shared Durable Object admits up to 30 jobs globally and three per cooperating browser cookie jar per UTC day. It reserves both allowances in one transaction and stores counts and opaque browser identifiers. Standard jobs allow up to ${LATTICE_PROVIDER_CALL_LIMIT} logical provider calls. A qualifying long job of at least ${LATTICE_LONG_JOB_POLICY.minimumWords} words and ${LATTICE_LONG_JOB_POLICY.minimumBatches} planned groups allows up to ${LATTICE_LONG_JOB_POLICY.providerCallLimit} at the application level. This deployment can make at most ${LATTICE_EDGE_EXTERNAL_CALL_LIMIT} outbound provider calls per job. External providers apply their own processing terms.`,
       kind: "policy-and-implementation",
-      sources: [{ label: "API contract and processing terms", url: "https://hah.dev/projects/lattice/text-to-lattice/" }, { label: "How every edge request reaches the same quota object", url: serviceSource + "workers/text-to-lattice-api/capacityClient.js#L43-L71" }, { label: "Transactional quota ledger", url: serviceSource + "workers/text-to-lattice-api/capacityGate.js#L29-L76" }, { label: "Admission before provider work, including a failed ledger", url: serviceSource + "tests/lattice-api-worker.test.mjs#L8334-L8424" }, { label: "Production admission policy", url: serviceSource + "workers/text-to-lattice-api/capacityPolicy.js" }, { label: "Consent boundary", url: documentationRoot + "text-to-lattice-security-model.html#sec-01" }, { label: "Cloudflare Workers pricing", url: "https://developers.cloudflare.com/workers/platform/pricing/" }],
+      sources: [{ label: "Current application and deployment limits", url: documentationRoot + "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md" }, { label: "API contract and processing terms", url: "https://hah.dev/projects/lattice/text-to-lattice/" }, { label: "How every edge request reaches the same quota object", url: serviceSource + "workers/text-to-lattice-api/capacityClient.js#L43-L71" }, { label: "Transactional quota ledger", url: serviceSource + "workers/text-to-lattice-api/capacityGate.js#L29-L76" }, { label: "Admission before provider work, including a failed ledger", url: serviceSource + "tests/lattice-api-worker.test.mjs#L8334-L8424" }, { label: "Production admission policy", url: serviceSource + "workers/text-to-lattice-api/capacityPolicy.js" }, { label: "Consent boundary", url: documentationRoot + "text-to-lattice-security-model.html#sec-01" }, { label: "Cloudflare Workers pricing", url: "https://developers.cloudflare.com/workers/platform/pricing/" }],
     },
     {
       id: "edge-release-verification", subject: "text-to-lattice-api", title: "The browser evidence identifies the Workers that served the test",

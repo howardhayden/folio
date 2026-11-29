@@ -2373,6 +2373,48 @@ test("paired initial drafts share one fetch and preserve each original group's e
   assert.equal(truncated.completionCapacity().used, calls);
 });
 
+test("short plain passages can share one complete writer option per passage within the existing response budget", async () => {
+  const base = minimalVerificationRequest();
+  const group = (offset, words) => {
+    const passages = Array.from({ length: 4 }, (_, i) => ({
+      ...base.batch.passages[0], id: "p" + (offset + i),
+      text: Array.from({ length: words }, (_, j) => "w" + (offset + i) + "x" + j).join(" "),
+    }));
+    const batch = { ...base.batch, id: "b" + offset, passages };
+    const spans = latticeSourceSpansForBatch(batch);
+    const plans = passages.map((passage, i) => ({
+      ...base.analysis.passages[0], passageId: passage.id,
+      atoms: [{ ...base.analysis.passages[0].atoms[0], id: "a" + i, evidenceSpanIds: [spans[i].spans[0].id] }],
+    }));
+    return { ...base, batch, analysis: { ...base.analysis, passages: plans }, sourceSpans: spans,
+      candidate: undefined, sourceFingerprint: "one-document" };
+  };
+  const first = group(1, 20), second = group(5, 20);
+  let calls = 0;
+  const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+    calls++;
+    const body = JSON.parse(init.body);
+    assert.equal(body.max_tokens, 800);
+    assert.match(body.messages[0].content, /recast the smallest clause/u);
+    const output = {};
+    for (const source of [...first.batch.passages, ...second.batch.passages]) {
+      const shape = body.response_format.json_schema.schema.properties[source.id];
+      assert.equal(shape.minItems, 1);
+      assert.equal(shape.maxItems, 1);
+      output[source.id] = [{ wording: source.text.replaceAll("w", "v"), coverage: "1" }];
+    }
+    return successfulProviderResponse(output);
+  } });
+  const results = await adapter.generatePair(first, second);
+  assert.equal(calls, 1);
+  for (const [i, request] of [first, second].entries()) {
+    assert.equal(deterministicBatchReview(request.batch, request.analysis, results[i]).length, 0);
+    assert.deepEqual(results[i].passages.map(p => p.passageId), request.batch.passages.map(p => p.id));
+  }
+  assert.equal(await adapter.generatePair(first, group(5, 40)), null);
+  assert.equal(calls, 1);
+});
+
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
   const base = minimalVerificationRequest();
   const names = ["operative", "experiential", "interpretive", "mixed", "accessibility"];
@@ -2474,6 +2516,7 @@ test("paired reviewer replies bind each verdict and evidence to its own group an
       const body = JSON.parse(init.body);
       assert.equal(body.max_tokens, 2048);
       assert.equal(body.response_format.json_schema.name, "lattice_paired_named_register_v1");
+      assert.match(body.messages[0].content, /In g and f, 0 means passed and 1 means failed/u);
       const payload = inertModelPayload(body);
       assert.deepEqual(Object.keys(payload), [first.batch.id, second.batch.id]);
       assert.equal(payload[second.batch.id].batchId, second.batch.id);
@@ -2846,6 +2889,44 @@ test("long review capacity negotiates independently of the processing notice", a
   }
 });
 
+test("paragraph layout cannot demote dense near-limit prose to the standard review budget", async () => {
+  for (const [words, sentenceWords] of [[499, 34], [670, 34], [680, 34], [698, 17], [700, 34]]) {
+    const segments = [];
+    for (let start = 0; start < words; start += sentenceWords) {
+      const length = Math.min(sentenceWords, words - start);
+      segments.push(Array.from({ length }, (_, i) => "w" + (start + i)).join(" ") + ".");
+    }
+    for (const gap of [" ", "\n\n"]) {
+      const text = segments.join(gap);
+      if (words === 698 && gap === "\n\n") {
+        assert.throws(() => preflightLatticeInput(text, { providerCallLimit: 32 }), /more work groups/u);
+      }
+      for (const reviewPasses of [null, "3"]) {
+        const expected = words < 500 ? 32 : reviewPasses === "3" ? 64 : 48;
+        let selection;
+        const worker = createLatticeApiWorker({
+          preflightLatticeInputImpl(value, options) {
+            const plan = preflightLatticeInput(value, options);
+            if (words >= 500) assert.ok(plan.batches.length >= 7);
+            for (const passage of plan.passages) {
+              assert.equal(passage.text, text.slice(passage.startUtf16, passage.endUtf16));
+            }
+            return plan;
+          },
+          createAdapter({ providerCallLimit, outboundCallLimit }) {
+            selection = [providerCallLimit, outboundCallLimit];
+            return {};
+          },
+          async runTextToLatticeImpl() { return validLatticeResult(); },
+        });
+        const response = await worker.fetch(apiRequest({ ...validPayload, text }, { reviewPasses }), { HF_TOKEN: "fixture" });
+        assert.equal(response.status, 200);
+        assert.deepEqual(selection, [expected, Math.min(expected, 50)]);
+      }
+    }
+  }
+});
+
 test("only negotiated long jobs extend their absolute deadline, within any qualification expiry", async () => {
   const long = makeLongProseFixture(choices => choices[0]);
   const start = Date.UTC(2026, 10, 28);
@@ -2919,6 +3000,7 @@ test("688-word narrative fits the production Worker, strict provider adapters an
         assert.deepEqual(body.response_format.json_schema.schema.required, ["g", "p", "i", "d"]);
         assert.deepEqual(payload.wireLayout.rootFields, ["g", "p", "i", "d"]);
         assert.match(body.messages[0].content, /record any issues, then derive the verdict/u);
+        assert.match(body.messages[0].content, /languageSupported failure bit when you cannot reliably assess the language/u);
         assert.match(body.messages[0].content, /narrated action alone is not an instruction/u);
         const p = Object.fromEntries(payload.analysisClaims[1].map((plan, i) => {
           const group = payload.sourcePassages[i];

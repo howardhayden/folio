@@ -1,4 +1,4 @@
-import { isLatticeLongJobCallLimit, LATTICE_LONG_JOB_POLICY, latticeProviderCallLimitForPlan } from "./lattice/remoteProtocol.js";
+import { isLatticeLongJobCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT, LATTICE_LONG_JOB_POLICY, latticeProviderCallLimitForPlan } from "./lattice/remoteProtocol.js";
 import { getLatticeAnalysisPassageRetentionDowngrade } from "./lattice/analysisProvenance.js";
 import { withLatticeRegenerationRetentionContext } from "./lattice/regenerationContext.js";
 import {
@@ -339,7 +339,7 @@ function requiresDocumentCertification(source, batchCount, hasProtectedPassages)
   return batchCount > 1 || hasProtectedPassages || /[\r\n\u2028\u2029]/u.test(source);
 }
 
-export function preflightLatticeInput(value, { providerCallLimit } = {}) {
+export function preflightLatticeInput(value, { providerCallLimit, longJobCallLimit } = {}) {
   const { source, wordCount } = validateLatticeInput(value);
   let passages = segmentLatticeSource(source);
   let batches = batchLatticePassages(passages, { enforceLimit: providerCallLimit === undefined });
@@ -348,9 +348,20 @@ export function preflightLatticeInput(value, { providerCallLimit } = {}) {
       throw new TypeError("Invalid provider call budget.");
     }
     if (initialProviderCalls(source, passages, batches) > providerCallLimit) {
+      const longJob = isLatticeLongJobCallLimit(longJobCallLimit)
+        && latticeProviderCallLimitForPlan({ wordCount, batches }) === LATTICE_LONG_JOB_POLICY.providerCallLimit;
       passages = packLatticePassages(source, passages);
       batches = batchLatticePassages(passages, { fullPassages: true, enforceLimit: false });
-      if (initialProviderCalls(source, passages, batches) > providerCallLimit) {
+      if (longJob && batches.length < LATTICE_LONG_JOB_POLICY.minimumBatches) {
+        // One paragraph can pack into a handful of very dense review groups. Keep
+        // its exact passages and spread the editable words across the long-job minimum.
+        const editableWords = batches.reduce((sum, batch) => sum + batch.wordCount, 0);
+        const wordTarget = Math.ceil(editableWords / LATTICE_LONG_JOB_POLICY.minimumBatches);
+        batches = batchLatticePassages(passages, { fullPassages: true, enforceLimit: false, wordTarget });
+      }
+      const fittedLimit = longJob && batches.length >= LATTICE_LONG_JOB_POLICY.minimumBatches
+        ? Math.min(longJobCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT) : providerCallLimit;
+      if (initialProviderCalls(source, passages, batches) > fittedLimit) {
         throw new LatticePlanCapacityError("This source needs more work groups than one request can complete. Split it at a paragraph or sentence.");
       }
     }
@@ -4145,7 +4156,8 @@ export async function executeLatticePlan(preflight, options) {
 
   // Correct the assembled draft before its next independent inspection. Only
   // a strict reduction in authenticated moves can replace an existing group.
-  const repairBoundaries = async (entries, assembly, reserveFor, onChange, beforeFirstReview = false) => {
+  const repairBoundaries = async (entries, assembly, reserveFor, onChange, phase = "repair") => {
+    const beforeFirstReview = phase === "initial";
     let updated = entries;
     // Try alternate wording already supplied for this very draft before
     // asking the writer to invent another replacement for the same line.
@@ -4194,62 +4206,71 @@ export async function executeLatticePlan(preflight, options) {
     }
     let attempts = 0;
     const attemptLimit = beforeFirstReview ? 2 : entries.length;
-    for (const [index, entry] of updated.entries()) {
-      if (attempts >= attemptLimit) break;
+    for (let index = 0; index < updated.length && attempts < attemptLimit; index++) {
+      const entry = updated[index];
       const targets = documentBoundaryRepairTargets(source, passages, assembly);
       if (!targets.size) break;
       const ids = entry.analysis.passages.filter(p => p.disposition === "rewrite"
         && targets.get(p.passageId)?.some(([, , to]) => to === p.passageId)).map(p => p.passageId);
       if (!ids.length || (beforeFirstReview && entry.deterministicFindings.length)) continue;
       const moves = [...new Set(ids.flatMap(id => targets.get(id)))];
-      const knownMoves = new Set([...targets.values()].flat().map(([word]) => word));
-      const scoreBoundaryEdit = (id, wording) => {
-        const revised = [...assembly.candidateById.values()].map(p => p.passageId === id ? { ...p, text: wording } : p);
-        const trial = reassembleLatticeSource(source, passages, revised);
-        if (deterministicDocumentReview(source, trial).some(f => deterministicFindingRule(f) !== "D27")) return Infinity;
-        const remaining = relocatedLatticeBoundaryWords(source, trial);
-        return remaining.some(({ word }) => !knownMoves.has(word)) ? Infinity : remaining.length;
-      };
-      const request = Object.freeze({ ...entry, verification: null, documentFindings: assembly.documentFindings,
-        documentBoundaryRepairPassageIds: ids, documentBoundaryMoves: moves, scoreBoundaryEdit });
-      let proposed;
-      let editedIds = ids;
-      for (const compact of [false, true]) {
+      // On the last boundary-only pass, the wider edit already left a finding.
+      // Change one marked occurrence at a time in the current draft.
+      const finalEdits = phase === "final";
+      const edits = finalEdits
+        ? moves.filter(([, from, to]) => from !== to && ids.includes(to))
+          .map(move => ({ ids: [move[2]], moves: [move], compact: true }))
+        : [{ ids, moves, compact: false }, { ids: ids.slice(0, 1), moves, compact: true }];
+      for (const edit of edits) {
+        const current = updated[index];
+        const currentTargets = documentBoundaryRepairTargets(source, passages, assembly);
+        if (finalEdits && !currentTargets.get(edit.ids[0])?.some(
+          ([word, from, to]) => word === edit.moves[0][0] && from === edit.moves[0][1] && to === edit.ids[0],
+        )) continue;
         const remaining = options.adapter.completionCapacity?.()?.remaining;
-        if (attempts >= attemptLimit || !Number.isSafeInteger(remaining) || remaining <= reserveFor(entry)) break;
+        if (attempts >= attemptLimit || !Number.isSafeInteger(remaining) || remaining <= reserveFor(current)) break;
         throwIfAborted(signal);
         attempts++;
-        // A truncated optional edit supplies no usable wording. Give one
-        // destination one short answer if the later reviews still fit.
-        if (compact) editedIds = ids.slice(0, 1);
-        const editRequest = compact ? { ...request, documentBoundaryRepairPassageIds: editedIds, compactBoundaryRepair: true } : request;
+        const known = new Set([...currentTargets.values()].flat().map(([word]) => word));
+        const scoreBoundaryEdit = (id, wording) => {
+          const revised = [...assembly.candidateById.values()].map(p => p.passageId === id ? { ...p, text: wording } : p);
+          const trial = reassembleLatticeSource(source, passages, revised);
+          if (deterministicDocumentReview(source, trial).some(f => deterministicFindingRule(f) !== "D27")) return Infinity;
+          const left = relocatedLatticeBoundaryWords(source, trial);
+          return left.some(({ word }) => !known.has(word)) ? Infinity : left.length;
+        };
+        const request = Object.freeze({ ...current, verification: null, documentFindings: assembly.documentFindings,
+          documentBoundaryRepairPassageIds: edit.ids, documentBoundaryMoves: edit.moves, scoreBoundaryEdit,
+          ...(edit.compact ? { compactBoundaryRepair: true } : {}) });
+        let proposed;
         try {
-          proposed = normalizeCandidate(await options.adapter.repair(editRequest), entry.batch, entry.analysis);
-          break;
+          proposed = normalizeCandidate(await options.adapter.repair(request), current.batch, current.analysis);
         } catch (error) {
           throwIfAborted(signal);
           if (extended && error?.code === "provider_output_limit") continue;
           if (!retryableStageFailure(error)) throw error;
+          if (finalEdits) continue;
           break;
         }
+        const candidate = Object.freeze({ passages: Object.freeze(current.candidate.passages.map((p, i) =>
+          edit.ids.includes(p.passageId) ? proposed.passages[i] : p)) });
+        const deterministicFindings = deterministicBatchReview(current.batch, current.analysis, candidate, pipelineObservation !== null);
+        const wordStillMisplaced = edit.moves.some(([word, from, to]) => from !== to && edit.ids.includes(to)
+          && containsLatticeBoundaryWord(candidate.passages.find(p => p.passageId === to).text, word));
+        if (!deterministicFindings.length && !wordStillMisplaced) {
+          const changed = Object.freeze({ ...current, candidate, deterministicFindings });
+          const trial = updated.with(index, changed);
+          const next = assemble(trial);
+          const left = relocatedLatticeBoundaryWords(source, next.text);
+          if (left.length < known.size && left.every(({ word }) => known.has(word))
+            && next.documentFindings.every(f => deterministicFindingRule(f) === "D27")) {
+            onChange?.(changed);
+            updated = trial;
+            assembly = next;
+          }
+        }
+        if (!finalEdits) break;
       }
-      if (!proposed) continue;
-      const candidate = Object.freeze({ passages: Object.freeze(entry.candidate.passages.map((p, i) =>
-        editedIds.includes(p.passageId) ? proposed.passages[i] : p)) });
-      const deterministicFindings = deterministicBatchReview(entry.batch, entry.analysis, candidate, pipelineObservation !== null);
-      if (deterministicFindings.length || moves.some(([word, from, to]) => from !== to && editedIds.includes(to)
-        && containsLatticeBoundaryWord(candidate.passages.find(p => p.passageId === to).text, word))) continue;
-      const changed = Object.freeze({ ...entry, candidate, deterministicFindings });
-      const trial = updated.with(index, changed);
-      const next = assemble(trial);
-      const nextTargets = documentBoundaryRepairTargets(source, passages, next);
-      const words = map => new Set([...map.values()].flat().map(([word]) => word));
-      const before = words(targets), after = words(nextTargets);
-      if (after.size >= before.size || [...after].some(word => !before.has(word))
-        || next.documentFindings.some(f => deterministicFindingRule(f) !== "D27")) continue;
-      onChange?.(changed);
-      updated = trial;
-      assembly = next;
     }
     return { entries: updated, assembly };
   };
@@ -4257,7 +4278,7 @@ export async function executeLatticePlan(preflight, options) {
   let assembly = assemble(candidates);
   if (extended && assembly.documentFindings.length && assembly.documentFindings.every(f => deterministicFindingRule(f) === "D27")) {
     const reviewReserve = 2 * candidates.length + FLAT_CERTIFICATION_RESERVATION;
-    ({ entries: candidates, assembly } = await repairBoundaries(candidates, assembly, () => reviewReserve, null, true));
+    ({ entries: candidates, assembly } = await repairBoundaries(candidates, assembly, () => reviewReserve, null, "initial"));
   }
   provenanceProgress(onProgress, "binding-result-integrity", "Binding result integrity");
   let candidateFingerprint = await provenanceFingerprint(
@@ -4650,7 +4671,7 @@ export async function executeLatticePlan(preflight, options) {
         const pos = retriedCandidates.findIndex(e => e.batch.id === changed.batch.id);
         if (pos < 0) retriedCandidates.push(changed); else retriedCandidates[pos] = changed;
         retryCandidateByBatch.set(changed.batch.id, changed);
-      }));
+      }, extended && boundaryRechecks ? "final" : "repair"));
     }
     if (boundaryRechecks) {
       // Only a genuinely corrected assembly earns a fresh review. Include

@@ -81,7 +81,7 @@ jobs:
         name: Identify the reviewed Chromebook diagram publication
         env:
           SELECTED: ${{ github.event_name == 'push' && github.event.before == '9eb7fa49fbe48670ce1c23b84df388715c2ceae3' && contains(github.event.head_commit.message, '[chromebook-lms]') }}
-          LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
+          LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999' || github.event.before == 'b068fd78156544f33ae7cc30dd54abe7fa5940ee') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
         run: |
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
           echo "long_prose_update=$LONG_PROSE_UPDATE" >> "$GITHUB_OUTPUT"
@@ -1192,7 +1192,7 @@ jobs:
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
-      !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
+      !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999' || github.event.before == 'b068fd78156544f33ae7cc30dd54abe7fa5940ee') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
       !(
         github.event_name == 'push' &&
         github.event.before == '9eb7fa49fbe48670ce1c23b84df388715c2ceae3' &&
