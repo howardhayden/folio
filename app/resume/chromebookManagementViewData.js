@@ -22,7 +22,7 @@ export const chromebookActionPaths = Object.freeze([
     tone: "blue-green",
     condition: "Turned in before the lock condition",
     physicalEvidence: "In staff custody",
-    sierraEvidence: "returned",
+    lmsEvidence: "returned",
     endpointEvidence: "No overdue lock in effect",
     interpretation: "The returned device enters the required return-assurance path.",
     actions: Object.freeze(["Wipe", "Verify"]),
@@ -35,7 +35,7 @@ export const chromebookActionPaths = Object.freeze([
     tone: "red-orange",
     condition: "Not turned in for too long",
     physicalEvidence: "Still out",
-    sierraEvidence: "overdue / not returned",
+    lmsEvidence: "overdue / not returned",
     endpointEvidence: "Lock not yet applied",
     interpretation: "Endpoint access is secured while the device remains out.",
     actions: Object.freeze(["Lock"]),
@@ -48,7 +48,7 @@ export const chromebookActionPaths = Object.freeze([
     tone: "storm-gray",
     condition: "Turned in after being out too long",
     physicalEvidence: "Back in staff custody",
-    sierraEvidence: "returned after overdue",
+    lmsEvidence: "returned after overdue",
     endpointEvidence: "Locked during the overdue exception",
     interpretation: "Access is restored after return before return assurance is completed.",
     actions: Object.freeze(["Unlock", "Wipe", "Verify"]),
@@ -109,7 +109,7 @@ function buildStateFlow(path) {
     centered("│"),
     centered("┌────────────┴────────────┐"),
     centered("▼                         ▼"),
-    centered("SIERRA ILS          GOOGLE ADMIN"),
+    centered("   LMS                  GOOGLE ADMIN"),
     centered("return status/time   endpoint access"),
     centered("└────────────┬────────────┘"),
     centered("▼"),
@@ -126,12 +126,12 @@ function buildStateFlow(path) {
 
 function stateFlowDescription(path) {
   if (path.id === "normal-return") {
-    return "Sierra ILS return timing and Google Admin endpoint access resolve a device returned before the lock condition to Wipe, then Verify. The device ends wiped and verified.";
+    return "LMS return timing and Google Admin endpoint access resolve a device returned before the lock condition to Wipe, then Verify. The device ends wiped and verified.";
   }
   if (path.id === "overdue-unreturned") {
-    return "Sierra ILS return timing and Google Admin endpoint access resolve a device not turned in for too long to Lock. It remains locked pending physical return.";
+    return "LMS return timing and Google Admin endpoint access resolve a device not turned in for too long to Lock. It remains locked pending physical return.";
   }
-  return "The device was locked while still out. After it is turned in late, Sierra ILS return evidence and Google Admin endpoint access resolve to Unlock, then Wipe, then Verify. The returned device ends wiped and verified.";
+  return "The device was locked while still out. After it is turned in late, LMS return evidence and Google Admin endpoint access resolve to Unlock, then Wipe, then Verify. The returned device ends wiped and verified.";
 }
 
 export const chromebookStateFlows = Object.freeze(Object.fromEntries(
@@ -150,7 +150,7 @@ export const chromebookServiceBlueprints = Object.freeze({
   "normal-return": Object.freeze([
     Object.freeze({ lane: "Trigger", value: normalReturnPath.condition }),
     Object.freeze({ lane: "Physical custody", value: normalReturnPath.physicalEvidence }),
-    Object.freeze({ lane: "Sierra ILS evidence", value: normalReturnPath.sierraEvidence }),
+    Object.freeze({ lane: "LMS evidence", value: normalReturnPath.lmsEvidence }),
     Object.freeze({ lane: "Endpoint context", value: normalReturnPath.endpointEvidence }),
     Object.freeze({ lane: "Interpretation", value: normalReturnPath.interpretation }),
     Object.freeze({ lane: "Action sequence", value: normalReturnPath.actions.join(" → "), emphasis: "action" }),
@@ -159,7 +159,7 @@ export const chromebookServiceBlueprints = Object.freeze({
   "overdue-unreturned": Object.freeze([
     Object.freeze({ lane: "Trigger", value: overdueUnreturnedPath.condition }),
     Object.freeze({ lane: "Physical custody", value: overdueUnreturnedPath.physicalEvidence }),
-    Object.freeze({ lane: "Sierra ILS evidence", value: overdueUnreturnedPath.sierraEvidence }),
+    Object.freeze({ lane: "LMS evidence", value: overdueUnreturnedPath.lmsEvidence }),
     Object.freeze({ lane: "Endpoint context", value: overdueUnreturnedPath.endpointEvidence }),
     Object.freeze({ lane: "Interpretation", value: overdueUnreturnedPath.interpretation }),
     Object.freeze({ lane: "Action sequence", value: overdueUnreturnedPath.actions.join(" → "), emphasis: "action" }),
@@ -168,7 +168,7 @@ export const chromebookServiceBlueprints = Object.freeze({
   "late-return": Object.freeze([
     Object.freeze({ lane: "Trigger", value: `${overdueUnreturnedPath.condition} → ${lateReturnPath.condition}` }),
     Object.freeze({ lane: "Physical custody", value: `${overdueUnreturnedPath.physicalEvidence} → ${lateReturnPath.physicalEvidence}` }),
-    Object.freeze({ lane: "Sierra ILS evidence", value: `${overdueUnreturnedPath.sierraEvidence} → ${lateReturnPath.sierraEvidence}` }),
+    Object.freeze({ lane: "LMS evidence", value: `${overdueUnreturnedPath.lmsEvidence} → ${lateReturnPath.lmsEvidence}` }),
     Object.freeze({ lane: "Endpoint context", value: `${overdueUnreturnedPath.endpointEvidence} → ${lateReturnPath.endpointEvidence}` }),
     Object.freeze({ lane: "Interpretation", value: "Lock while the device remains out; after return, restore access and complete return assurance." }),
     Object.freeze({

@@ -687,7 +687,7 @@ test("historical project records preserve supplied dates, collaborators, qualifi
   }
 
   assert.deepEqual(byId.get("chromebook-management").technologies, [
-    "Jekyll", "Ruby on Rails", "Google Cloud Platform", "Node.js", "Sierra ILS",
+    "Jekyll", "Ruby on Rails", "Google Cloud Platform", "Node.js", "LMS",
   ]);
   const findingFreedom = byId.get("finding-freedom-summer-traveling-exhibit");
   assert.equal(findingFreedom.url, "https://findingfreedom.lib.miamioh.edu");
@@ -744,7 +744,7 @@ test("historical project records preserve supplied dates, collaborators, qualifi
     .map(({ record }) => record.id);
   assert.deepEqual(projectIds("Google Cloud Platform"), ["resume-project-chromebook-management"]);
   assert.deepEqual(projectIds("Sierra ILS"), [
-    "resume-project-chromebook-management", "resume-project-finding-freedom-summer-traveling-exhibit",
+    "resume-project-finding-freedom-summer-traveling-exhibit",
   ]);
   assert.equal(projectIds("BigQuery")[0], "resume-project-comparative-database-design-and-data-analytics");
   assert.equal(projectIds("Wireshark")[0], "resume-project-ux-optimization-case-study");
