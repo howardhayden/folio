@@ -29,6 +29,38 @@ const [atlas, manifest, releaseRegister] = await Promise.all([
 ]);
 const releaseState = verifyReleaseStatusState(releaseRegister);
 
+test("provider history lives in the archive while the active records describe the deployed route", async () => {
+  const { fieldsByRecord } = releaseRegister.documentationFieldHistory;
+  const current = new Map([
+    ...atlas.conceptMap.nodes, ...atlas.serviceBlueprint.lines, ...atlas.serviceBlueprint.stages,
+    ...atlas.serviceBlueprint.lifecycleOwners, ...atlas.securityModel.trustBoundaries, ...atlas.securityModel.threats,
+    { id: "serviceBlueprint", ...atlas.serviceBlueprint }, { id: "securityModel", ...atlas.securityModel },
+  ].map((record) => [record.id, record]));
+  for (const [id, fields] of Object.entries(fieldsByRecord)) {
+    for (const [name, historical] of Object.entries(fields)) {
+      const active = current.get(id)[name];
+      assert.notDeepEqual(active, historical, `${id}.${name} must keep the prior value in the archive`);
+      if (name === "sourceIds") continue;
+      for (const text of [active].flat()) {
+        assert.ok(text.split(/\s+/u).length <= 85, `${id}.${name} should fit in a card`);
+        assert.doesNotMatch(text, /OVHcloud|Scaleway|Nscale|Venice|Parasail|follows verbatim/iu);
+      }
+    }
+  }
+  assert.ok(fieldsByRecord["SEC-04"].asBuilt.some((text) => text.split(/\s+/u).length > 9000));
+  const provider = releaseRegister.artifactSet.activeCapability.provider;
+  const blueprint = atlas.serviceBlueprint.stages;
+  assert.ok(blueprint.find(({ id }) => id === "BP-05").supportNetwork.includes(provider.generatorModel));
+  assert.ok(blueprint.find(({ id }) => id === "BP-07").supportNetwork.includes(provider.verifierModel));
+  assert.deepEqual(Object.keys(atlas.securityModel.gateReadingNotes), releaseRegister.gates.map(({ id }) => id));
+  for (const name of ["lattice-concept-map", "text-to-lattice-service-blueprint", "text-to-lattice-security-model"]) {
+    const html = await readText(publicRoot, name + ".html");
+    const overview = html.slice(0, html.indexOf('<details class="reference"'));
+    assert.ok(overview.includes('href="TEXT-TO-LATTICE-RELEASE-REGISTER.json"'));
+    assert.ok(overview.includes("documentationFieldHistory.fieldsByRecord"));
+  }
+});
+
 async function qualificationHistory(currentDossier) {
   if (!releaseRegister.authority.browserEvidenceSourceCarry) return currentDossier;
   const appendix = "../release-evidence/text-to-lattice/qualification-history-2026-11-23.md";

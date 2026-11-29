@@ -833,10 +833,15 @@ function markdownFrontmatter(data, title) {
   ];
 }
 
+const providerHistoryDocuments = new Set(["lattice-concept-map", "text-to-lattice-service-blueprint", "text-to-lattice-security-model"]);
+const providerHistoryFile = "TEXT-TO-LATTICE-RELEASE-REGISTER.json";
+
 function markdownReadingGuide(id) {
   const item = readingDocuments.find((entry) => entry.id === id);
   const records = item.sections.map(({ label, url }) => `[${label}](${url})`).join(" · ");
   return ["", item.answer, "", records, "", evidenceLinks(item.evidence, true), "",
+    ...(providerHistoryDocuments.has(id)
+      ? [`[Provider history (release register)](${publicBaseUrl}${providerHistoryFile}) · Look up the record ID under \`documentationFieldHistory.fieldsByRecord\` for its original wording.`, ""] : []),
     `[Reading guide (JSON)](${latticeReadingGuide.jsonUrl})`, "", "<details>", "<summary>Full technical reference</summary>", ""];
 }
 
@@ -1081,7 +1086,9 @@ function evidenceLinks(ids, markdown = false) {
 
 function readingOverview(document) {
   const links = document.sections.map(({ id, label }) => `<a href="#${id}">${escapeHtml(label)}</a>`).join(" · ");
-  return `<section class="panel" aria-labelledby="reading-heading"><h2 id="reading-heading">Follow the example</h2><p>${links}</p><h3>Evidence</h3><p>${evidenceLinks(document.evidence)}</p></section>`;
+  const history = providerHistoryDocuments.has(document.id)
+    ? `<p><a href="${providerHistoryFile}">Provider history (release register)</a> · Look up the record ID under <code>documentationFieldHistory.fieldsByRecord</code> for its original wording.</p>` : "";
+  return `<section class="panel" aria-labelledby="reading-heading"><h2 id="reading-heading">Follow the example</h2><p>${links}</p><h3>Evidence</h3><p>${evidenceLinks(document.evidence)}</p>${history}</section>`;
 }
 
 function evidenceHtml(data) {
@@ -1580,12 +1587,6 @@ function blueprintHtml(data) {
   });
 }
 
-function gateCurrentEvidence(gate) {
-  if (typeof gate.activeCurrentEvidence === "string") return gate.activeCurrentEvidence;
-  if (gate.status === "historical-inactive") return `Historical inactive — ${gate.currentEvidence}`;
-  return gate.currentEvidence;
-}
-
 function gateMarkdownEvidence(gate) {
   if (gate.historicalInactiveRecord) {
     return [
@@ -1695,21 +1696,27 @@ function securityMarkdown(data) {
     "Only `open-release-blocker` prevents activation. `satisfied-in-source` records repository evidence; `satisfied-in-production` records current observed live evidence for the permitted production gates; `historical-inactive` preserves non-authorizing evidence for a superseded architecture. Every other status preserves its distinct evidence boundary, safeguards, and follow-up.",
     lifecycleGateNarrative(productionLifecycleGate),
     "",
-    "| ID | Gate | Status | Marginal value | Requirement | Current active evidence | Evidence needed |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
-    ...security.prePublicationGates.map((gate) => `| ${gate.id} | ${markdownCell(gate.label)} | ${humanLabel(gate.status)} | ${humanLabel(gate.marginalValue)} | ${markdownCell(gate.requirement)} | ${markdownCell(gateCurrentEvidence(gate))} | ${markdownCell(gate.evidenceNeeded)} |`),
+    "| ID | Gate | Status | Scope |",
+    "| --- | --- | --- | --- |",
+    ...security.prePublicationGates.map((gate) => `| ${gate.id} | ${markdownCell(gate.label)} | ${humanLabel(gate.status)} | ${markdownCell(security.gateReadingNotes[gate.id])} |`),
     "",
   );
   for (const gate of security.prePublicationGates) {
     lines.push(
-      `### ${gate.id} · ${gate.label}`,
+      "<details>",
+      `<summary>${escapeHtml(gate.id)} · Requirements and dated evidence</summary>`,
       "",
+      `- **Marginal value:** ${humanLabel(gate.marginalValue)}`,
+      `- **Requirement:** ${gate.requirement}`,
       `- **Rationale:** ${gate.rationale}`,
       ...gateMarkdownEvidence(gate),
+      `- **Evidence needed:** ${gate.evidenceNeeded}`,
       `- **Safeguards:** ${gate.safeguards.join("; ")}`,
       `- **Follow-up:** ${gate.followUp}`,
       ...(gate.acceptanceBasis ? [`- **Acceptance basis:** ${gate.acceptanceBasis}`] : []),
       ...(gate.rollbackCondition ? [`- **Rollback condition:** ${gate.rollbackCondition}`] : []),
+      "",
+      "</details>",
       "",
     );
   }
@@ -1760,7 +1767,7 @@ function securityHtml(data) {
       </dl></div>
     </details>
   </article>`).join("");
-  const gateCards = security.prePublicationGates.map((gate) => `<article class="panel gate-${escapeHtml(gate.status)}"><p class="identifier">${escapeHtml(gate.id)} · ${escapeHtml(humanLabel(gate.status))} · ${escapeHtml(humanLabel(gate.marginalValue))} marginal value</p><h3>${escapeHtml(gate.label)}</h3><p>${escapeHtml(gate.requirement)}</p><p><strong>Rationale:</strong> ${escapeHtml(gate.rationale)}</p>${gateHtmlEvidence(gate)}<p><strong>Evidence needed:</strong> ${escapeHtml(gate.evidenceNeeded)}</p><p><strong>Safeguards:</strong></p>${htmlList(gate.safeguards)}<p><strong>Follow-up:</strong> ${escapeHtml(gate.followUp)}</p>${gate.acceptanceBasis ? `<p><strong>Acceptance basis:</strong> ${escapeHtml(gate.acceptanceBasis)}</p>` : ""}${gate.rollbackCondition ? `<p><strong>Rollback condition:</strong> ${escapeHtml(gate.rollbackCondition)}</p>` : ""}</article>`).join("");
+  const gateCards = security.prePublicationGates.map((gate) => `<article class="panel gate-${escapeHtml(gate.status)}"><p class="identifier">${escapeHtml(gate.id)} · ${escapeHtml(humanLabel(gate.status))} · ${escapeHtml(humanLabel(gate.marginalValue))} marginal value</p><h3>${escapeHtml(gate.label)}</h3><p>${escapeHtml(security.gateReadingNotes[gate.id])}</p><details><summary>Requirements and dated evidence</summary><p>${escapeHtml(gate.requirement)}</p><p><strong>Rationale:</strong> ${escapeHtml(gate.rationale)}</p>${gateHtmlEvidence(gate)}<p><strong>Evidence needed:</strong> ${escapeHtml(gate.evidenceNeeded)}</p><p><strong>Safeguards:</strong></p>${htmlList(gate.safeguards)}<p><strong>Follow-up:</strong> ${escapeHtml(gate.followUp)}</p>${gate.acceptanceBasis ? `<p><strong>Acceptance basis:</strong> ${escapeHtml(gate.acceptanceBasis)}</p>` : ""}${gate.rollbackCondition ? `<p><strong>Rollback condition:</strong> ${escapeHtml(gate.rollbackCondition)}</p>` : ""}</details></article>`).join("");
   const toolbar = htmlToolbar({
     searchLabel: "Search threats, controls, gates, or residuals",
     filters: [

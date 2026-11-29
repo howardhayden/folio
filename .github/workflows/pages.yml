@@ -78,9 +78,9 @@ jobs:
       qualified_source_set_sha256: ${{ steps.release-state.outputs.qualified_source_set_sha256 }}
     steps:
       - id: editorial
-        name: Identify the reviewed résumé search publication
+        name: Identify the reviewed provider documentation publication
         env:
-          SELECTED: ${{ github.event_name == 'push' && github.event.before == '8ef65aff65c5c722db61820aa89407de63172454' && contains(github.event.head_commit.message, '[resume-search-170]') }}
+          SELECTED: ${{ github.event_name == 'push' && github.event.before == 'f4c89211cf3e3adf491ad00b32ea1c7fc4cb4bac' && contains(github.event.head_commit.message, '[provider-docs]') }}
           LONG_PROSE_UPDATE: ${{ github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]') }}
         run: |
           echo "selected=$SELECTED" >> "$GITHUB_OUTPUT"
@@ -97,23 +97,34 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { execFileSync } from "node:child_process";
-          const baseline = "8ef65aff65c5c722db61820aa89407de63172454";
+          const baseline = "f4c89211cf3e3adf491ad00b32ea1c7fc4cb4bac";
           const head = process.env.GITHUB_SHA;
           const paths = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", baseline, head], { encoding: "utf8" }).split("\0").filter(Boolean);
           const allowed = new Set([
             ".github/workflows/pages.yml",
-            "app/data.ts", "app/resume/ResumeSearch.tsx", "app/resume/resumeSearchOntology.ts",
-            "tests/resume-search.test.mjs", "tests/rendered-html.test.mjs", "tests/semantic-layer.test.mjs",
-            "tests/lattice-deployment-workflow.test.mjs",
-            "scripts/verify-text-to-lattice-release.mjs",
-            "docs/release-evidence/text-to-lattice/nov28-resume-search-source-digests.json",
+            "docs/release-evidence/text-to-lattice/nov29-provider-docs-source-digests.json",
+            "docs/text-to-lattice/LATTICE-CONCEPT-MAP.md",
+            "docs/text-to-lattice/LATTICE-DOCUMENTATION-ATLAS.json",
+            "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+            "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+            "docs/text-to-lattice/TEXT-TO-LATTICE-SECURITY-MODEL.md",
+            "docs/text-to-lattice/TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md",
+            "public/documentation/text-to-lattice/LATTICE-CONCEPT-MAP.md",
+            "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+            "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+            "public/documentation/text-to-lattice/TEXT-TO-LATTICE-SECURITY-MODEL.md",
+            "public/documentation/text-to-lattice/TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md",
             "public/documentation/text-to-lattice/artifact-manifest.json",
+            "public/documentation/text-to-lattice/documentation-atlas.json",
+            "public/documentation/text-to-lattice/lattice-concept-map.html",
+            "public/documentation/text-to-lattice/text-to-lattice-security-model.html",
+            "public/documentation/text-to-lattice/text-to-lattice-service-blueprint.html",
+            "scripts/docs/build-text-to-lattice-documentation.mjs",
+            "scripts/verify-text-to-lattice-release.mjs",
+            "tests/lattice-deployment-workflow.test.mjs",
+            "tests/lattice-documentation.test.mjs",
           ]);
-          for (const name of ["TEXT-TO-LATTICE-RELEASE-REGISTER.json", "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"]) {
-            allowed.add("docs/text-to-lattice/" + name);
-            allowed.add("public/documentation/text-to-lattice/" + name);
-          }
-          if (!paths.length || paths.some((path) => !allowed.has(path))) throw new Error("The résumé search publication includes unapproved files.");
+          if (!paths.length || paths.some((path) => !allowed.has(path))) throw new Error("The provider documentation publication includes unapproved files.");
           NODE
       - id: release-state
         name: Read Text to Lattice publication boundary
@@ -1192,8 +1203,8 @@ jobs:
       !(github.event_name == 'push' && (github.event.before == 'c2db3959e9d226f90402efe6bc6a8255a3896861' || github.event.before == '7ce989ba46c0e14fba91484df04a30992edf0999') && contains(github.event.head_commit.message, '[lattice-long-prose]')) &&
       !(
         github.event_name == 'push' &&
-        github.event.before == '8ef65aff65c5c722db61820aa89407de63172454' &&
-        contains(github.event.head_commit.message, '[resume-search-170]')
+        github.event.before == 'f4c89211cf3e3adf491ad00b32ea1c7fc4cb4bac' &&
+        contains(github.event.head_commit.message, '[provider-docs]')
       ) &&
       (
         (
