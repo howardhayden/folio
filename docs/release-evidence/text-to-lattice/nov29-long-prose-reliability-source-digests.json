@@ -283,7 +283,7 @@
     {
       "path": "tests/lattice-documentation.test.mjs",
       "beforeSha256": "66a6dc7a5c26c4d25afbd39bec5f7f4f93cdb7e66160022d6ef90fa60a3da28e",
-      "afterSha256": "f539308a227bd074e737f1e2efb148fb5252e37942273410e446d4eaedd799aa"
+      "afterSha256": "9873b878a034679ebdf5ddca4e1fbd94932d6097c8e84bd62ca8cded2921049c"
     },
     {
       "path": "tests/lattice-release-boundary.test.mjs",

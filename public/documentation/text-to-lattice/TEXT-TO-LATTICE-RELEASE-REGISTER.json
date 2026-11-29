@@ -1144,7 +1144,7 @@
     "longProseTierSourceComparison": {
       "path": "docs/release-evidence/text-to-lattice/nov29-long-prose-reliability-source-digests.json",
       "bytes": 25089,
-      "sha256": "cf4cf763fd8785d25600b075720d122582ba79ec89cadcc747b7ad7811b0d2bb"
+      "sha256": "787f508c603ba2db1602dba1a38ec463d6418896939164c161d8da1551809daa"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1175,7 +1175,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "5dde1f3ee44529be631fd5188efd105617a138f016c614e7dcb70df0b3a388c3"
+    "qualifiedSourceSetSha256": "c50180cafd56b0fac083437f31158ceb2539307a5f59423f11d70062e9283536"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1190,7 +1190,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "52c86867804467ca7c126a0cb4829fa001276a24195334dfabf77b3a664c7110",
+    "qualificationDossierSha256": "e13a51334719d3eeb7091f57e6679125b0ef4dc4de6363a9d087d56d1649fb8b",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1263,7 +1263,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "5dde1f3ee44529be631fd5188efd105617a138f016c614e7dcb70df0b3a388c3",
+      "sha256": "c50180cafd56b0fac083437f31158ceb2539307a5f59423f11d70062e9283536",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1274,13 +1274,13 @@
       "authorization": "owner-approved-long-prose-reliability-existing-evidence-20261129",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "5dde1f3ee44529be631fd5188efd105617a138f016c614e7dcb70df0b3a388c3",
+      "currentSourceSetSha256": "c50180cafd56b0fac083437f31158ceb2539307a5f59423f11d70062e9283536",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
         "path": "docs/release-evidence/text-to-lattice/nov29-long-prose-reliability-source-digests.json",
         "bytes": 25089,
-        "sha256": "cf4cf763fd8785d25600b075720d122582ba79ec89cadcc747b7ad7811b0d2bb"
+        "sha256": "787f508c603ba2db1602dba1a38ec463d6418896939164c161d8da1551809daa"
       }
     }
   },
@@ -1414,7 +1414,7 @@
         "the public copy promises no availability and identifies provider retention as external"
       ],
       "followUp": "Keep the public client held until the production setup/no-admission boundary, missing-cookie 428 and invalid-cookie 403 pre-admission failures, atomic content admission, edge shaper, and provider behavior are observed. Re-run the 30-global/3-cooperating-cookie-jar UTC-day admission, exact-global and scoped-per-browser claims, identity-minimization, no-refund, single-claim, 32-per-request and 960-per-day provider exposure, and cost checks after any provider, model, quota, cookie, limiter, timeout, stage-count, or response-size change. If the 2,048-token trial again ends with finish_reason=length, do not raise the output ceiling again; first retain only the sanitized initial-versus-correction attempt category and prior-validation class, then diagnose forced-tool schema and transport compliance within the existing privacy boundary.",
-      "rollbackCondition": "Keep or return the public client to held documentation-only publication if setup consumes quota or contacts the provider; missing-cookie content fails to return 428, invalid, tampered, or undeclared-cookie content fails to return 403, or either reaches admission or provider work; atomic production admission or the edge shaper is absent or fails open; the exact global 30-per-day counter, scoped 3-per-cooperating-cookie-jar claim, no-IP/fingerprint/content identity, count-on-failure, no-refund, or single-claim semantics drift; provider work exceeds 32 calls per admitted request or 960 calls from admitted requests per UTC day; an alternate or generic proxy path appears; or observed latency, abuse, or cost behavior makes the published boundary materially false.",
+      "rollbackCondition": "Keep or return the public client to held documentation-only publication if setup consumes quota or contacts the provider; missing-cookie content fails to return 428, invalid, tampered, or undeclared-cookie content fails to return 403, or either reaches admission or provider work; atomic production admission or the edge shaper is absent or fails open; the exact global 30-per-day counter, scoped 3-per-cooperating-cookie-jar claim, no-IP/fingerprint/content identity, count-on-failure, no-refund, or single-claim semantics drift; work exceeds the 32-call standard or 64-call qualifying long-job application limit, or the deployed Worker exceeds 50 outbound provider calls per job or 1,500 across the 30 ordinary daily admissions; an alternate or generic proxy path appears; or observed latency, abuse, or cost behavior makes the published boundary materially false.",
       "acceptanceBasis": null
     },
     {

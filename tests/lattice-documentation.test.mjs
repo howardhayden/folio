@@ -660,6 +660,9 @@ test("Lattice reading paths resolve each subject and claim to visible documentat
     `at most ${admission.deployedEdgeExternalCallsPerRequest} outbound provider calls per job`,
   ]) assert.ok(capacity.includes(statement), statement);
   assert.ok(evidence.includes(capacity), "the visible evidence and reading guide must report the same limits");
+  const { rollbackCondition } = releaseRegister.gates.find(({ id }) => id === "GATE-03");
+  assert.ok(rollbackCondition.includes(`${provider.defaultCallLimit}-call standard or ${providerCallLimit}-call qualifying long-job application limit`));
+  assert.ok(rollbackCondition.includes(`${admission.deployedEdgeExternalCallsPerRequest} outbound provider calls per job`));
   const methodClaims = guide.evidence.filter((claim) => claim.subject === "lattice-method");
   assert.equal(methodClaims.find((claim) => claim.id === "meaning-contract").kind, "editorial-illustration");
   assert.ok(methodClaims.every((claim) => claim.sources.every((source) => new URL(source.url).hostname === "hah.dev")));
