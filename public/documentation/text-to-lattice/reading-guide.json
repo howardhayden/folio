@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-23",
+  "updated": "2026-11-29",
   "introduction": "Lattice evaluates wording against a meaning contract supplied by its caller. Text to Lattice starts with ordinary prose. Its interface stays on GitHub Pages, while two Cloudflare edge Workers run on demand to enforce browser policy and decide when to call paid external models. This lets the portfolio operate without a dedicated API server.",
   "projectUrl": "https://hah.dev/projects/lattice/",
   "documentationUrl": "https://hah.dev/documentation/text-to-lattice/index.html",
@@ -215,9 +215,13 @@
       "id": "admission-and-consent",
       "subject": "text-to-lattice-api",
       "title": "Consent and admission bound each submission",
-      "observation": "Typing stays local until the visitor confirms external processing. The API validates the request before inference. Edge requests share a named Durable Object. It reserves both daily allowances in one transaction and stores counts and opaque browser identifiers. Ordinary service permits 30 admissions globally and three per cooperating browser cookie jar per UTC day. Each admission allows up to 32 logical provider calls. Cloudflare meters edge usage separately from model inference. External providers apply their own processing terms.",
+      "observation": "Typing stays local until the visitor confirms external processing. A shared Durable Object admits up to 30 jobs globally and three per cooperating browser cookie jar per UTC day. It reserves both allowances in one transaction and stores counts and opaque browser identifiers. Standard jobs allow up to 32 logical provider calls. A qualifying long job of at least 500 words and 7 planned groups allows up to 64 at the application level. This deployment can make at most 50 outbound provider calls per job. External providers apply their own processing terms.",
       "kind": "policy-and-implementation",
       "sources": [
+        {
+          "label": "Current application and deployment limits",
+          "url": "https://hah.dev/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"
+        },
         {
           "label": "API contract and processing terms",
           "url": "https://hah.dev/projects/lattice/text-to-lattice/"

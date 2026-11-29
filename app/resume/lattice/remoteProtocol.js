@@ -10,6 +10,7 @@ export const LATTICE_REQUEST_MODES = Object.freeze(["auto", "operative", "experi
 export const LATTICE_REQUEST_FIELDS = Object.freeze(["text", "requested_mode", "schema_version"]);
 export const LATTICE_RESULT_VERSION = "text-to-lattice.v7";
 export const LATTICE_PROVIDER_CALL_LIMIT = 32;
+export const LATTICE_EDGE_EXTERNAL_CALL_LIMIT = 50;
 export const LATTICE_LEGACY_LONG_JOB_CALL_LIMIT = 48;
 export const LATTICE_LONG_JOB_POLICY = Object.freeze({
   minimumWords: 500,

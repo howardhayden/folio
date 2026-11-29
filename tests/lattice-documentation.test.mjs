@@ -651,6 +651,15 @@ test("Lattice reading paths resolve each subject and claim to visible documentat
   const evidence = await readText(publicRoot, "evidence.html");
   const subjects = new Map(guide.subjects.map((subject) => [subject.id, subject]));
   const claims = new Map(guide.evidence.map((claim) => [claim.id, claim]));
+  const { provider, admission } = releaseRegister.artifactSet.activeCapability;
+  const { minimumWords, minimumBatches, providerCallLimit } = provider.longJobPolicy;
+  const capacity = claims.get("admission-and-consent").observation;
+  for (const statement of [
+    `Standard jobs allow up to ${provider.defaultCallLimit} logical provider calls`,
+    `at least ${minimumWords} words and ${minimumBatches} planned groups allows up to ${providerCallLimit} at the application level`,
+    `at most ${admission.deployedEdgeExternalCallsPerRequest} outbound provider calls per job`,
+  ]) assert.ok(capacity.includes(statement), statement);
+  assert.ok(evidence.includes(capacity), "the visible evidence and reading guide must report the same limits");
   const methodClaims = guide.evidence.filter((claim) => claim.subject === "lattice-method");
   assert.equal(methodClaims.find((claim) => claim.id === "meaning-contract").kind, "editorial-illustration");
   assert.ok(methodClaims.every((claim) => claim.sources.every((source) => new URL(source.url).hostname === "hah.dev")));

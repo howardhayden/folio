@@ -2846,6 +2846,40 @@ test("long review capacity negotiates independently of the processing notice", a
   }
 });
 
+test("paragraph layout cannot demote dense near-limit prose to the standard review budget", async () => {
+  for (const words of [499, 670, 680, 700]) {
+    const segments = [];
+    for (let start = 0; start < words; start += 34) {
+      segments.push(Array.from({ length: Math.min(34, words - start) }, (_, i) => "w" + (start + i)).join(" ") + ".");
+    }
+    for (const gap of [" ", "\n\n"]) {
+      const text = segments.join(gap);
+      for (const reviewPasses of [null, "3"]) {
+        const expected = words < 500 ? 32 : reviewPasses === "3" ? 64 : 48;
+        let selection;
+        const worker = createLatticeApiWorker({
+          preflightLatticeInputImpl(value, options) {
+            const plan = preflightLatticeInput(value, options);
+            if (words >= 500) assert.ok(plan.batches.length >= 7);
+            for (const passage of plan.passages) {
+              assert.equal(passage.text, text.slice(passage.startUtf16, passage.endUtf16));
+            }
+            return plan;
+          },
+          createAdapter({ providerCallLimit, outboundCallLimit }) {
+            selection = [providerCallLimit, outboundCallLimit];
+            return {};
+          },
+          async runTextToLatticeImpl() { return validLatticeResult(); },
+        });
+        const response = await worker.fetch(apiRequest({ ...validPayload, text }, { reviewPasses }), { HF_TOKEN: "fixture" });
+        assert.equal(response.status, 200);
+        assert.deepEqual(selection, [expected, Math.min(expected, 50)]);
+      }
+    }
+  }
+});
+
 test("only negotiated long jobs extend their absolute deadline, within any qualification expiry", async () => {
   const long = makeLongProseFixture(choices => choices[0]);
   const start = Date.UTC(2026, 10, 28);

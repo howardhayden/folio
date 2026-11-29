@@ -1,4 +1,4 @@
-import { isLatticeLongJobCallLimit, LATTICE_LONG_JOB_POLICY, latticeProviderCallLimitForPlan } from "./lattice/remoteProtocol.js";
+import { isLatticeLongJobCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT, LATTICE_LONG_JOB_POLICY, latticeProviderCallLimitForPlan } from "./lattice/remoteProtocol.js";
 import { getLatticeAnalysisPassageRetentionDowngrade } from "./lattice/analysisProvenance.js";
 import { withLatticeRegenerationRetentionContext } from "./lattice/regenerationContext.js";
 import {
@@ -339,7 +339,7 @@ function requiresDocumentCertification(source, batchCount, hasProtectedPassages)
   return batchCount > 1 || hasProtectedPassages || /[\r\n\u2028\u2029]/u.test(source);
 }
 
-export function preflightLatticeInput(value, { providerCallLimit } = {}) {
+export function preflightLatticeInput(value, { providerCallLimit, longJobCallLimit } = {}) {
   const { source, wordCount } = validateLatticeInput(value);
   let passages = segmentLatticeSource(source);
   let batches = batchLatticePassages(passages, { enforceLimit: providerCallLimit === undefined });
@@ -348,9 +348,20 @@ export function preflightLatticeInput(value, { providerCallLimit } = {}) {
       throw new TypeError("Invalid provider call budget.");
     }
     if (initialProviderCalls(source, passages, batches) > providerCallLimit) {
+      const longJob = isLatticeLongJobCallLimit(longJobCallLimit)
+        && latticeProviderCallLimitForPlan({ wordCount, batches }) === LATTICE_LONG_JOB_POLICY.providerCallLimit;
       passages = packLatticePassages(source, passages);
       batches = batchLatticePassages(passages, { fullPassages: true, enforceLimit: false });
-      if (initialProviderCalls(source, passages, batches) > providerCallLimit) {
+      if (longJob && batches.length < LATTICE_LONG_JOB_POLICY.minimumBatches) {
+        // One paragraph can pack into a handful of very dense review groups. Keep
+        // its exact passages and spread the editable words across the long-job minimum.
+        const editableWords = batches.reduce((sum, batch) => sum + batch.wordCount, 0);
+        const wordTarget = Math.ceil(editableWords / LATTICE_LONG_JOB_POLICY.minimumBatches);
+        batches = batchLatticePassages(passages, { fullPassages: true, enforceLimit: false, wordTarget });
+      }
+      const fittedLimit = longJob && batches.length >= LATTICE_LONG_JOB_POLICY.minimumBatches
+        ? Math.min(longJobCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT) : providerCallLimit;
+      if (initialProviderCalls(source, passages, batches) > fittedLimit) {
         throw new LatticePlanCapacityError("This source needs more work groups than one request can complete. Split it at a paragraph or sentence.");
       }
     }

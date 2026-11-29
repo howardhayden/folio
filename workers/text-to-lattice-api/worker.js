@@ -22,6 +22,7 @@ import {
   LATTICE_API_REQUEST_TIMEOUT_MS,
   LATTICE_LONG_API_REQUEST_TIMEOUT_MS,
   LATTICE_LONG_JOB_POLICY,
+  LATTICE_EDGE_EXTERNAL_CALL_LIMIT,
   LATTICE_LONG_WAIT_PREFERENCE,
   LATTICE_API_SCHEMA_VERSION,
   LATTICE_PARASAIL_PROCESSING_NOTICE,
@@ -85,7 +86,7 @@ export const LATTICE_API_ORIGIN = "https://hah.dev";
 export { LATTICE_API_PATH, LATTICE_API_SCHEMA_VERSION };
 export { LATTICE_API_REQUEST_TIMEOUT_MS };
 // This deployment can make 50 external fetches per incoming Worker request.
-export const LATTICE_EDGE_EXTERNAL_CALL_LIMIT = 50;
+export { LATTICE_EDGE_EXTERNAL_CALL_LIMIT };
 export const LATTICE_API_REQUEST_BYTE_LIMIT = 65_536;
 const RELEASE_SMOKE_SHA256 = "d6066ba65eeef647ff23bec6d85b6657d1643890d448f40d7c476ff1a225e69b";
 
@@ -1038,14 +1039,17 @@ export function createLatticeApiWorker({
           throw apiError(400, "invalid_request");
         }
         const payload = validateEnvelope(body);
-        const planningOptions = { providerCallLimit: LATTICE_PROVIDER_CALL_LIMIT };
+        const extendedReview = processingNotice === LATTICE_PROCESSING_NOTICE
+          && request.headers.get(LATTICE_REVIEW_PASSES_HEADER) === "3";
+        const planningOptions = {
+          providerCallLimit: LATTICE_PROVIDER_CALL_LIMIT,
+          longJobCallLimit: extendedReview ? LATTICE_LONG_JOB_POLICY.providerCallLimit : LATTICE_LEGACY_LONG_JOB_CALL_LIMIT,
+        };
         let runPrepared;
         let providerCallLimit;
         try {
           observeLatticeAdmissionTrustedStep(admissionObservation, preflightLatticeInputImpl === preflightLatticeInput);
           const initialPlan = preflightLatticeInputImpl(payload.text, planningOptions);
-          const extendedReview = processingNotice === LATTICE_PROCESSING_NOTICE
-            && request.headers.get(LATTICE_REVIEW_PASSES_HEADER) === "3";
           providerCallLimit = latticeProviderCallLimitForPlan(initialPlan, extendedReview);
           if (providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
             && request.headers.get("Prefer") === LATTICE_LONG_WAIT_PREFERENCE) {

@@ -14,6 +14,8 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
+On November 29, the serving release translated a new 692-word narrative and certified a 675-word essay as already suitable. Both completed independent review with zero findings. The essay exposed a planning error: packing 11 groups into six dropped it to the standard allowance. The corrected planner spreads dense paragraphs across the review groups they need.
+
 **The site owner accepts intermittent refusals and imperfect wording for this demonstrator.** Use a non-sensitive passage you are entitled to share, then compare the result with your original before relying on it. Typing stays local until you confirm external processing. Hugging Face routes the passage through OpenRouter to DeepInfra for drafting and CoreWeave for review. hah.dev keeps no copy of your passage or result. The external services apply their own processing and retention terms.
 
 **The owner limits the work a visitor can initiate.** Ordinary production admits 30 transformations globally per UTC day and 3 per cooperating browser cookie jar per UTC day. The application allows up to 32 provider calls for a standard request and 64 for a qualifying long request. The approved application ceiling across 30 qualifying admissions is 1,920 calls. The deployed edge permits 50 outbound calls per long job, or up to 1,500 across the 30 ordinary admissions. The November 23 usage reset allowed additional work on that date. A later service check took 8.49 seconds and five calls, with an estimated token cost of about $0.0062 for that passage. The budget limits work, and the bill depends on actual tokens and rates.
@@ -73,7 +75,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `d4d2003858c4bf36f4a0fff4a0f5b4bb37e5a1719048188475d65b12dc949335`
+**Qualified source-set SHA-256:** `5dde1f3ee44529be631fd5188efd105617a138f016c614e7dcb70df0b3a388c3`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -105,13 +107,15 @@ These are the register’s current capability values, including the exact reques
 
 ### Current-to-captured source comparison
 
-This portfolio publication changes the Chromebook Management diagram label. The Text to Lattice Worker, converter and browser submission code match the preceding production release.
+The November 29 planner preserves long-job eligibility when it packs dense paragraphs. The earlier Safari and Brave captures still cover visitor submission, privacy and result clearing. New work-group and capacity checks exercise the changed planner.
 
-This documentation publication moves the dated provider wording into the release register. The Worker, converter and browser submission code match the preceding production release.
+The preceding portfolio publication changed the Chromebook Management diagram label. Its Text to Lattice Worker, converter and browser submission code matched the preceding production release.
 
-The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. The converter and both Workers match release 850 byte for byte.
+The earlier documentation publication moved dated provider wording into the release register. Its Worker, converter and browser submission code matched its preceding production release.
 
-The current fingerprint is `d4d2003858c4bf36f4a0fff4a0f5b4bb37e5a1719048188475d65b12dc949335`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-chromebook-lms-source-digests.json) covers all 267 paths. It lists 55 differences and contains file names and hashes.
+The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
+
+The current fingerprint is `5dde1f3ee44529be631fd5188efd105617a138f016c614e7dcb70df0b3a388c3`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-long-prose-reliability-source-digests.json) covers all 267 paths. It lists 55 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
