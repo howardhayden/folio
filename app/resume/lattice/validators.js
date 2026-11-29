@@ -94,9 +94,38 @@ const QUESTION_SENTENCE_SEGMENTER = typeof Intl !== "undefined" && typeof Intl.S
 // finite complements of verbs such as "ensuring" to the independent reviewer.
 const BROKEN_RESULT_CLAUSE = /(?:^|[,;:—.!?])[ \t]*((?:making|letting|leaving|forcing|causing|compelling|prompting)[ \t]+(?:I|he|she|we|they)[ \t]+(?:am|is|are|was|were|has|have|had|does|did|can|could|would|will|must|might|should|shall)\b)/gimu;
 
-function introducesBrokenResultClause(source, candidate) {
+const STRAY_ARTICLE = /\ba[ \t]+an\b(?=[ \t]+\p{Ll}{2})/gu;
+// Technical prose can name the lowercase letter or variable a.
+const NAMED_LOWERCASE_A = /\b(?:letter|symbol|variable|option|grade|coefficient|parameter|lowercase|label)[ \t]+a\b|\ba(?:[ \t]*(?:[=+<>:;,)]|$)|[ \t]+(?:to|is|was|has|becomes|equals|denotes|represents|as)\b)/u;
+
+// Changing a finite opening to a participle can strand the other verb in
+// the coordination. Require the same object, prepositional phrases and
+// second predicate in the source. A gerund with its own finite verb is fine.
+const COORDINATED_OBJECT = /^(?:it|them|him|her|us|me)(?:[ \t]+(?:in|into|on|onto|under|over|beside|near|from|to|through|behind|at|with|of)[ \t]+(?:(?:the|a|an|her|his|my|its|our|their|that|this)[ \t]+)?\p{L}+){0,3}[ \t]+(?:and|but)[ \t]+(?:\p{L}{2,}ed|went|came|left|saw|gave|took|stood|spoke|drove|began|ate|wrote|ran|found|held)\b/u;
+
+function losesCoordinatedSubject(source, candidate) {
+  if (!QUESTION_SENTENCE_SEGMENTER || !/\b[A-Z][a-z]+ing[ \t]/u.test(candidate)) return false;
+  const tails = new Set();
+  for (const { segment } of QUESTION_SENTENCE_SEGMENTER.segment(source)) {
+    const tail = /^(?:He|She|They|We|I|You|It)[ \t]+\p{L}+[ \t]+(.+)$/u.exec(segment.trim())?.[1];
+    if (tail && COORDINATED_OBJECT.test(tail)) tails.add(tail);
+  }
+  if (!tails.size) return false;
+  for (const { segment } of QUESTION_SENTENCE_SEGMENTER.segment(candidate)) {
+    const tail = /^[A-Z][a-z]+ing[ \t]+(.+)$/u.exec(segment.trim())?.[1];
+    if (tails.has(tail)) return true;
+  }
+  return false;
+}
+
+function introducesBrokenClause(source, candidate) {
   if (source === candidate) return false;
-  const signatures = value => Array.from(value.matchAll(BROKEN_RESULT_CLAUSE), match => match[1].toLowerCase().replace(/[ \t]+/gu, " "));
+  if (losesCoordinatedSubject(source, candidate)) return true;
+  const signatures = value => [
+    ...Array.from(value.matchAll(BROKEN_RESULT_CLAUSE), match => match[1].toLowerCase().replace(/[ \t]+/gu, " ")),
+    ...(!NAMED_LOWERCASE_A.test(source) && !NAMED_LOWERCASE_A.test(candidate)
+      ? Array.from(value.matchAll(STRAY_ARTICLE), () => "a an") : []),
+  ];
   const added = signatures(candidate);
   if (!added.length) return false;
   const original = signatures(source);
@@ -878,8 +907,8 @@ export function deterministicPassageReview(sourcePassage, plan, candidate, obser
     || hasRelocatedUniqueQuestionAnchor(sourcePassage.text, candidate.text)) {
     findings.push(finding("candidate-speech-act", passageId, "The candidate changed a source question into a different speech act, or introduced one."));
   }
-  if (introducesBrokenResultClause(sourcePassage.text, candidate.text)) {
-    findings.push(finding("candidate-clause-syntax", passageId, "The rewrite introduced a malformed result clause. Recast its whole predicate and read the complete sentence with the surrounding text."));
+  if (introducesBrokenClause(sourcePassage.text, candidate.text)) {
+    findings.push(finding("candidate-clause-syntax", passageId, "The rewrite introduced a broken clause or doubled article. Recast the complete sentence with its surrounding text."));
   }
   if (duplicatesSourcePhrase(sourcePassage.text, candidate.text)) {
     findings.push(finding("candidate-duplicated-clause", passageId, "The rewrite repeats a substantial source phrase within one sentence. Recast the sentence once, including the text left outside the edit."));
@@ -1000,8 +1029,8 @@ export function deterministicDocumentReview(source, candidate) {
   if (!sameQuestionStructure(source, candidate) || hasRelocatedUniqueQuestionAnchor(source, candidate)) {
     findings.push(finding("document-speech-act", "", "The assembled candidate changed a source question into a different speech act, or introduced one."));
   }
-  if (introducesBrokenResultClause(source, candidate)) {
-    findings.push(finding("candidate-clause-syntax", "", "A result clause is ungrammatical in the assembled sentence."));
+  if (introducesBrokenClause(source, candidate)) {
+    findings.push(finding("candidate-clause-syntax", "", "The assembled sentence contains a broken clause or doubled article."));
   }
   if (duplicatesSourcePhrase(source, candidate)) {
     findings.push(finding("candidate-duplicated-clause", "", "The assembled sentence repeats a substantial source phrase."));
