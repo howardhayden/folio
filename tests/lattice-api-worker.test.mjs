@@ -2493,6 +2493,36 @@ test("a long prose draft changes a complete sentence and preserves both of its n
   }
 });
 
+test("an initial writer edits the sentence cited by its own source assessment", async () => {
+  const first = "The bell in the yard rang twice.";
+  const last = "A steady breeze from the west had already cleared the smoke above the railings.";
+  const original = minimalVerificationRequest(first + " " + last);
+  const source = { ...original.batch.passages[0], text: first + " " + last };
+  const batch = { ...original.batch, passages: [source] };
+  const base = { ...original, batch, sourceSpans: latticeSourceSpansForBatch(batch) };
+  const spans = base.sourceSpans[0].spans;
+  const width = spans.length;
+  const evidence = Array(5).fill("1".repeat(width));
+  evidence[2] = "1" + "0".repeat(width - 1);
+  for (const sameRevision of [true, false]) {
+    let calls = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      if (++calls === 1) return successfulProviderResponse({ d: 0, l: [], p: [{ layer: 0,
+        atoms: spans.map((_, i) => [0, 0, 1, [i]]), meets: "11011", evidence }] });
+      const payload = inertModelPayload(JSON.parse(init.body));
+      assert.equal(payload.frames[0][3], sameRevision ? first : last);
+      if (sameRevision) {
+        assert.equal(payload.sourceChecks[0][0], source.id);
+        assert.deepEqual(payload.sourceChecks[0][1], [[spans[0].text, [LATTICE_CONFORMANCE_CRITERIA.universal[2]]]]);
+      } else assert.equal(payload.sourceChecks, undefined);
+      return successfulProviderResponse({ [source.id]: [{ wording: payload.frames[0][3], coverage: "1".repeat(width) }] });
+    } });
+    const plan = await adapter.analyze({ ...base, analysisRevisionId: "r001" });
+    await adapter.generate({ ...base, candidate: undefined, analysis: { ...plan, revisionId: sameRevision ? "r001" : "r002" } });
+    assert.equal(calls, 2);
+  }
+});
+
 test("complete prose rejects a stranded second predicate or a newly doubled article", () => {
   const source = "They folded it under the flap and carried the parcel downstairs.";
   const broken = (before, after) => deterministicDocumentReview(before, after).some(f => f.id === "candidate-clause-syntax");
@@ -6874,6 +6904,84 @@ test("long automatic prose assesses five evidenced source criteria before choosi
   assert.equal((await assess("11111", ["100", "010", "001", "000", "110"])).passages[0].disposition, "rewrite");
   for (const invalid of [await assess("true"), await assess("11111", ["11"]), await assess("11111", cited, { proposed: true })]) {
     assert.equal(invalid.passages, undefined);
+  }
+});
+
+test("a truncated long source assessment separately grounds its nodes and checks their links", async () => {
+  const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
+  const sourceSpans = latticeSourceSpansForBatch(base.batch);
+  const request = { ...base, sourceSpans, analysisRevisionId: "r001",
+    documentLedger: [{ id: "prior", passageId: "prior-group", kind: "state", value: "prior state", priority: "hard", links: [] }] };
+  const width = sourceSpans[0].spans.length;
+  const p = [{ layer: 0, atoms: sourceSpans[0].spans.map((_, i) => [0, 0, 1, [i]]),
+    evidence: Array(5).fill("1".repeat(width)), meets: "11111" }];
+  const length = () => providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+  const nodes = { d: 0, p };
+  const links = { l: [[0, 0, -1]] };
+  for (const fault of ["none", "bad-nodes", "bad-links", "extra-link-field", "truncated-links", "no-reserve"]) {
+    const calls = [];
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64,
+      outboundCallLimit: fault === "no-reserve" ? 2 : 3, fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body), shape = body.response_format.json_schema;
+        calls.push(shape.name);
+        if (calls.length === 1) return length();
+        assert.equal(body.max_tokens, 2048);
+        const payload = inertModelPayload(body);
+        assert.equal(payload.currentPassages.length, 1);
+        if (calls.length === 2) {
+          assert.deepEqual(shape.schema.required, ["d", "p"]);
+          assert.equal(payload.localAtoms, undefined);
+          return successfulProviderResponse(fault === "bad-nodes" ? { ...nodes, l: [] } : nodes);
+        }
+        assert.deepEqual(shape.schema.required, ["l"]);
+        assert.equal(payload.localAtoms.length, width);
+        assert.equal(shape.schema.properties.l.items.prefixItems[0].maximum, width - 1);
+        if (fault === "truncated-links") return length();
+        return successfulProviderResponse(fault === "bad-links" ? { l: [[width, 0, 0]] }
+          : fault === "extra-link-field" ? { ...links, d: 0 } : links);
+      } });
+    if (fault === "no-reserve" || fault === "truncated-links") {
+      await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
+    } else {
+      const result = await adapter.analyze(request);
+      if (fault === "none") {
+        assert.equal(result.passages[0].disposition, "retain-if-conformant");
+        assert.equal(result.passages[0].conformanceAssertions.length, 5);
+        assert.equal(result.passages[0].atoms[0].links[0].targetAtomId, "prior");
+      } else assert.equal(result.passages, undefined);
+    }
+    assert.deepEqual(calls, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v1", "lattice_assessment_links_v1"]
+      .slice(0, fault === "no-reserve" ? 1 : fault === "bad-nodes" ? 2 : 3));
+    assert.equal(adapter.completionCapacity().used, calls.length);
+  }
+});
+
+test("a relation correction reuses only a complete assessment bound to the exact source and revision", async () => {
+  const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
+  const sourceSpans = latticeSourceSpansForBatch(base.batch);
+  const request = { ...base, sourceSpans, analysisRevisionId: "r001" };
+  const width = sourceSpans[0].spans.length;
+  const p = [{ layer: 0, atoms: sourceSpans[0].spans.map((_, i) => [0, 0, 1, [i]]),
+    evidence: Array(5).fill("1".repeat(width)), meets: "11110" }];
+  for (const changed of ["none", "revision", "source", "ledger", "atom-limit"]) {
+    let count = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const name = JSON.parse(init.body).response_format.json_schema.name;
+      if (++count === 1) return successfulProviderResponse({ d: 0, p, l: [[width, 0, 0]] });
+      assert.equal(name, changed === "none" ? "lattice_assessment_links_v1" : "lattice_analysis_wire_v2");
+      return successfulProviderResponse(name === "lattice_assessment_links_v1" ? { l: [] } : { d: 0, p, l: [] });
+    } });
+    const rejected = await adapter.analyze(request);
+    assert.equal(rejected[LATTICE_FITTED_ANALYSIS_CONTEXT].decoderFailureCategory, "relation");
+    const next = { ...request, protocolFeedback: { attempt: 2, category: "relation" } };
+    if (changed === "revision") next.analysisRevisionId = "r002";
+    if (changed === "source") next.sourceSpans = [...sourceSpans];
+    if (changed === "ledger") next.documentLedger = [];
+    if (changed === "atom-limit") next.analysisAtomLimit = 12;
+    const result = await adapter.analyze(next);
+    assert.equal(result.passages[0].disposition, "rewrite");
+    assert.deepEqual(result.passages[0].conformanceAssertions, []);
+    assert.equal(adapter.completionCapacity().used, 2);
   }
 });
 

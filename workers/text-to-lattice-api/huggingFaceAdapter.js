@@ -20,7 +20,7 @@ import {
   LATTICE_VERIFICATION_ISSUE_WIRE_INSTRUCTION,
   REANALYSIS_SCHEMA,
   VERIFICATION_SCHEMA,
-  analysisMessages,
+  analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
   documentCertificationMessages,
   editableFrameRepairMessages,
@@ -561,15 +561,16 @@ const ANALYSIS_WIRE_SCHEMA = Object.freeze({
   }),
   required: Object.freeze(["d", "p", "l"]),
 });
-function analysisWireGuide(positionAnchors, assessSource = false) {
+function analysisWireGuide(positionAnchors, assessSource = false, nodesOnly = false) {
   return [
-    "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
-    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one ${assessSource ? "assessment object" : "passage tuple"} per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
+    nodesOnly ? "Return exactly d and p, minified. The host requests the links separately."
+      : "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
+    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one ${assessSource ? "assessment object" : "passage tuple"} per supplied passage in supplied order. ${nodesOnly ? "" : "Root l contains the document link tuples. "}Passage and atom IDs are host-generated and must not be emitted.`,
     assessSource
       ? `Each passage is an object with layer, atoms, evidence and meets, in that order. Layer indices are [${ANALYSIS_LAYERS.join(",")}]. Atoms are the fitted atom tuples. Read the continuous original before assessing it. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`
       : `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
     `Atom tuple positions 0-3: [kind index,priority index,preservation index,evidence positions]. Kind indices are [${ANALYSIS_ATOM_KINDS.join(",")}]; priority indices are [${ANALYSIS_PRIORITIES.join(",")}]; preservation indices are [${ANALYSIS_PRESERVATIONS.join(",")}]. The host derives each atom value from its selected source evidence.`,
-    `Each l tuple is [source atom position,relation index,target position]. Atom positions use global passage/atom order. Relation indices are [${ANALYSIS_RELATIONS.join(",")}]. Nonnegative targets select emitted atoms; -1 selects the first supplied ledger atom, -2 the second, and so on. Select only existing non-self positions and never repeat a typed link.`,
+    ...(nodesOnly ? [] : [`Each l tuple is [source atom position,relation index,target position]. Atom positions use global passage/atom order. Relation indices are [${ANALYSIS_RELATIONS.join(",")}]. Nonnegative targets select emitted atoms; -1 selects the first supplied ledger atom, -2 the second, and so on. Select only existing non-self positions and never repeat a typed link.`]),
     positionAnchors
       ? "Evidence positions start at zero in supplied order. In a passage with fitted evidence anchors, atom 0 starts with evidence 0, atom 1 with evidence 1, and so on through the fitted prefix. Classify what that source record means. Each atom may also select other evidence supporting the same unit, up to three distinct records total. Put the fixed position first and the others in ascending order. Add further atoms for distinct meanings when needed. Across all atoms, include every source span and nested annotation. For retention, assess the actual wording against all five criteria. Choose rewrite when meeting a criterion requires changing the wording."
       : "Evidence positions are zero-based in exact supplied evidence order. List each atom's one to three unique positions in ascending order, and cover every supplied evidence position across the passage's atoms.",
@@ -589,6 +590,8 @@ function analysisWireGuide(positionAnchors, assessSource = false) {
 const ANALYSIS_WIRE_GUIDE = analysisWireGuide(false);
 const LONG_ANALYSIS_WIRE_GUIDE = analysisWireGuide(true);
 const SOURCE_ASSESSMENT_GUIDE = analysisWireGuide(true, true);
+const ASSESSMENT_NODES_GUIDE = analysisWireGuide(true, true, true);
+const ASSESSMENT_LINKS_GUIDE = `Return exactly {"l":[...]} with a finite list of [source position, relation index, target position] triples. Relation indices in order: [${ANALYSIS_RELATIONS.join(",")}]. Read nonnegative positions from localAtoms. Target -1 refers to the first previousLedger row, -2 to the second, and so on. Emit only supported non-self links, once each. Use [] when there are none.`;
 
 function analysisWireMessages(request, longRegisterSelection = false, relationAtomCount = null, assessDialogue = false, assessSource = false) {
   return analysisMessages(request, { responseDialect: "compact-wire-v2", longRegisterSelection, relationAtomCount, assessDialogue, assessSource });
@@ -854,9 +857,10 @@ const proseSentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter
 
 // When prose has a complete sentence to edit, keep both joins outside it.
 // A partial first or last sentence can belong to an adjoining work unit.
-function writableSentenceSlot(text) {
+function writableSentenceSlot(text, citedSpans = []) {
   if (!proseSentences) return null;
   let selected = null;
+  let bestScore = 0;
   let cursor = 0;
   for (const { index, segment } of proseSentences.segment(text)) {
     if (latticeSentenceEndsAtAbbreviation(segment)) continue;
@@ -865,13 +869,19 @@ function writableSentenceSlot(text) {
     const editable = raw.trim();
     cursor = index + segment.length;
     if (editable.length > 240 || !/^\p{Lu}/u.test(editable) || !/[.!?]$/u.test(editable)
-      || countLatticeWords(editable) < 6 || selected && selected.editable.length >= editable.length) continue;
+      || countLatticeWords(editable) < 6) continue;
+    const end = start + editable.length;
+    const score = citedSpans.reduce((sum, span) => sum
+      + Math.max(0, Math.min(span.end, end) - Math.max(span.start, start)) / (span.end - span.start), 0);
+    if ((citedSpans.length && !score) || score < bestScore
+      || (score === bestScore && selected && selected.editable.length >= editable.length)) continue;
+    bestScore = score;
     selected = { before: text.slice(0, start), editable, after: text.slice(start + editable.length) };
   }
   return selected;
 }
 
-function fitDraftFrames(request, stageName, includeWholeDrafts) {
+function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessments) {
   const initial = stageName === "candidate" && !request.candidate;
   const boundaryIds = stageName === "repair" ? request.documentBoundaryRepairPassageIds : null;
   const copyRepair = stageName === "repair" && request.correctCopiedLongDraft === true && request.candidate?.passages
@@ -925,8 +935,11 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     // a second rendering inside its rejected sentence can repeat a proposition.
     const completeRepair = includeWholeDrafts && (reviewed || copyRepair) && !retained && plain
       && countLatticeWords(source.text) >= 6 && /[.!?…]$/u.test(source.text);
+    const sourceAssessment = initial && !retained && plain ? sourceAssessments?.get(source) : null;
+    const citedSpans = sourceAssessment && sourceAssessment.revision === request.analysis.revisionId
+      ? sourceAssessment.spans : [];
     const sentence = includeWholeDrafts && initial && !retained && plain && phraseDraft
-      ? writableSentenceSlot(source.text) : null;
+      ? writableSentenceSlot(source.text, citedSpans) : null;
     if (sentence) slot = sentence;
     const compactCopyEdit = copyRepair && plain && countLatticeWords(source.text) <= 32;
     const compactEdit = !sentence && !completeRepair && includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
@@ -935,7 +948,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
     const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
-    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), citedSpans, completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
       clauseEdit: Boolean(includeWholeDrafts && slot && !sentence && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
@@ -1074,12 +1087,12 @@ function realizeClause(slot, value, acceptComplete) {
 
 // Share one generation response only when both complete drafts fit the ordinary
 // 800-token writing budget. Verification still receives each original group.
-function fitDraftPair(first, second) {
+function fitDraftPair(first, second, sourceAssessments) {
   if (!first.sourceFingerprint || first.sourceFingerprint !== second.sourceFingerprint
     || first.signal !== second.signal || first.batch === second.batch
     || first.protocolFeedback || second.protocolFeedback || first.candidate || second.candidate) return null;
-  const left = fitDraftFrames(first, "candidate", true);
-  const right = fitDraftFrames(second, "candidate", true);
+  const left = fitDraftFrames(first, "candidate", true, sourceAssessments);
+  const right = fitDraftFrames(second, "candidate", true, sourceAssessments);
   if (!left || !right || left.every(f => f.retained) || right.every(f => f.retained)) return null;
   const frames = [...left, ...right];
   if (new Set(frames.map(f => f.id)).size !== frames.length) return null;
@@ -1859,6 +1872,45 @@ function fitPriorRelationCounts(fit, counts) {
       || count < fit.minimumAtomAllocations[index] || count > fit.atomAllocations[index])) return fit;
   const total = counts.reduce((sum, count) => sum + count, 0);
   return { ...fit, atomAllocations: counts, minimumAtomAllocations: counts, relationAtomCount: total };
+}
+
+// A node-only answer can supply immutable addresses for a second, independent
+// link request. It cannot itself become the host's completed analysis.
+function assessmentNodes(wire, fit) {
+  if (!exactKeys(wire, ["d", "p"])) return null;
+  const provisional = decodeAnalysisWire({ ...wire, l: [] }, fit, false, null, true);
+  if (!Array.isArray(provisional.passages)) return null;
+  const localAtoms = [];
+  for (const [passageIndex, passage] of provisional.passages.entries()) {
+    const evidence = fit.evidenceIdsByPassage[passageIndex];
+    for (const atom of passage.atoms) {
+      localAtoms.push([localAtoms.length, passageIndex, atom.kind, atom.evidenceSpanIds.map(id => evidence.indexOf(id))]);
+    }
+  }
+  return { wire, localAtoms, counts: provisional.passages.map(passage => passage.atoms.length) };
+}
+
+function rememberSourceAssessments(assessments, fit, wire, decoded) {
+  const revision = fit.request.analysisRevisionId;
+  if (typeof revision !== "string" || !Array.isArray(decoded.passages)) return;
+  for (const [index, plan] of decoded.passages.entries()) {
+    const source = fit.passages[index];
+    assessments.delete(source);
+    if (plan.disposition !== "rewrite") continue;
+    const row = wire.p[index];
+    const records = fit.evidenceRecordsByPassage[index];
+    if (records.some(record => typeof record.text !== "string") || records.map(record => record.text).join("") !== source.text) continue;
+    const criteria = [...LATTICE_CONFORMANCE_CRITERIA.universal, ...LATTICE_CONFORMANCE_CRITERIA[plan.layer]];
+    const spans = [];
+    let start = 0;
+    for (const [position, record] of records.entries()) {
+      const end = start + record.text.length;
+      const failed = criteria.filter((_, c) => row.meets[c] === "0" && row.evidence[c][position] === "1");
+      if (failed.length && end > start) spans.push({ start, end, failed });
+      start = end;
+    }
+    if (spans.length) assessments.set(source, { revision, spans });
+  }
 }
 
 function verificationPlansForRequest(request, passages, evidenceByPassage) {
@@ -3573,11 +3625,16 @@ export function createHuggingFaceLatticeAdapter({
   }
   const budget = { used: 0 };
   const failedRelationLayouts = new WeakMap();
+  const sourceAssessments = new WeakMap();
   const usage = observeQualificationUsage ? { budget, reportedCalls: 0,
     generator: { calls: 0, promptTokens: 0, completionTokens: 0 },
     verifier: { calls: 0, promptTokens: 0, completionTokens: 0 } } : null;
 
-  const complete = async (stageName, request, outputPassage = null, pair = null) => {
+  const assessesSource = request => providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
+    && requestedMode === "auto" && !request.reanalysisFeedback && request.sourceSpans?.length > 0
+    && request.sourceSpans.every(group => !group.literalAnnotations?.length && !group.directionFrames?.length
+      && group.spans.every(span => span.kind === "source"));
+  const complete = async (stageName, request, outputPassage = null, pair = null, assessmentPart = null) => {
     if (budget.used >= outboundCallLimit) {
       throw providerError("provider_call_limit", "The Lattice provider call budget was exhausted.");
     }
@@ -3586,10 +3643,7 @@ export function createHuggingFaceLatticeAdapter({
     const stage = STAGES[stageName];
     const reviewPair = stageName === "verification" ? pair : null;
     const positionAnchors = stageName === "analysis" && isLatticeLongJobCallLimit(providerCallLimit);
-    const assessSource = positionAnchors && providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
-      && requestedMode === "auto" && !request.reanalysisFeedback && request.sourceSpans?.length > 0
-      && request.sourceSpans.every(group => !group.literalAnnotations?.length && !group.directionFrames?.length
-        && group.spans.every(span => span.kind === "source"));
+    const assessSource = positionAnchors && assessesSource(request);
     let usageObserved = false;
     const stageContext = request?.[LATTICE_STAGE_DIAGNOSTIC_CONTEXT];
     const analysisContext = stageName === "analysis"
@@ -3603,19 +3657,22 @@ export function createHuggingFaceLatticeAdapter({
     let result;
     try {
       analysisFit = stageName === "analysis" ? fitAnalysisRequest(request) : null;
-      if (positionAnchors) {
+      if (positionAnchors && !assessmentPart) {
         const prior = failedRelationLayouts.get(request.batch);
         failedRelationLayouts.delete(request.batch);
         if (prior && request.protocolFeedback?.attempt === 2 && request.protocolFeedback.category === "relation"
           && request.analysisRevisionId === prior.revision && request.documentLedger === prior.ledger
           && request.reanalysisPriorAnalysis === prior.parent) {
           analysisFit = fitPriorRelationCounts(analysisFit, prior.counts);
+          if (assessSource && prior.nodes && request.sourceSpans === prior.sourceSpans
+            && request.analysisAtomLimit === prior.atomLimit) assessmentPart = { nodes: prior.nodes };
         }
       }
+      if (assessmentPart?.nodes) analysisFit = fitPriorRelationCounts(analysisFit, assessmentPart.nodes.counts);
       if (isLatticeLongJobCallLimit(providerCallLimit)
         && (stageName === "candidate" || stageName === "repair")) draftClaims = longDraftClaims(request.analysis);
       if (draftClaims && !outputPassage) repairFrames = pair?.frames
-        ?? fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit);
+        ?? fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, sourceAssessments);
       verificationFit = stageName === "verification" ? reviewPair?.groups[0].fit
         ?? fitVerificationRequest(request, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit) : null;
       certificationFit = stageName === "certification" ? fitCertificationRequest(request) : null;
@@ -3626,11 +3683,15 @@ export function createHuggingFaceLatticeAdapter({
         || isVerificationAlignmentCorrection(verificationCorrection)
       );
       const fittedRequest = analysisFit?.request ?? request;
-      const fittedSchema = outputPassage
+      const analysisSchema = analysisFit && analysisWireSchemaForFit(analysisFit, positionAnchors, assessSource);
+      const fittedSchema = assessmentPart
+        ? assessmentPart.nodes ? closedWireObject({ l: analysisSchema.properties.l })
+          : closedWireObject({ d: analysisSchema.properties.d, p: analysisSchema.properties.p })
+        : outputPassage
         ? closedWireObject({ wording: { type: "string", minLength: 1, maxLength: 2_800 },
           coverage: analysisWireBitMaskSchema(outputPassage.atoms.length) })
         : analysisFit
-        ? analysisWireSchemaForFit(analysisFit, positionAnchors, assessSource)
+        ? analysisSchema
         : verificationFit
         ? reviewPair?.schema ?? verificationWireSchemaForFit(verificationFit, evidenceFirst)
         : certificationFit
@@ -3640,7 +3701,9 @@ export function createHuggingFaceLatticeAdapter({
         fittedSchema, verificationFit,
         isLatticeLongJobCallLimit(providerCallLimit) ? request.analysis : null,
       ) : null;
-      const messageFactory = outputPassage
+      const messageFactory = assessmentPart
+        ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms)
+        : outputPassage
         ? current => singlePassageDraftMessages(current, outputPassage)
         : reviewPair
         ? current => verificationMessages(current, { responseDialect: "compact-wire-v2", wireLayout: verificationLayout,
@@ -3661,15 +3724,17 @@ export function createHuggingFaceLatticeAdapter({
         useParasailGenerator,
         messages: messagesWithMode(messageFactory, fittedRequest, requestedMode),
         schema: fittedSchema,
-        schemaName: verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
+        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : "lattice_assessment_nodes_v1")
+          : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
           : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
-        responseGuide: verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
+        responseGuide: assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : ASSESSMENT_NODES_GUIDE)
+          : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
           : reviewPair ? PAIRED_VERIFICATION_GUIDE : assessSource ? SOURCE_ASSESSMENT_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
           : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
           : evidenceFirst ? VERIFICATION_ALIGNMENT_GUIDE : stage.responseGuide,
-        schemaDescription: stage.schemaDescription,
+        schemaDescription: assessmentPart ? (assessmentPart.nodes ? "Return the supported links for these fixed meanings." : "Return the document kind and assessed passage meanings.") : stage.schemaDescription,
         responseFormat: outputPassage || repairFrames ? "json_schema" : stage.responseFormat,
         toolName: stage.toolName,
         toolChoice: stage.toolChoice,
@@ -3694,7 +3759,7 @@ export function createHuggingFaceLatticeAdapter({
           roleUsage.calls += 1; roleUsage.promptTokens = promptTokens; roleUsage.completionTokens = completionTokens;
           usage.reportedCalls += 1;
         },
-        maxTokens: analysisFit
+        maxTokens: assessmentPart || (assessSource && analysisContext?.origin === "split") ? ANALYSIS_MAX_OUTPUT_TOKENS : analysisFit
           ? analysisOutputTokenLimitForSchema(fittedSchema)
           : stage.maxTokens,
         temperature: stage.temperature,
@@ -3723,11 +3788,24 @@ export function createHuggingFaceLatticeAdapter({
       );
     }
     if (stageName === "analysis") {
+      if (assessmentPart && !assessmentPart.nodes) {
+        const nodes = assessmentNodes(result, analysisFit);
+        if (nodes) return complete("analysis", request, null, null, { nodes });
+        // Preserve the actual decoder rejection. An answer with extra fields
+        // cannot pass by dropping them during reconstruction.
+        result = exactKeys(result, ["d", "p"]) ? { ...result, l: [] } : {};
+      } else if (assessmentPart?.nodes) {
+        result = exactKeys(result, ["l"]) ? { ...assessmentPart.nodes.wire, l: result.l } : {};
+      }
+      const wire = result;
       const rememberLinkCounts = positionAnchors && !request.protocolFeedback && typeof request.analysisRevisionId === "string"
         ? counts => failedRelationLayouts.set(request.batch, {
           counts, revision: request.analysisRevisionId, ledger: request.documentLedger, parent: request.reanalysisPriorAnalysis,
+          nodes: assessSource ? assessmentNodes({ d: wire.d, p: wire.p }, analysisFit) : null,
+          sourceSpans: request.sourceSpans, atomLimit: request.analysisAtomLimit,
         }) : null;
       result = decodeAnalysisWire(result, analysisFit, observeQualificationRetentionDowngrade, rememberLinkCounts, assessSource);
+      if (assessSource) rememberSourceAssessments(sourceAssessments, analysisFit, wire, result);
       const decoderFailureCategory = ANALYSIS_DECODER_FAILURES.get(result);
       Object.defineProperty(result, LATTICE_FITTED_ANALYSIS_CONTEXT, {
         configurable: false,
@@ -3789,7 +3867,7 @@ export function createHuggingFaceLatticeAdapter({
   const draft = async (stageName, request) => {
     if (providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit && request.finalDraftPassageIds?.length
       && !request.correctCopiedLongDraft && !request.documentBoundaryRepairPassageIds?.length
-      && !fitDraftFrames(request, stageName, true)?.[0].reviewed
+      && !fitDraftFrames(request, stageName, true, sourceAssessments)?.[0].reviewed
       && budget.used + request.finalDraftPassageIds.length <= outboundCallLimit) {
       return draftPassagesIndividually(stageName, request, request.finalDraftPassageIds);
     }
@@ -3801,7 +3879,7 @@ export function createHuggingFaceLatticeAdapter({
         && request.documentBoundaryRepairPassageIds?.length;
       if (boundedBoundaryRepair || !isLatticeLongJobCallLimit(providerCallLimit)
         || !(error instanceof LatticeProviderError) || error.code !== "provider_output_limit") throw error;
-      const frames = fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit);
+      const frames = fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, sourceAssessments);
       if (!request.finalGroupDraft && frames?.some(frame => frame.compactEdit) && budget.used < outboundCallLimit) {
         // A truncated group has no usable draft. Recover all of its passages
         // with one rendering each before spending one call per passage.
@@ -3848,9 +3926,20 @@ export function createHuggingFaceLatticeAdapter({
         remaining: outboundCallLimit - budget.used,
       });
     },
-    analyze: (request) => complete("analysis", request),
+    async analyze(request) {
+      try { return await complete("analysis", request); }
+      catch (error) {
+        // A length finish contains no accepted answer. Give the current
+        // meanings and their relationships separate response budgets before
+        // recursively dividing the source sentence into smaller fragments.
+        if (!(error instanceof LatticeProviderError) || error.code !== "provider_output_limit"
+          || !assessesSource(request) || request.protocolFeedback || request.signal?.aborted
+          || budget.used + 2 > outboundCallLimit) throw error;
+        return complete("analysis", request, null, null, {});
+      }
+    },
     generate: (request) => draft("candidate", request),
-    generatePair: (first, second) => completePair("candidate", fitDraftPair, first, second),
+    generatePair: (first, second) => completePair("candidate", (a, b) => fitDraftPair(a, b, sourceAssessments), first, second),
     verify: (request) => complete("verification", request),
     verifyPair: (first, second) => completePair("verification", fitReviewPair, first, second),
     certify: (request) => complete("certification", request),
