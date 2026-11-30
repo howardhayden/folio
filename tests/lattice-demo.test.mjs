@@ -6545,3 +6545,18 @@ test("failed semantic invocation never invents a prior normalization error", asy
     } else assert.equal(trace, undefined, "unsupported capacity-attempt metadata cannot fabricate prior protocol evidence");
   });
 });
+
+test("changing only the reading order is a translation with original wording counts", async () => {
+  const source = "Copper arrived. Bronze arrived.\n\nCedar arrived. Amber arrived.";
+  const adapter = scriptedAdapter({ analysisOptions: { disposition: "retain-if-conformant" } });
+  const certify = adapter.certify;
+  adapter.completionCapacity = () => ({ remaining: 12 });
+  adapter.planDocumentOrder = async () => ({ paragraphs: [[2, 4], [1, 3]] });
+  adapter.certify = async request => request.scope === "presentation-order"
+    ? { ...await certify(request), clearerForPurpose: true } : certify(request);
+  const result = await runTextToLattice(source, { adapter });
+  assert.equal(result.status, "translated");
+  assert.equal(result.text, "Bronze arrived. Amber arrived.\n\nCopper arrived. Cedar arrived.");
+  assert.equal(result.revisedPassageCount, 0);
+  assert.equal(result.retainedPassageCount, result.passageCount);
+});

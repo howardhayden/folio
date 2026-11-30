@@ -1139,6 +1139,71 @@ export function contextPassagesForBatch(passages, batch) {
   });
 }
 
+// Each movable unit is a complete sentence or a small inseparable group. Work
+// groups can end mid-sentence; their offsets are never presentation boundaries.
+export function latticePresentationLayout(text) {
+  if (!SENTENCE_SEGMENTER || !text || text.trim() !== text || /[\t\p{Cf}\u2028]/u.test(text)
+    || /^(?:[ \t]|[#>*|•]|[\p{Pd}\p{So}\p{Sm}\p{Po}]\s|\d+[.)]\s|(?:\p{L}|[ivxlcdm]+)[.)]\s)/imu.test(text)
+    || /[<>\x60]|\]\(/u.test(text)) return null;
+  const pieces = text.split(/((?:\r\n|[\r\n\u2029])+)/u);
+  const breaks = pieces.filter((_, index) => index % 2);
+  if (new Set(breaks).size > 1 || breaks.some(gap => !["\n", "\n\n", "\r", "\r\r", "\r\n", "\r\n\r\n", "\u2029"].includes(gap))) return null;
+  if (breaks.length && (/^\s*["“«「『—]/mu.test(text)
+    || rawLiteralMatches(text).some(literal => /[\r\n\u2029]/u.test(literal.text)))) return null;
+  const sentences = [], groups = [], spaces = new Set();
+  for (let index = 0; index < pieces.length; index += 2) {
+    const paragraph = pieces[index];
+    if (!paragraph || paragraph.trim() !== paragraph) return null;
+    const group = [];
+    const literals = rawLiteralMatches(paragraph);
+    // Quoted speech and its attribution may span multiple sentence hints.
+    // Keep that paragraph together, including titles and speakers' initials.
+    if (literals.some(part => part.literalType === "protected-dialogue")) {
+      if (!/\p{Sentence_Terminal}[\p{Pe}\p{Pf}"'’”]*$/u.test(paragraph)) return null;
+      sentences.push(paragraph);
+      if (sentences.length > LATTICE_PASSAGE_LIMIT) return null;
+      groups.push([sentences.length]);
+      continue;
+    }
+    let start = 0;
+    for (const part of SENTENCE_SEGMENTER.segment(paragraph)) {
+      const next = part.index + part.segment.length;
+      const end = next - (part.segment.match(/\s*$/u)?.[0].length ?? 0);
+      const sentence = paragraph.slice(start, end);
+      if (next < paragraph.length && (literalContainingBoundary(literals, next)
+        || latticeSentenceEndsAtAbbreviation(sentence))) continue;
+      if (!/\p{Sentence_Terminal}[\p{Pe}\p{Pf}"'’”]*$/u.test(sentence) || !/\p{L}/u.test(sentence)) return null;
+      group.push(sentences.length + 1);
+      sentences.push(sentence);
+      if (sentences.length > LATTICE_PASSAGE_LIMIT) return null;
+      if (next !== paragraph.length) spaces.add(paragraph.slice(end, next));
+      start = next;
+    }
+    if (!group.length || start !== paragraph.length) return null;
+    groups.push(group);
+  }
+  if (sentences.length < 2 || spaces.size > 1 || [...spaces].some(gap => gap !== "" && gap !== " ")) return null;
+  const space = spaces.size ? [...spaces][0] : /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) ? "" : " ";
+  return { sentences, groups, space, paragraphBreak: breaks[0] ?? "\n\n" };
+}
+
+// The model can supply only indexes. The host owns every displayed character.
+export function renderLatticePresentation(layout, groups) {
+  if (!Array.isArray(groups) || !groups.length || groups.length > layout.sentences.length) return null;
+  const used = new Set(), paragraphs = [];
+  for (const group of groups) {
+    if (!Array.isArray(group) || !group.length || group.length > layout.sentences.length) return null;
+    const words = [];
+    for (const id of group) {
+      if (!Number.isSafeInteger(id) || id < 1 || id > layout.sentences.length || used.has(id)) return null;
+      used.add(id);
+      words.push(layout.sentences[id - 1]);
+    }
+    paragraphs.push(words.join(layout.space));
+  }
+  return used.size === layout.sentences.length ? paragraphs.join(layout.paragraphBreak) : null;
+}
+
 export function reassembleLatticeSource(source, passages, replacements) {
   let replacementById;
   if (replacements instanceof Map) {

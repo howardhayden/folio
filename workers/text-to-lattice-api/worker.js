@@ -396,6 +396,7 @@ function requestDeadline(
       timeout = scheduleTimeout(expire, endAt - currentTime);
     },
     didQualificationExpire: () => deadlineCause === "qualification-expiry",
+    remainingMs: currentTime => Math.max(0, endAt - currentTime),
     didTimeOut: () => deadlineCause === "request-timeout",
     abort: (reason) => controller.abort(reason ?? abortError()),
     dispose() {
@@ -1163,6 +1164,7 @@ export function createLatticeApiWorker({
           assertRequestPhaseOpen(deadline, qualificationWindow, now());
           const runOptions = {
             providerCallLimit,
+            remainingRequestMs: () => deadline.remainingMs(now()),
             adapter,
             signal: deadline.signal,
             allowClarification: false,

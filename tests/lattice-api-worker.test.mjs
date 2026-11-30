@@ -13358,3 +13358,31 @@ test("a disclosed generator is fixed for a whole request, including provider fai
     assert.deepEqual(models, selected ? ["Qwen/Qwen3-235B-A22B-Instruct-2507:" + selected] : []);
   }
 });
+
+test("purpose-based order uses the existing counted roles and requires an explicit improvement verdict", async () => {
+  const calls = [];
+  const ids = ["document:whole", "order:improves-purpose"];
+  const adapter = createHuggingFaceLatticeAdapter({ token: "local-fixture", outboundCallLimit: 3,
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push(body);
+      if (calls.length === 1) return successfulProviderResponse({ paragraphs: [[2], [1]] });
+      const wire = acceptingCertificationWire("certificate:presentation-order", ids);
+      return successfulProviderResponse(calls.length === 2 ? { ...wire, better: true } : wire);
+    } });
+  const before = "Alpha opens. Beta closes.", after = "Beta closes.\n\nAlpha opens.";
+  const common = { scope: "presentation-order", source: before, signal: new AbortController().signal };
+  const plan = await adapter.planDocumentOrder({ ...common, groups: [[1, 2]], sentences: ["Alpha opens.", "Beta closes."] });
+  assert.deepEqual(plan, { paragraphs: [[2], [1]] });
+  const request = { ...common, certificateId: "certificate:presentation-order", obligationIds: ids, sourceOrderDraft: before, candidate: after };
+  assert.equal((await adapter.certify(request)).clearerForPurpose, true);
+  assert.equal((await adapter.certify(request)).clearerForPurpose, undefined);
+  assert.equal(adapter.completionCapacity().remaining, 0);
+  assert.deepEqual(calls.map(b => b.model), [LATTICE_REMOTE_MODELS.generator, LATTICE_REMOTE_MODELS.verifier, LATTICE_REMOTE_MODELS.verifier]);
+  assert.ok(calls.every(b => b.response_format.json_schema.strict));
+  const schema = calls[1].response_format.json_schema.schema;
+  assert.ok(schema.required.includes("better"));
+  assert.equal(schema.additionalProperties, false);
+  assert.ok(calls[1].messages[1].content.includes("sourceOrderDraft"));
+  assert.match(calls[1].messages[0].content, /intended reading experience/);
+});
