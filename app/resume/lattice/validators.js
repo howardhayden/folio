@@ -94,6 +94,10 @@ const QUESTION_SENTENCE_SEGMENTER = typeof Intl !== "undefined" && typeof Intl.S
 // finite complements of verbs such as "ensuring" to the independent reviewer.
 const BROKEN_RESULT_CLAUSE = /(?:^|[,;:—.!?])[ \t]*((?:making|letting|leaving|forcing|causing|compelling|prompting)[ \t]+(?:I|he|she|we|they)[ \t]+(?:am|is|are|was|were|has|have|had|does|did|can|could|would|will|must|might|should|shall)\b)/gimu;
 
+// An introduced interrogative ending in a dependent possessive still needs a head.
+const UNFINISHED_POSSESSIVE = /\b(?:how|whether|where|why)[ \t]+(?:(?:it|he|she|they|we|I|you)[ \t]+)?(?:its|their|my|our|your)[ \t]*(?=[.!?](?:[\s”’"')]|$))/giu;
+
+const DOUBLED_DEFINITE_ARTICLE = /\bthe[ \t]+the\b(?=[ \t]+\p{Ll}{2})/gu;
 const STRAY_ARTICLE = /\ba[ \t]+an\b(?=[ \t]+\p{Ll}{2})/gu;
 // Technical prose can name the lowercase letter or variable a.
 const NAMED_LOWERCASE_A = /\b(?:letter|symbol|variable|option|grade|coefficient|parameter|lowercase|label)[ \t]+a\b|\ba(?:[ \t]*(?:[=+<>:;,)]|$)|[ \t]+(?:to|is|was|has|becomes|equals|denotes|represents|as)\b)/u;
@@ -122,6 +126,8 @@ function introducesBrokenClause(source, candidate) {
   if (source === candidate) return false;
   if (losesCoordinatedSubject(source, candidate)) return true;
   const signatures = value => [
+    ...Array.from(value.matchAll(DOUBLED_DEFINITE_ARTICLE), () => "the the"),
+    ...Array.from(value.matchAll(UNFINISHED_POSSESSIVE), match => match[0].trim().toLowerCase()),
     ...Array.from(value.matchAll(BROKEN_RESULT_CLAUSE), match => match[1].toLowerCase().replace(/[ \t]+/gu, " ")),
     ...(!NAMED_LOWERCASE_A.test(source) && !NAMED_LOWERCASE_A.test(candidate)
       ? Array.from(value.matchAll(STRAY_ARTICLE), () => "a an") : []),

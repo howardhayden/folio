@@ -62,13 +62,13 @@
     },
     {
       "filename": "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-      "bytes": 29990,
-      "sha256": "085ed66fed62f19f22195aca03478832133fb83cbd78bc96ac4e69e412fa9540"
+      "bytes": 30182,
+      "sha256": "94cfa041b75796e04423b1feee0d870a375f4b8c8278179211b6e52047265ae4"
     },
     {
       "filename": "TEXT-TO-LATTICE-RELEASE-REGISTER.json",
-      "bytes": 4093540,
-      "sha256": "1ffdd8777e599b7c917608366cb7305493a43d4b6a24d735ad1b4542f52668c2"
+      "bytes": 4094871,
+      "sha256": "de762ebf7c1f9177e89cb4b594d248d45cba2b5833d0cf557c10a41c1914f9de"
     }
   ],
   "artifacts": [
@@ -139,13 +139,13 @@
     },
     {
       "path": "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-      "bytes": 29990,
-      "sha256": "085ed66fed62f19f22195aca03478832133fb83cbd78bc96ac4e69e412fa9540"
+      "bytes": 30182,
+      "sha256": "94cfa041b75796e04423b1feee0d870a375f4b8c8278179211b6e52047265ae4"
     },
     {
       "path": "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
-      "bytes": 4093540,
-      "sha256": "1ffdd8777e599b7c917608366cb7305493a43d4b6a24d735ad1b4542f52668c2"
+      "bytes": 4094871,
+      "sha256": "de762ebf7c1f9177e89cb4b594d248d45cba2b5833d0cf557c10a41c1914f9de"
     },
     {
       "path": "public/documentation/text-to-lattice/text-to-lattice-security-model.html",
