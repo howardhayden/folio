@@ -4,10 +4,12 @@ import test from "node:test";
 import { runTextToLattice } from "../app/resume/latticeDemo.js";
 import {
   documentCertificationMessages,
+  editableFrameRepairMessages,
+  verificationMessages,
   DOCUMENT_CERTIFICATION_SCHEMA,
   LATTICE_DOCUMENT_CERTIFICATION_CHECKS,
 } from "../app/resume/lattice/promptContract.js";
-import { LATTICE_SCHEMA_GUIDES } from "../app/resume/lattice/localModel.js";
+import { fitLatticeDocumentLedger, LATTICE_SCHEMA_GUIDES } from "../app/resume/lattice/localModel.js";
 
 function alphabeticIndex(index) {
   let value = index + 1;
@@ -793,18 +795,78 @@ test("every downstream stage keeps externally linked ledger atoms model-visible"
   assert.equal(observed.repair.length, 1);
 });
 
+test("a later condition or exception stays visible to the earlier group it qualifies", async () => {
+  let anchor, qualifierGroup, target, draft, review;
+  const adapter = adapterFor({
+    analyze(request) {
+      const analysis = rawAnalysis(request);
+      anchor ??= request.batch.id;
+      if (request.batch.id !== anchor && !qualifierGroup) {
+        qualifierGroup = request.batch.id;
+        target = request.documentLedger[0].id;
+        const atoms = analysis.passages[0].atoms;
+        atoms[0].links = ["related-to", "source", "contrast", "condition", "exception"]
+          .map(relation => ({ relation, targetAtomId: target }));
+        atoms[1].links = [{ relation: "related-to", targetAtomId: target }];
+      }
+      return analysis;
+    },
+    generate(request) {
+      if (request.batch.id === anchor) draft = request;
+      return rawCandidate(request);
+    },
+    verify(request) {
+      if (request.batch.id === anchor) review = request;
+      return rawVerification(request);
+    },
+  });
+  const result = await runTextToLattice(tokens(90), { adapter });
+  assert.equal(result.status, "translated");
+  for (const request of [draft, review]) {
+    const fitted = await fitLatticeDocumentLedger(request, item => item.documentLedger.length <= 1);
+    const [qualifier] = fitted.documentLedger;
+    assert.deepEqual(request.requiredDocumentLedgerAtomIds, [qualifier.id]);
+    assert.deepEqual(qualifier.links.filter(link => ["condition", "exception"].includes(link.relation)), [
+      { relation: "condition", targetAtomId: target }, { relation: "exception", targetAtomId: target },
+    ]);
+    assert.equal(await fitLatticeDocumentLedger(request, item => item.documentLedger.length === 0), null);
+  }
+  const plan = draft.analysis.passages.find(passage => passage.atoms.some(atom => atom.id === target));
+  const position = plan.atoms.findIndex(atom => atom.id === target);
+  const source = draft.batch.passages.find(passage => passage.id === plan.passageId);
+  const frame = { id: source.id, source, plan, choiceCount: 1 };
+  const bindings = [[target, source.id, position]];
+  assert.deepEqual(inertPayload(editableFrameRepairMessages([frame], draft)).scopeTargets, bindings);
+  assert.deepEqual(inertPayload(verificationMessages(review)).scopeTargets, bindings);
+  assert.equal(inertPayload(editableFrameRepairMessages([frame], { ...draft, documentLedger: [] })).scopeTargets, undefined);
+  const unlinked = { ...review, batch: { ...review.batch, id: "unlinked" }, documentLedger: [] };
+  const joined = { ...review, sentenceContinuations: [{ left: "prior", right: source.id, before: "x", gap: " ", after: "y" }] };
+  const paired = verificationMessages(unlinked, { responseDialect: "compact-wire-v2", secondGroup: { request: joined } });
+  const both = inertPayload(paired);
+  assert.equal(both.unlinked.scopeTargets, undefined);
+  assert.deepEqual(both[joined.batch.id].scopeTargets, bindings);
+  assert.equal(both[joined.batch.id].sentenceJoins.length, 1);
+  assert.match(paired[0].content, /Each scopeTargets row/u);
+  assert.match(paired[0].content, /Each sentenceJoins entry/u);
+});
+
 test("a stale incoming link after committed re-atomization blocks flat certification", async () => {
   let forcedReanalysis = false;
   const adapter = adapterFor({
     analyze(request) {
       const analysis = rawAnalysis(request);
       if (request.reanalysisFeedback) {
+        const qualifier = request.documentLedger.find(atom => atom.links.some(link => link.relation === "exception"));
+        assert.ok(qualifier && request.requiredDocumentLedgerAtomIds.includes(qualifier.id));
         for (const passage of analysis.passages) {
           for (const atom of passage.atoms) atom.id = `new_${atom.id}`;
         }
       } else if (request.documentLedger.length > 0) {
         analysis.passages[0].atoms[0].links = [{
           relation: "related-to",
+          targetAtomId: request.documentLedger[0].id,
+        }, {
+          relation: "exception",
           targetAtomId: request.documentLedger[0].id,
         }];
       }

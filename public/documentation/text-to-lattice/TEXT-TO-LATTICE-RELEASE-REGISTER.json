@@ -1640,6 +1640,66 @@
       "path": "docs/release-evidence/text-to-lattice/nov29-citation-recovery-source-digests.json",
       "bytes": 25582,
       "sha256": "aae64b1e2e8ebc2db6b0dba4bdbdf5972a57fa6d9e22eb57ec2bb6777da4678e"
+    },
+    "nov30LongPassageEditorial": {
+      "record": "https://github.com/howardhayden/folio/pull/308#issuecomment-7277586351",
+      "release": 894,
+      "sourceCommit": "02e4c660e8bb45b6d6ed4874dbb0916772779194",
+      "production": "https://github.com/howardhayden/folio/actions/runs/46353333318",
+      "environment": "ordinary public hah.dev, same regular Firefox session",
+      "readiness": "Text to Lattice is live for non-sensitive passages up to 700 words. Regular Firefox displayed complete translations of three passages between 692 and 699 words. The previously broken conditional comparison now reads correctly.",
+      "assessment": "Independent review of the 692-, 698- and 699-word translations scored them 40/40, 39.5/40, 40/40, respectively. All eight paragraphs and each ending were checked. No broken sentence, repeated proposition or consequential change in meaning was found. Minor changes in scope or specificity remain a reason to read the output alongside the original.",
+      "observations": [
+        {
+          "words": 692,
+          "wallSeconds": 361.613,
+          "logicalProviderCalls": 25,
+          "paragraphsReviewed": 8,
+          "endingReviewed": true,
+          "editorialScore": 40,
+          "editorialMaximum": 40,
+          "grammarBreaks": 0,
+          "duplicatePropositions": 0,
+          "consequentialFidelityErrors": 0,
+          "minorFidelityNotes": 0
+        },
+        {
+          "words": 698,
+          "wallSeconds": 406.034,
+          "logicalProviderCalls": 37,
+          "paragraphsReviewed": 8,
+          "endingReviewed": true,
+          "editorialScore": 39.5,
+          "editorialMaximum": 40,
+          "grammarBreaks": 0,
+          "duplicatePropositions": 0,
+          "consequentialFidelityErrors": 0,
+          "minorFidelityNotes": 1
+        },
+        {
+          "words": 699,
+          "wallSeconds": 532.086,
+          "logicalProviderCalls": 32,
+          "paragraphsReviewed": 8,
+          "endingReviewed": true,
+          "editorialScore": 40,
+          "editorialMaximum": 40,
+          "grammarBreaks": 0,
+          "duplicatePropositions": 0,
+          "consequentialFidelityErrors": 0,
+          "minorFidelityNotes": 2
+        }
+      ],
+      "limits": {
+        "standard": 32,
+        "qualifyingLongApplication": 64,
+        "deployedProviderCalls": 50
+      }
+    },
+    "longPassageScopeSourceComparison": {
+      "path": "docs/release-evidence/text-to-lattice/nov30-scope-review-source-digests.json",
+      "bytes": 25832,
+      "sha256": "df5515f762f852175ff138e51f398fe65c79f3aa73862bb560b62be0c6404394"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1670,7 +1730,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "68d6a31cf102aa7384fd79f976da7065f8742cc99d50f6f99ceaf156fb6b3ac0"
+    "qualifiedSourceSetSha256": "6b4afbae63682d185ffe968311e998e0044c00306e05fa7518c6d60b0de5cd97"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1685,7 +1745,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "d612537c49c17ac43294248c6806013aeff060b2b75397cc1cf93fe39ec8df85",
+    "qualificationDossierSha256": "83825fd7801c95a5b7777277c16cba0f94c562b63295d62e75bdb6ba3cc7a9aa",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1758,7 +1818,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "68d6a31cf102aa7384fd79f976da7065f8742cc99d50f6f99ceaf156fb6b3ac0",
+      "sha256": "6b4afbae63682d185ffe968311e998e0044c00306e05fa7518c6d60b0de5cd97",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1766,16 +1826,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "owner-approved-citation-recovery-existing-evidence-20261129",
+      "authorization": "owner-approved-scope-review-existing-evidence-20261130",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "68d6a31cf102aa7384fd79f976da7065f8742cc99d50f6f99ceaf156fb6b3ac0",
+      "currentSourceSetSha256": "6b4afbae63682d185ffe968311e998e0044c00306e05fa7518c6d60b0de5cd97",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/nov29-citation-recovery-source-digests.json",
-        "bytes": 25582,
-        "sha256": "aae64b1e2e8ebc2db6b0dba4bdbdf5972a57fa6d9e22eb57ec2bb6777da4678e"
+        "path": "docs/release-evidence/text-to-lattice/nov30-scope-review-source-digests.json",
+        "bytes": 25832,
+        "sha256": "df5515f762f852175ff138e51f398fe65c79f3aa73862bb560b62be0c6404394"
       }
     }
   },

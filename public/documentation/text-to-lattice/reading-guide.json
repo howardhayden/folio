@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-29",
+  "updated": "2026-11-30",
   "introduction": "Lattice evaluates wording against a meaning contract supplied by its caller. Text to Lattice starts with ordinary prose. Its interface stays on GitHub Pages, while two Cloudflare edge Workers run on demand to enforce browser policy and decide when to call paid external models. This lets the portfolio operate without a dedicated API server.",
   "projectUrl": "https://hah.dev/projects/lattice/",
   "documentationUrl": "https://hah.dev/documentation/text-to-lattice/index.html",
@@ -80,6 +80,7 @@
         "server-progress",
         "edge-release-verification",
         "browser-results",
+        "production-firefox-prose",
         "production-publication"
       ]
     }
@@ -299,6 +300,23 @@
         {
           "label": "Release qualification, including Firefox scope",
           "url": "https://hah.dev/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md"
+        }
+      ]
+    },
+    {
+      "id": "production-firefox-prose",
+      "subject": "text-to-lattice-api",
+      "title": "Long passages completed in regular Firefox",
+      "observation": "On release 894, regular Firefox displayed all eight paragraphs and the ending of each of three passages between 692 and 699 words. An independent review found no new broken sentence or repeated proposition. Some details still shifted slightly in meaning. The release register records each passage’s score, elapsed time and provider-call count.",
+      "kind": "observed-browser-results",
+      "sources": [
+        {
+          "label": "Production Firefox results and editorial scores",
+          "url": "https://github.com/howardhayden/folio/pull/308#issuecomment-7277586351"
+        },
+        {
+          "label": "Machine-readable release register",
+          "url": "https://hah.dev/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json"
         }
       ]
     },

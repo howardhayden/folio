@@ -1,10 +1,12 @@
 # Text to Lattice release qualification — qualified
 
+Text to Lattice is live for non-sensitive passages up to 700 words. Regular Firefox displayed complete translations of three passages between 692 and 699 words. The previously broken conditional comparison now reads correctly. [Production Firefox results](https://github.com/howardhayden/folio/pull/308#issuecomment-7277586351).
+
+## What decided the release
+
 Text to Lattice is live for non-sensitive passages up to 700 words. On November 28, 2026, the original regular Firefox session displayed a translated result for a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including the final check that certified the complete translation. [Firefox release evidence](https://github.com/howardhayden/folio/pull/294)
 
 The protected release check passed in 9.756 seconds with zero findings. At 18:47 UTC, Cloudflare confirmed that the tested Worker served 100% of production traffic. The [release register](TEXT-TO-LATTICE-RELEASE-REGISTER.json) records the exact elapsed time and counts under `latestProductionResult`. [Deployment 850](https://github.com/howardhayden/folio/actions/runs/46176746167)
-
-## What decided the release
 
 Earlier windows exposed two different failure modes. An unavailable provider could stop a request before review. When a draft changed meaning or failed certification, the service withheld it. Those outcomes justified an explicit refusal in the interface and a check on the actual visitor path.
 
@@ -14,7 +16,7 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
-A 692-word production Firefox translation passed all 40 editorial checks and preserved grammatical structure. Two details lost specificity. A 698-word request stopped on a truncated review, and a 699-word request reached final certification with only one call available. This update makes that call usable, tightens source citations and allows a fresh independent verdict after a truncated review. [Production Firefox results](https://github.com/howardhayden/folio/pull/307#issuecomment-7268704175).
+Independent review of the 692-, 698- and 699-word translations scored them 40/40, 39.5/40, 40/40, respectively. All eight paragraphs and each ending were checked. No broken sentence, repeated proposition or consequential change in meaning was found. Minor changes in scope or specificity remain a reason to read the output alongside the original. [Production Firefox results](https://github.com/howardhayden/folio/pull/308#issuecomment-7277586351).
 
 The long-passage reviewer now compares local wording changes with the complete sentences. An isolated reproduction returned a translation that left a pronoun ambiguous and lost a physical detail. The writer now favors explicit participants, and the reviewer checks whether the rewrite preserves the relationship the source actually states. [Live Firefox follow-up](https://github.com/howardhayden/folio/pull/301).
 
@@ -85,7 +87,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `68d6a31cf102aa7384fd79f976da7065f8742cc99d50f6f99ceaf156fb6b3ac0`
+**Qualified source-set SHA-256:** `6b4afbae63682d185ffe968311e998e0044c00306e05fa7518c6d60b0de5cd97`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -135,7 +137,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `68d6a31cf102aa7384fd79f976da7065f8742cc99d50f6f99ceaf156fb6b3ac0`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov29-citation-recovery-source-digests.json) covers all 267 paths. It lists 57 differences and contains file names and hashes.
+The current fingerprint is `6b4afbae63682d185ffe968311e998e0044c00306e05fa7518c6d60b0de5cd97`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov30-scope-review-source-digests.json) covers all 267 paths. It lists 58 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
