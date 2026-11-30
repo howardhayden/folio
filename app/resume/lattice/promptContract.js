@@ -1148,7 +1148,7 @@ function requestedModeInstruction(request, compactWire = false) {
   return "";
 }
 
-export function assessmentRecoveryMessages(request, localAtoms) {
+export function assessmentRecoveryMessages(request, localAtoms, fit) {
   const data = {
     currentPassages: sourcePassagesForModel(request),
     continuousSource: request.batch.passages.map(({ id, text }) => [id, text]),
@@ -1164,7 +1164,11 @@ export function assessmentRecoveryMessages(request, localAtoms) {
   }
   return messages(
     "Assess the original wording and classify the meanings of the current passages. Relationships between the resulting meanings will be checked separately.",
-    data,
+    { ...data, rowLayout: fit.passages.map((passage, index) => ({
+      row: `p${index}`, passage: passage.id, records: fit.evidenceIdsByPassage[index].length,
+      anchoredAtoms: fit.evidenceIdsByPassage[index].length <= fit.atomAllocations[index]
+        ? fit.evidenceIdsByPassage[index].length : 0,
+    })) },
     "Only currentPassages need rows. Each row's source spans are in lossless order. Read continuousSource for the sentence and consult adjacentContext and previousLedger for references. Do not reproduce previousLedger as new meanings. Preserve attribution, uncertainty, conditional scope, identity, agency and distinct alternatives. Select the source-supported register. Assess the five criteria against the actual wording, grounding positive and negative judgments. Output one compact JSON object and finish immediately after its closing brace.",
   );
 }

@@ -376,13 +376,14 @@ const LATIN_JOINER_CONTROL = /[\u200C\u200D]/gu;
 const INVISIBLE_FILLER = /[\u115F\u1160\u3164\uFFA0]/gu;
 
 function defaultIgnorableRecords(value) {
-  const lineOrdinals = lineBreakOrdinalTable(value);
-  const frameOrdinals = bidiFrameOrdinalTable(value);
   const structural = [...value.matchAll(DIRECTIONAL_FORMAT_CONTROL), ...value.matchAll(INVISIBLE_FILLER)];
   const latinJoiners = [...value.matchAll(LATIN_JOINER_CONTROL)].filter((match) => (
     LATIN_WORD_SCALAR.test(scalarBefore(value, match.index))
       && LATIN_WORD_SCALAR.test(scalarAfter(value, match.index))
   ));
+  if (structural.length === 0 && latinJoiners.length === 0) return [];
+  const lineOrdinals = lineBreakOrdinalTable(value);
+  const frameOrdinals = bidiFrameOrdinalTable(value);
   return [...structural, ...latinJoiners].map((match) => (
     `${match[0]}\u241f${scalarBefore(value, match.index)}\u241f${scalarAfter(value, match.index)}`
       + `\u241f${lineOrdinals[match.index]}\u241f${frameOrdinals?.[match.index] ?? ""}`
@@ -433,6 +434,9 @@ function materialCharactersBeforeCompatibilityFold(value, { stripPresentationMar
 }
 
 function normalizedMaterialRepresentation(value, options) {
+  // Bare ASCII words and digits pass through every subsequent fold unchanged
+  // except for case. Boundary checks normalize these individual words often.
+  if (typeof value === "string" && !/[^A-Za-z0-9]/u.test(value)) return value.toLowerCase();
   const compatibilityProtected = foldLatticePresentationLetters(
     materialCharactersBeforeCompatibilityFold(value, options),
   );
@@ -639,6 +643,7 @@ export function materiallyDifferent(source, candidate) {
   // realization plan remains an independent semantic-verifier decision. This
   // host gate only prevents case, spacing, and decorative punctuation from
   // being presented as a rewrite.
+  if (typeof source === "string" && source === candidate) return false;
   return normalizedMaterialRepresentation(source) !== normalizedMaterialRepresentation(candidate)
     && normalizedTypographyRepresentation(source) !== normalizedTypographyRepresentation(candidate)
     && normalizedWithoutPresentationCharacters(source) !== normalizedWithoutPresentationCharacters(candidate);

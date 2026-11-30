@@ -6916,9 +6916,12 @@ test("a truncated long source assessment separately grounds its nodes and checks
   const p = [{ layer: 0, atoms: sourceSpans[0].spans.map((_, i) => [0, 0, 1, [i]]),
     evidence: Array(5).fill("1".repeat(width)), meets: "11111" }];
   const length = () => providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
-  const nodes = { d: 0, p };
+  const row = { ...p[0], atoms: p[0].atoms.map(([kind, priority, preservation, selected]) => ({
+    kind, priority, preservation, evidence: sourceSpans[0].spans.map((_, i) => selected.includes(i) ? "1" : "0").join(""),
+  })) };
+  const nodes = { d: 0, p0: row };
   const links = { l: [[0, 0, -1]] };
-  for (const fault of ["none", "bad-nodes", "bad-links", "extra-link-field", "truncated-links", "no-reserve"]) {
+  for (const fault of ["none", "bad-nodes", "missing-anchor", "unfitted-preservation", "bad-width", "extra-atom-field", "missing-criterion", "bad-links", "extra-link-field", "truncated-links", "no-reserve"]) {
     const calls = [];
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64,
       outboundCallLimit: fault === "no-reserve" ? 2 : 3, fetchImpl: async (_url, init) => {
@@ -6929,8 +6932,22 @@ test("a truncated long source assessment separately grounds its nodes and checks
         const payload = inertModelPayload(body);
         assert.equal(payload.currentPassages.length, 1);
         if (calls.length === 2) {
-          assert.deepEqual(shape.schema.required, ["d", "p"]);
+          assert.deepEqual(shape.schema.required, ["d", "p0"]);
+          assert.doesNotMatch(JSON.stringify(shape.schema), /prefixItems/u);
+          assert.equal(payload.rowLayout[0].row, "p0");
+          assert.equal(payload.rowLayout[0].anchoredAtoms, width);
+          assert.deepEqual(shape.schema.properties.p0.properties.atoms.items.required, ["kind", "priority", "preservation", "evidence"]);
+          assert.equal(shape.schema.properties.p0.properties.atoms.items.properties.evidence.pattern, `^[01]{${width}}$`);
           assert.equal(payload.localAtoms, undefined);
+          const edits = {
+            "missing-anchor": { evidence: "0" + "1".repeat(width - 1) },
+            "unfitted-preservation": { preservation: 0 },
+            "bad-width": { evidence: "1".repeat(width + 1) },
+            "extra-atom-field": { text: "extra" },
+          };
+          if (edits[fault]) return successfulProviderResponse({ ...nodes,
+            p0: { ...row, atoms: [{ ...row.atoms[0], ...edits[fault] }, ...row.atoms.slice(1)] } });
+          if (fault === "missing-criterion") return successfulProviderResponse({ ...nodes, p0: { ...row, evidence: row.evidence.slice(1) } });
           return successfulProviderResponse(fault === "bad-nodes" ? { ...nodes, l: [] } : nodes);
         }
         assert.deepEqual(shape.schema.required, ["l"]);
@@ -6950,8 +6967,8 @@ test("a truncated long source assessment separately grounds its nodes and checks
         assert.equal(result.passages[0].atoms[0].links[0].targetAtomId, "prior");
       } else assert.equal(result.passages, undefined);
     }
-    assert.deepEqual(calls, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v1", "lattice_assessment_links_v1"]
-      .slice(0, fault === "no-reserve" ? 1 : fault === "bad-nodes" ? 2 : 3));
+    assert.deepEqual(calls, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v2", "lattice_assessment_links_v1"]
+      .slice(0, fault === "no-reserve" ? 1 : ["bad-nodes", "missing-anchor", "unfitted-preservation", "bad-width", "extra-atom-field", "missing-criterion"].includes(fault) ? 2 : 3));
     assert.equal(adapter.completionCapacity().used, calls.length);
   }
 });
