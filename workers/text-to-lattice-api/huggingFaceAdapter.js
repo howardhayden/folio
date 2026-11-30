@@ -3078,7 +3078,7 @@ function rejectedStoppedToolSubtype(message, providerFinishReason, allowStoppedT
 
 const incompleteReviewObjects = new WeakSet();
 
-function parsedProviderContent(body, responseSize, toolName, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls, acceptStoppedReviewMetadata, requireMinimalVerificationContent, compatibleVerificationContent, observeQualificationEnvelopeShape, observeQualificationStrictMessageShape, observeQualificationOutputLimitShape, observeUsage) {
+function parsedProviderContent(body, responseSize, toolName, analysisResponse, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls, acceptStoppedReviewMetadata, requireMinimalVerificationContent, compatibleVerificationContent, observeQualificationEnvelopeShape, observeQualificationStrictMessageShape, observeQualificationOutputLimitShape, observeUsage) {
   let envelope;
   try {
     envelope = JSON.parse(body);
@@ -3103,6 +3103,12 @@ function parsedProviderContent(body, responseSize, toolName, allowStoppedToolCon
     throw withProviderDiagnostic(
       providerError("provider_malformed_response", "The Lattice provider returned an invalid completion envelope."),
       { subtype: "choice_shape", responseSize, completionTokens },
+    );
+  }
+  if (analysisResponse && record(choice.message) && choice.message.refusal != null) {
+    throw withProviderDiagnostic(
+      providerError("provider_malformed_response", "The Lattice provider declined the source assessment."),
+      { subtype: "message_shape", responseSize, completionTokens },
     );
   }
   const providerFinishReason = finishReason(choice.finish_reason);
@@ -3638,6 +3644,7 @@ export async function requestHuggingFaceJson({
         boundedBody.text,
         boundedBody.responseSize,
         toolName,
+        role === "generator" && (schemaName === "lattice_analysis_wire_v2" || schemaName.startsWith("lattice_assessment_")),
         allowStoppedToolContent,
         allowEmptyStoppedToolCalls,
         allowNullStoppedVerificationMetadata,
@@ -3738,6 +3745,7 @@ export function createHuggingFaceLatticeAdapter({
     && request.sourceSpans.every(group => !group.literalAnnotations?.length && !group.directionFrames?.length
       && group.spans.every(span => span.kind === "source"));
   const complete = async (stageName, request, outputPassage = null, pair = null, assessmentPart = null) => {
+    if (request.signal?.aborted) throw request.signal.reason ?? abortError();
     if (budget.used >= outboundCallLimit) {
       throw providerError("provider_call_limit", "The Lattice provider call budget was exhausted.");
     }

@@ -6982,7 +6982,7 @@ test("repeated incomplete source assessments switch this job to fitted scalar ro
   const row = { layer: 0, atoms: masks.map(mask => `0:0:1:${mask}`).join(";"),
     evidence: Array.from({ length: 5 }, (_, i) => masks[i % width]).join("/"), meets: "11111" };
   const length = () => providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
-  for (const fault of ["none", "missingAnchor", "whitespace", "wrongKind", "unfittedPreservation", "badEvidence", "extra", "noRoom"]) {
+  for (const fault of ["none", "missingAnchor", "whitespace", "wrongKind", "unfittedPreservation", "badEvidence", "extra", "noRoom", "refusal", "aborted"]) {
     const calls = [];
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64,
       outboundCallLimit: fault === "noRoom" ? 3 : 6, fetchImpl: async (_url, init) => {
@@ -6994,6 +6994,8 @@ test("repeated incomplete source assessments switch this job to fitted scalar ro
         assert.equal(schema.name, "lattice_assessment_scalar_v1");
         assert.equal(schema.schema.properties.p0.properties.atoms.type, "string");
         assert.equal(inertModelPayload(body).rowLayout[0].minimumAtoms, width);
+        if (fault === "refusal") return providerChoiceResponse({ finish_reason: "stop",
+          message: { role: "assistant", content: JSON.stringify({ d: 0, p0: row }), refusal: "Declined." } });
         const r = { ...row };
         if (fault === "missingAnchor") r.atoms = r.atoms.replace(masks[0], masks[1]);
         if (fault === "whitespace") r.atoms += "\n";
@@ -7005,7 +7007,13 @@ test("repeated incomplete source assessments switch this job to fitted scalar ro
       } });
     await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
     assert.deepEqual(calls, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v2"]);
-    if (fault === "noRoom") {
+    if (fault === "aborted") {
+      await assert.rejects(adapter.analyze({ ...request, signal: AbortSignal.abort() }), { name: "AbortError" });
+      assert.equal(calls.length, 2);
+    } else if (fault === "refusal") {
+      await assert.rejects(adapter.analyze(request), { code: "provider_malformed_response" });
+      assert.equal(calls.length, 3);
+    } else if (fault === "noRoom") {
       await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
       assert.equal(calls.length, 3);
     } else {
