@@ -1170,7 +1170,7 @@ function requestedModeInstruction(request, compactWire = false) {
   return "";
 }
 
-export function assessmentRecoveryMessages(request, localAtoms, fit) {
+export function assessmentRecoveryMessages(request, localAtoms, fit, scalarRows = null) {
   const data = {
     ...continuationContext(request),
     currentPassages: sourcePassagesForModel(request),
@@ -1189,6 +1189,8 @@ export function assessmentRecoveryMessages(request, localAtoms, fit) {
     "Assess the original wording and classify the meanings of the current passages. Relationships between the resulting meanings will be checked separately.",
     { ...data, rowLayout: fit.passages.map((passage, index) => ({
       row: `p${index}`, passage: passage.id, records: fit.evidenceIdsByPassage[index].length,
+      ...(scalarRows ? { minimumAtoms: scalarRows.properties[`p${index}`].properties.atoms.minItems,
+        maximumAtoms: scalarRows.properties[`p${index}`].properties.atoms.maxItems } : {}),
       anchoredAtoms: fit.evidenceIdsByPassage[index].length <= fit.atomAllocations[index]
         ? fit.evidenceIdsByPassage[index].length : 0,
     })) },
