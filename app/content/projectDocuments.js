@@ -5,7 +5,7 @@ import {
 } from "../resume/lattice/remoteProtocol.js";
 
 export const PROJECT_DOCUMENTS_VERSION = "hah-portfolio-project-documents.v3";
-export const PROJECT_DOCUMENTS_UPDATED = "2026-11-29";
+export const PROJECT_DOCUMENTS_UPDATED = "2026-11-30";
 
 const documentationRoot = "https://hah.dev/documentation/text-to-lattice/";
 
@@ -129,7 +129,7 @@ export const latticeReadingGuide = {
         "Hugging Face routes through OpenRouter to Qwen on DeepInfra for analysis and drafting, and to Llama on CoreWeave for verification and document certification.",
         "A single HTTP response carries numbered, content-free phase updates followed by the terminal result or error.",
       ],
-      evidence: ["edge-browser-policy", "admission-and-consent", "service-path", "repair-and-outcomes", "server-progress", "edge-release-verification", "browser-results", "production-publication"],
+      evidence: ["edge-browser-policy", "admission-and-consent", "service-path", "repair-and-outcomes", "server-progress", "edge-release-verification", "browser-results", "production-firefox-prose", "production-publication"],
     },
   ],
   evidence: [
@@ -186,6 +186,12 @@ export const latticeReadingGuide = {
       observation: "In run 729, Safari returned a translation. Brave found its original passage already suited to the context. Each browser sent one content-bearing request to hah.dev, focused the result, and cleared the input and output on a hard reload. Firefox separately passed 14 input-only checks.",
       kind: "observed-browser-results",
       sources: [{ label: "Sanitized browser observations (JSON)", url: browserBundle + ".json" }, { label: "Safari capture", url: browserBundle + ".safari-webkit.png" }, { label: "Brave capture", url: browserBundle + ".brave-chromium.png" }, { label: "Release qualification, including Firefox scope", url: documentationRoot + "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md" }],
+    },
+    {
+      id: "production-firefox-prose", subject: "text-to-lattice-api", title: "Long passages completed in regular Firefox",
+      observation: "On release 894, regular Firefox displayed all eight paragraphs and the ending of each of three passages between 692 and 699 words. An independent review found no new broken sentence or repeated proposition. Some details still shifted slightly in meaning. The release register records each passage’s score, elapsed time and provider-call count.",
+      kind: "observed-browser-results",
+      sources: [{ label: "Production Firefox results and editorial scores", url: "https://github.com/howardhayden/folio/pull/308#issuecomment-7277586351" }, { label: "Machine-readable release register", url: documentationRoot + "TEXT-TO-LATTICE-RELEASE-REGISTER.json" }],
     },
     {
       id: "production-publication", subject: "text-to-lattice-api", title: "The qualified build reached production",

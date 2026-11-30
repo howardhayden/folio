@@ -54,6 +54,7 @@ import {
   LATTICE_ATOM_KINDS,
   LATTICE_ATOM_PRIORITIES,
   LATTICE_ATOM_RELATIONS,
+  isLatticeScopeLink,
   LATTICE_ANALYSIS_DIAGNOSTIC_CONTEXT,
   LATTICE_ANALYSIS_DIAGNOSTIC_ORIGINS,
   LATTICE_ANALYSIS_VALIDATION_CATEGORIES,
@@ -2975,9 +2976,10 @@ function buildDocumentLedger(analyses, anchorBatchId = null) {
   ]);
   const anchorIndex = analyses.findIndex(({ batch }) => batch.id === anchorBatchId);
   const anchor = anchorIndex >= 0 ? analyses[anchorIndex] : null;
-  const linkedTargets = new Set(anchor?.analysis.passages.flatMap((passage) => (
-    passage.atoms.flatMap((atom) => atom.links.map(({ targetAtomId }) => targetAtomId))
-  )) ?? []);
+  const localAtoms = anchor?.analysis.passages.flatMap(passage => passage.atoms) ?? [];
+  const localIds = new Set(localAtoms.map(atom => atom.id));
+  const linkedTargets = new Set(localAtoms.flatMap(atom => atom.links.map(link => link.targetAtomId)));
+  const scopesLocalAtom = link => isLatticeScopeLink(link) && localIds.has(link.targetAtomId);
   const atoms = analyses.flatMap(({ analysis, batch }, batchIndex) => (
     batch.id === anchorBatchId ? [] : analysis.passages.flatMap((passage, passageIndex) => passage.atoms.map((atom, atomIndex) => ({
       atom: {
@@ -2986,7 +2988,9 @@ function buildDocumentLedger(analyses, anchorBatchId = null) {
         kind: atom.kind,
         value: atom.value.slice(0, 96),
         priority: atom.priority,
-        links: atom.links.slice(0, 3).map(({ relation, targetAtomId }) => ({ relation, targetAtomId })),
+        // Keep later qualifications, including ones beyond the usual preview.
+        links: atom.links.filter((link, index) => index < 3 || scopesLocalAtom(link))
+          .map(({ relation, targetAtomId }) => ({ relation, targetAtomId })),
       },
       batchId: batch.id,
       batchIndex,
@@ -3004,7 +3008,8 @@ function buildDocumentLedger(analyses, anchorBatchId = null) {
     || right.batchIndex - left.batchIndex
     || left.passageIndex - right.passageIndex
     || left.atomIndex - right.atomIndex;
-  const linked = scored.filter((entry) => linkedTargets.has(entry.atom.id)).sort(stableOrder);
+  const linked = scored.filter(({ atom }) => linkedTargets.has(atom.id)
+    || atom.links.some(scopesLocalAtom)).sort(stableOrder);
   const linkedIds = new Set(linked.map((entry) => entry.atom.id));
   const linkedPassages = new Set(linked.map((entry) => `${entry.batchId}\u241f${entry.atom.passageId}`));
 
@@ -3043,19 +3048,23 @@ function buildDocumentLedger(analyses, anchorBatchId = null) {
   return Object.freeze(ranked);
 }
 
-function requiredExternalLedgerAtomIds(analysis) {
+function requiredExternalLedgerAtomIds(analysis, documentLedger) {
   const localAtomIds = new Set(analysis.passages.flatMap((passage) => (
     passage.atoms.map(({ id }) => id)
   )));
-  return Object.freeze([...new Set(analysis.passages.flatMap((passage) => (
+  const required = new Set(analysis.passages.flatMap((passage) => (
     passage.atoms.flatMap((atom) => atom.links
       .map(({ targetAtomId }) => targetAtomId)
       .filter((targetAtomId) => !localAtomIds.has(targetAtomId)))
-  )))]);
+  )));
+  for (const atom of documentLedger) {
+    if (atom.links.some(link => isLatticeScopeLink(link) && localAtomIds.has(link.targetAtomId))) required.add(atom.id);
+  }
+  return Object.freeze([...required]);
 }
 
 function bindRequiredLedgerTargets(analysis, documentLedger) {
-  const requiredDocumentLedgerAtomIds = requiredExternalLedgerAtomIds(analysis);
+  const requiredDocumentLedgerAtomIds = requiredExternalLedgerAtomIds(analysis, documentLedger);
   const available = new Set(documentLedger.map(({ id }) => id));
   protocol(requiredDocumentLedgerAtomIds.every((id) => available.has(id)),
     "A committed atom graph lost a required external ledger target.");
@@ -4530,7 +4539,7 @@ export async function executeLatticePlan(preflight, options) {
         sourceFingerprint,
         analysisRevisionId,
         analysisAtomLimit: entry.analysisAtomLimit,
-        documentLedger: reanalysisLedger,
+        ...bindRequiredLedgerTargets(entry.analysis, reanalysisLedger),
         clarificationDocumentProvenance,
         reanalysisFeedback: closedReanalysisFeedback(entry.verification),
         ...(retainedOmission(entry) ? { exactRetainedDisputes: entry.analysis.passages.flatMap((plan, i) =>
