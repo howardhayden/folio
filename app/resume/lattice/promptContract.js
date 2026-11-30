@@ -430,6 +430,9 @@ function frameDraftPayload(frames, request) {
   const proseEdits = frames.filter(frame => frame.proseEdit).map(frame => frame.id);
   const compactEdits = frames.filter(frame => frame.compactEdit).map(frame => frame.id);
   const sentenceEdits = frames.filter(frame => frame.sentence).map(frame => frame.id);
+  const sourceChecks = frames.filter(frame => frame.citedSpans?.length).map(frame => [
+    frame.id, frame.citedSpans.map(({ start, end, failed }) => [frame.source.text.slice(start, end), failed]),
+  ]);
   const retained = frames.filter(frame => frame.retained).map(frame => frame.id);
   const boundaryDrafts = frames.filter(frame => frame.boundaryDraft).map(({ id, boundaryDraft }) =>
     [id, boundaryDraft.text, boundaryDraft.ranges.map(range => range.text)]);
@@ -459,6 +462,7 @@ function frameDraftPayload(frames, request) {
     ...(proseEdits.length ? { proseEdits } : {}),
     ...(compactEdits.length ? { compactEdits } : {}),
     ...(sentenceEdits.length ? { sentenceEdits } : {}),
+    ...(sourceChecks.length ? { sourceChecks } : {}),
     ...(retained.length ? { retainedPassages: retained } : {}),
     ...(boundaryDrafts.length ? { boundaryDrafts } : {}),
     ...(missingMeaningUnits.length ? { missingMeaningUnits } : {}),
@@ -494,6 +498,9 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
       guide + " Return exactly one option keyed by the passage ID. Include one coverage bit per ordered meaning unit, set only if the reconstructed passage preserves it.");
   }
   let clauseGuide = frames.some(f => f.clauseEdit) || secondGroup?.frames.some(f => f.clauseEdit) ? CLAUSE_EDIT_GUIDE : "";
+  if (first.sourceChecks || secondGroup?.frames.some(frame => frame.citedSpans?.length)) {
+    clauseGuide += " For sourceChecks, each quoted fragment identifies the original wording and the criteria that need work. Make the smallest natural revision that addresses that weakness. Preserve concrete attributes, physical location, explicit actions and manner. Do not supply a method, quality or observation the source leaves open. Keep independently clear sentences intact.";
+  }
   if (frames.some(frame => frame.completeRepair)) {
     clauseGuide += " For wholePassages being repaired, start again from the complete original wording of the passage. Return it once, with the smallest natural revision that clarifies the relationship and fixes the reported weakness. Keep the source speaker, alternatives, physical relationships and every uncertainty. Read the finished sentence aloud in its surrounding context. Never append the original thought to its paraphrase.";
   }
@@ -1139,6 +1146,27 @@ function requestedModeInstruction(request, compactWire = false) {
     return " Requested mode: auto. Select the best-supported layer from the source's function and evidence.";
   }
   return "";
+}
+
+export function assessmentRecoveryMessages(request, localAtoms) {
+  const data = {
+    currentPassages: sourcePassagesForModel(request),
+    continuousSource: request.batch.passages.map(({ id, text }) => [id, text]),
+    adjacentContext: contextForModel(request.context),
+    previousLedger: documentLedgerForModel(request.documentLedger),
+  };
+  if (localAtoms) {
+    return messages(
+      "Recover the relationships among the already classified meanings of the current passages.",
+      { ...data, localAtoms },
+      "Each localAtoms row is [local position, current passage position, meaning kind, evidence positions]. Resolve that evidence in currentPassages. previousLedger contains earlier meanings in fixed order. Adjacent context can resolve who or what a phrase means. Return every warranted typed link for the current meanings, including relationships to earlier meanings. Independent facts need no link. Use one compact JSON object and end immediately after its closing brace.",
+    );
+  }
+  return messages(
+    "Assess the original wording and classify the meanings of the current passages. Relationships between the resulting meanings will be checked separately.",
+    data,
+    "Only currentPassages need rows. Each row's source spans are in lossless order. Read continuousSource for the sentence and consult adjacentContext and previousLedger for references. Do not reproduce previousLedger as new meanings. Preserve attribution, uncertainty, conditional scope, identity, agency and distinct alternatives. Select the source-supported register. Assess the five criteria against the actual wording, grounding positive and negative judgments. Output one compact JSON object and finish immediately after its closing brace.",
+  );
 }
 
 export function analysisMessages(request, { responseDialect = "host-schema", longRegisterSelection = false, relationAtomCount = null, assessDialogue = false, assessSource = false } = {}) {
