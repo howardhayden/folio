@@ -1907,10 +1907,22 @@ function scalarAssessmentSchema(named, fit) {
   const properties = { d: named.properties.d };
   for (const [index, ids] of fit.evidenceIdsByPassage.entries()) {
     const name = `p${index}`, row = named.properties[name].properties;
-    const atom = `[0-9]{1,2}:[0-9]:[0-9]:[01]{${ids.length}}`;
+    const bounds = row.atoms;
+    const codes = ["kind", "priority", "preservation"].map(key => {
+      const { minimum, maximum } = bounds.items.properties[key];
+      return "(" + Array.from({ length: maximum - minimum + 1 }, (_, n) => minimum + n).join("|") + ")";
+    }).join(":") + ":";
+    const bits = count => count ? `[01]{${count}}` : "";
+    const atom = codes + bits(ids.length);
+    const required = Array.from({ length: bounds.minItems }, (_, i) => {
+      if (bounds.maxItems === 1) return codes + "1".repeat(ids.length);
+      if (i < ids.length && ids.length <= bounds.maxItems) return codes + bits(i) + "1" + bits(ids.length - i - 1);
+      return atom;
+    });
+    const extra = bounds.maxItems - bounds.minItems;
     properties[name] = closedWireObject({
       layer: row.layer,
-      atoms: { type: "string", pattern: `^${atom}(;${atom}){${row.atoms.minItems - 1},${row.atoms.maxItems - 1}}$` },
+      atoms: { type: "string", pattern: "^" + required.join(";") + (extra ? `(;${atom}){0,${extra}}` : "") + "$" },
       evidence: { type: "string", pattern: `^[01]{${ids.length}}(/[01]{${ids.length}}){4}$` },
       meets: row.meets,
     });
@@ -3890,7 +3902,9 @@ export function createHuggingFaceLatticeAdapter({
       }, stage);
     } catch (error) {
       if (assessSource && !assessmentPart?.nodes && error instanceof LatticeProviderError
-        && error.code === "provider_output_limit") incompleteSourceAssessments++;
+        && error.code === "provider_output_limit") {
+        incompleteSourceAssessments = scalarSchema ? 0 : incompleteSourceAssessments + 1;
+      }
       // A syntactically incomplete object contains no review. Let the host
       // use its existing correction for this group; it still requires a
       // complete independent verdict. A refusal or invalid envelope stops.
@@ -3912,6 +3926,9 @@ export function createHuggingFaceLatticeAdapter({
         const wire = unpackAssessmentRecovery(rows, recoverySchema, analysisFit);
         const nodes = wire && assessmentNodes(wire, analysisFit);
         if (nodes) return complete("analysis", request, null, null, { nodes });
+        // An incompatible compact row cannot help the host's next correction
+        // or a smaller group. Reopen the ordinary format on its next attempt.
+        if (scalarSchema) incompleteSourceAssessments = 0;
         // Preserve the actual decoder rejection. An answer with extra fields
         // cannot pass by dropping them during reconstruction.
         result = wire ? { ...wire, l: [] } : {};

@@ -7032,6 +7032,43 @@ test("repeated incomplete source assessments switch this job to fitted scalar ro
   }
 });
 
+test("a failed scalar assessment gives the next bounded attempt the ordinary response format", async () => {
+  const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
+  const sourceSpans = latticeSourceSpansForBatch(base.batch);
+  const request = { ...base, sourceSpans, analysisRevisionId: "r001", documentLedger: [] };
+  const width = sourceSpans[0].spans.length;
+  const bits = "1".repeat(width);
+  const ordinary = { d: 0, p: [{ layer: 0, atoms: sourceSpans[0].spans.map((_, i) => [0, 0, 1, [i]]),
+    evidence: Array(5).fill(bits), meets: "11111" }], l: [] };
+  for (const failure of ["shape", "length"]) {
+    const names = [];
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, outboundCallLimit: 6,
+      fetchImpl: async (_url, init) => {
+        const schema = JSON.parse(init.body).response_format.json_schema;
+        names.push(schema.name);
+        if (names.length < 3 || (names.length === 3 && failure === "length")) {
+          return providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+        }
+        if (names.length === 3) {
+          const grammar = new RegExp(schema.schema.properties.p0.properties.atoms.pattern, "u");
+          const masks = sourceSpans[0].spans.map((_, i) => "0".repeat(i) + "1" + "0".repeat(width - 1 - i));
+          const fitted = masks.map(mask => "0:0:1:" + mask).join(";");
+          assert.ok(grammar.test(fitted));
+          for (const invalid of [fitted.replace(masks[0], masks[1]), fitted.replace("0:0:1:", "99:0:1:"),
+            fitted.replace("0:0:1:", "0:0:0:")]) assert.ok(!grammar.test(invalid));
+          return successfulProviderResponse({ d: 0, p0: {} });
+        }
+        return successfulProviderResponse(ordinary);
+      } });
+    await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
+    if (failure === "length") await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
+    else assert.equal((await adapter.analyze(request)).passages, undefined);
+    assert.equal((await adapter.analyze(request)).passages[0].disposition, "retain-if-conformant");
+    assert.deepEqual(names, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v2", "lattice_assessment_scalar_v1", "lattice_analysis_wire_v2"]);
+    assert.equal(adapter.completionCapacity().used, names.length);
+  }
+});
+
 test("a relation correction reuses only a complete assessment bound to the exact source and revision", async () => {
   const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
   const sourceSpans = latticeSourceSpansForBatch(base.batch);

@@ -82,6 +82,7 @@ import {
   containsLatticeBoundaryWord,
   latticeBoundaryChoiceCost,
   relocatedLatticeBoundaryWords,
+  restoreLatticeBoundaryPhrase,
   deterministicDocumentReview,
   foldLatticePresentationLetters,
   getLatticeBatchD14Comparison,
@@ -4213,14 +4214,23 @@ export async function executeLatticePlan(preflight, options) {
           if (!moves.length) return { entries: updated, assembly };
           const current = updated[index];
           const prior = current.candidate.passages[position];
-          const choices = writingAlternatives.get(plan);
-          if (!choices || choices.selected.text !== prior.text || choices.selected.layer !== prior.layer
-            || choices.selected.preservedAtomIds.length !== prior.preservedAtomIds.length
-            || !choices.selected.preservedAtomIds.every(id => prior.preservedAtomIds.includes(id))) continue;
           const destinations = targets.get(prior.passageId)?.filter(([, , to]) => to === prior.passageId);
-          if (!destinations?.length) continue;
+          if (!destinations?.length || plan.disposition !== "rewrite") continue;
+          const choices = writingAlternatives.get(plan);
+          const alternatives = choices && choices.selected.text === prior.text && choices.selected.layer === prior.layer
+            && choices.selected.preservedAtomIds.length === prior.preservedAtomIds.length
+            && choices.selected.preservedAtomIds.every(id => prior.preservedAtomIds.includes(id)) ? [...choices.other] : [];
+          const sourcePassage = current.batch.passages[position];
+          const group = current.sourceSpans?.find(item => item.passageId === prior.passageId);
+          if (group?.spans.length && group.spans.every(span => span.kind === "source")
+            && !group.literalAnnotations?.length && !group.directionFrames?.length
+            && group.spans.map(span => span.text).join("") === sourcePassage.text) {
+            let wording = prior.text;
+            for (const [word] of destinations) wording = restoreLatticeBoundaryPhrase(sourcePassage.text, wording, word) ?? wording;
+            if (wording !== prior.text) alternatives.push({ ...prior, text: wording });
+          }
           const before = new Set(moves.map(m => m.word));
-          for (const option of choices.other) {
+          for (const option of alternatives) {
             if (option?.passageId !== prior.passageId || typeof option.text !== "string"
               || destinations.some(([word]) => containsLatticeBoundaryWord(option.text, word))) continue;
             let candidate;

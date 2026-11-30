@@ -586,6 +586,41 @@ function hasRelocatedUniqueBoundaryAnchor(source, candidate) {
   return relocatedLatticeBoundaryWords(source, candidate, 1).length > 0;
 }
 
+// Restore the source phrase around one misplaced word only when both ends
+// match unambiguously. The caller still checks the complete draft and sends
+// a changed group for independent review.
+export function restoreLatticeBoundaryPhrase(source, draft, word) {
+  const range = latticeBoundaryWordRanges(draft, [word])?.[0];
+  if (!range || containsLatticeBoundaryWord(source, word)) return null;
+  const original = [...source.matchAll(BOUNDARY_ANCHOR_WORD)];
+  const written = [...draft.matchAll(BOUNDARY_ANCHOR_WORD)];
+  const at = written.findIndex(match => match.index === range.start);
+  const uniqueIndex = (tokens, value) => {
+    const index = tokens.findIndex(match => match[0] === value);
+    return index >= 0 && tokens.findLastIndex(match => match[0] === value) === index ? index : -1;
+  };
+  const anchor = direction => {
+    for (let distance = 1; distance <= 5; distance++) {
+      const index = at + direction * distance;
+      const token = written[index];
+      if (!token) break;
+      if (uniqueIndex(written, token[0]) !== index) continue;
+      const home = uniqueIndex(original, token[0]);
+      if (home >= 0) return { index, home };
+    }
+    return null;
+  };
+  const left = anchor(-1), right = anchor(1);
+  if (!left || !right || right.home <= left.home || right.home - left.home > 7 || right.index - left.index > 7) return null;
+  const after = match => match.index + match[0].length;
+  const start = after(written[left.index]), end = written[right.index].index;
+  const replacement = source.slice(after(original[left.home]), original[right.home].index);
+  const phrase = /^[\p{L}\p{M}\p{N}’'_,\p{Pd}\t ]{0,100}$/u;
+  if (!phrase.test(replacement) || !phrase.test(draft.slice(start, end))) return null;
+  const restored = draft.slice(0, start) + replacement + draft.slice(end);
+  return materiallyDifferent(source, restored) ? restored : null;
+}
+
 // Prefer a locally valid alternative that keeps distinctive words on their
 // source lines. Only the exact assembled-document check decides a violation.
 export function latticeBoundaryChoiceCost(source, passages) {
