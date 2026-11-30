@@ -52,6 +52,7 @@ import {
   isLatticeWholePhraseRange,
   latticeLiteralSpansForPassage,
   latticeLiteralSpanScanForPassage,
+  latticeSentenceContinuations,
   latticeSourceSpansForBatch,
   latticeSourceSpansForPassage,
   reassembleLatticeSource,
@@ -1656,6 +1657,51 @@ test("an ordinary final partial group alone adds no analysis, drafting or review
   assert.strictEqual(balanceLongLatticePlan(initial, 48), initial);
 });
 
+test("long groups keep a sentence together within the existing repair budget", () => {
+  const source = Array.from({ length: 27 }, (_, i) => opaqueWords(i === 3 ? 45 : 23, `j${i}w`) + ".").join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32, longJobCallLimit: 64 });
+  const joins = latticeSentenceContinuations(source, plan.passages);
+  assert.equal(joins.length, 1);
+  const [{ left, right }] = joins;
+  const sameGroup = group => group.passages.some(p => p.id === left) && group.passages.some(p => p.id === right);
+  assert.equal(plan.batches.some(sameGroup), false);
+  const aligned = balanceLongLatticePlan(plan, 48);
+  assert.ok(aligned.batches.some(sameGroup));
+  assert.ok(aligned.batches.length * 5 + 4 <= 48);
+  assert.ok(aligned.batches.every(b => b.passages.length <= 4));
+  assert.deepEqual(aligned.batches.flatMap(b => b.passages), plan.passages);
+  assert.equal(reassembleLatticeSource(source, aligned.passages, aligned.passages.map(p => ({ passageId: p.id, text: p.text }))), source);
+  assert.equal(latticeSentenceContinuations(source, plan.passages.map(p =>
+    p.id === right ? { ...p, protected: true } : p)).length, 0);
+});
+
+test("review distinguishes a broken source dependency from names and complete new sentences", () => {
+  const join = { left: "p0001", right: "p0002", before: "She searched for", gap: " ", after: "a missing blue tile." };
+  const original = join.before + join.gap + join.after;
+  const codes = (left, right) => deterministicDocumentReview(original, left + " " + right, [join],
+    new Map([[join.left, { text: left }], [join.right, { text: right }]])).map(deterministicFindingRule);
+  assert.ok(codes("She searched for", "The report offers an example.").includes("D47"));
+  assert.ok(codes("She searched,", "This room fulfilled the request.").includes("D47"));
+  assert.ok(!codes("She searched for", "The Hague.").includes("D47"));
+  assert.ok(!codes("She searched.", "The blue tile remained missing.").includes("D47"));
+  assert.ok(!codes(join.before, join.after).includes("D47"));
+});
+
+test("adjacent repeated propositions retain polarity, participants and deliberate repetition", () => {
+  const codes = (src, out) => deterministicDocumentReview(src, out).map(deterministicFindingRule);
+  const first = "The curtain rose after the last chord.";
+  const second = "The curtain rose following the last chord.";
+  assert.ok(codes(first, first + " " + second).includes("D48"));
+  assert.ok(!codes(first + " " + second, first + " " + first).includes("D48"));
+  const restated = "The drape lifted after the final chord.";
+  assert.ok(!codes(first + " " + second, restated + " " + restated).includes("D48"));
+  assert.ok(!codes(first, first + " The curtain did not rise after the last chord.").includes("D48"));
+  const place = "At the pier the skiff drifted slowly.";
+  assert.ok(codes(place, place + " Although the skiff at the pier drifted slowly, it reached shore.").includes("D48"));
+  const reversed = "The pilot watched the guard at the pier. The guard watched the pilot at the pier.";
+  assert.ok(!codes(reversed.split(". ")[0] + ".", reversed).includes("D48"));
+});
+
 test("an already feasible remote request keeps its original passages and batches", () => {
   const source = "Meet at the west entrance. Bring the visitor notebook.\nReturn it to the desk.";
   assert.deepEqual(preflightLatticeInput(source, { providerCallLimit: 32 }), preflightLatticeInput(source));
@@ -2917,6 +2963,14 @@ test("document kind, discourse function, and realization rationale reach every d
     assert.match(contract, /instruction/u);
     assert.match(contract, /coordinates a conditional closure sequence/u);
     assert.match(contract, /make the supported actor, condition, and order directly navigable/u);
+    assert.doesNotMatch(contract, /Each sentenceJoins entry/u);
+    const joined = factory({ ...request,
+      sentenceContinuations: [{ left: "previous", right: "p0001", before: "Across the basin", gap: " ", after: "repairs began." }],
+      assembledContext: { preceding: { passageId: "previous", sourceExcerpt: "Across the basin", candidateExcerpt: "Across the basin", separatorBefore: "", separatorAfter: " " },
+        following: null, protectedSource: [] },
+    });
+    assert.match(joined[0].content, /governing verb/u);
+    assert.match(joined[1].content, /Across the basin repairs began/u);
   }
 });
 

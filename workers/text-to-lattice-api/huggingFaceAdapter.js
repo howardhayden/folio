@@ -1,4 +1,4 @@
-import { containsLatticeBoundaryWord, deterministicPassageReview, latticeBoundaryWordRanges, materiallyDifferent } from "../../app/resume/lattice/validators.js";
+import { breaksLatticeSentenceJoin, containsLatticeBoundaryWord, deterministicPassageReview, latticeBoundaryWordRanges, materiallyDifferent } from "../../app/resume/lattice/validators.js";
 import { containsUnpairedSurrogate, countLatticeWords } from "../../app/resume/lattice/inputPolicy.js";
 import { beginLatticeAdmissionProviderFetch, endLatticeAdmissionProviderFetch } from "./admissionObservation.js";
 import { carryLatticeRegenerationRetentionContext } from "../../app/resume/lattice/regenerationContext.js";
@@ -952,7 +952,10 @@ function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessment
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
     const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
-    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), citedSpans, completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    const leftJoin = request.sentenceContinuations?.find(join => join.right === id);
+    const rightJoin = request.sentenceContinuations?.find(join => join.left === id);
+    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), citedSpans, leftJoin, rightJoin,
+      completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
       clauseEdit: Boolean(includeWholeDrafts && slot && !sentence && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
@@ -1122,7 +1125,7 @@ function expandFrameRepair(result, frames, previous) {
   if (!exactKeys(result, frames.map(frame => frame.id))) return {};
   const replacements = new Map();
   const availableAlternatives = [];
-  for (const { id, source, plan, slot, sentence, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
+  for (const { id, source, plan, slot, sentence, leftJoin, rightJoin, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
@@ -1183,6 +1186,8 @@ function expandFrameRepair(result, frames, previous) {
         || typeof choice.coverage !== "string" || choice.coverage.length !== plan.atoms.length
         || /[^01]/u.test(choice.coverage)) return {};
       if (sentence && (!/^\p{Lu}/u.test(choice.wording.trim()) || !/[.!?]$/u.test(choice.wording.trim())
+        || [...proseSentences.segment(choice.wording.trim())].slice(0, -1)
+          .some(part => !latticeSentenceEndsAtAbbreviation(part.segment.trim()))
         || repeatsFixedEditContext(choice.wording, slot.editable, slot.before, slot.after))) continue;
       const candidate = { passageId: id, layer: plan.layer,
         text: slot ? realizeClause(slot, choice.wording, clauseEdit) : choice.wording,
@@ -1190,6 +1195,8 @@ function expandFrameRepair(result, frames, previous) {
       if (rejectedWording !== undefined && !materiallyDifferent(rejectedWording, candidate.text)) continue;
       first ??= candidate;
       if ((bestCost > 0 || rememberAlternatives) && deterministicPassageReview(source, plan, candidate).length === 0
+        && !(leftJoin && breaksLatticeSentenceJoin(leftJoin, leftJoin.before, candidate.text))
+        && !(rightJoin && breaksLatticeSentenceJoin(rightJoin, candidate.text, rightJoin.after))
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
         const cost = boundaryChoiceCost?.(id, candidate.text) ?? 0;
         if (rememberAlternatives) eligible.push(candidate);

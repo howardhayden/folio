@@ -1484,6 +1484,50 @@
       "path": "docs/release-evidence/text-to-lattice/nov29-padding-recovery-source-digests.json",
       "bytes": 25582,
       "sha256": "491d36dfabbe38f8aa82fac6e9ab5c48bddea93a3fe706f2ec35061bae2faf42"
+    },
+    "nov29SentenceContinuations": {
+      "date": "2026-11-29",
+      "environment": "Production hah.dev in regular Firefox",
+      "release": "https://github.com/howardhayden/folio/actions/runs/46337663187",
+      "record": "https://github.com/howardhayden/folio/pull/305",
+      "observations": [
+        {
+          "words": 698,
+          "textDisplayed": true,
+          "providerCalls": 34,
+          "editorialCriteriaFullyMet": 37,
+          "editorialCriteriaPartiallyMet": 2,
+          "editorialCriteriaUnmet": 1,
+          "introducedGrammarDefects": 1,
+          "materialMeaningErrors": 1,
+          "unsupportedEditorialAsides": 1,
+          "verdict": "revision required"
+        },
+        {
+          "words": 699,
+          "textDisplayed": true,
+          "providerCalls": 26,
+          "editorialCriteriaFullyMet": 40,
+          "introducedGrammarDefects": 1,
+          "duplicatedPropositions": 2,
+          "verdict": "revision required"
+        }
+      ],
+      "earlierControl": {
+        "words": 692,
+        "criteriaMet": 40,
+        "criteriaReviewed": 40,
+        "grammarDefects": 0,
+        "materialMeaningErrors": 0,
+        "duplicatedPropositions": 0,
+        "record": "https://github.com/howardhayden/folio/pull/304#issuecomment-7266369467"
+      },
+      "mechanism": "Both malformed joins crossed independent review groups inside a source sentence. The 692-word control had no such boundary."
+    },
+    "longSentenceContinuationsComparison": {
+      "path": "docs/release-evidence/text-to-lattice/nov29-continuation-repair-source-digests.json",
+      "bytes": 25582,
+      "sha256": "5e84aecce6e497162923eb5f833c371aa7c9fc361107996a86a69ff2fd89deb0"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1514,7 +1558,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "e84ed93ca07294078a90ce3cd9ef2f18dcf457ab0830ebcfb401efb09aaac5e1"
+    "qualifiedSourceSetSha256": "76778ae58994a42402ac9b999f032f34d2fe1c18326d41e38cb05aa00888399f"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1529,7 +1573,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "12ce052d06ae4894bae7f0a4846a248de1723ff5e65bc3c6e76bc7b0f8a38e68",
+    "qualificationDossierSha256": "74099abd871448239fceb09b47b6fceb73762e34f2c1fa641f6426e614571396",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1602,7 +1646,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "e84ed93ca07294078a90ce3cd9ef2f18dcf457ab0830ebcfb401efb09aaac5e1",
+      "sha256": "76778ae58994a42402ac9b999f032f34d2fe1c18326d41e38cb05aa00888399f",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1610,16 +1654,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "owner-approved-padding-recovery-existing-evidence-20261129",
+      "authorization": "owner-approved-continuation-repair-existing-evidence-20261129",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "e84ed93ca07294078a90ce3cd9ef2f18dcf457ab0830ebcfb401efb09aaac5e1",
+      "currentSourceSetSha256": "76778ae58994a42402ac9b999f032f34d2fe1c18326d41e38cb05aa00888399f",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/nov29-padding-recovery-source-digests.json",
+        "path": "docs/release-evidence/text-to-lattice/nov29-continuation-repair-source-digests.json",
         "bytes": 25582,
-        "sha256": "491d36dfabbe38f8aa82fac6e9ab5c48bddea93a3fe706f2ec35061bae2faf42"
+        "sha256": "5e84aecce6e497162923eb5f833c371aa7c9fc361107996a86a69ff2fd89deb0"
       }
     }
   },

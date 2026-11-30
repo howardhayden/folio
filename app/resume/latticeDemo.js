@@ -36,7 +36,9 @@ import {
 } from "./lattice/inputPolicy.js";
 import {
   batchLatticePassages,
+  BATCH_PASSAGE_LIMIT,
   BATCH_WORD_TARGET,
+  latticeSentenceContinuations,
   contextPassagesForBatch,
   graphemeExcerpt,
   LATTICE_EXECUTION_BATCH_LIMIT,
@@ -378,7 +380,7 @@ export function preflightLatticeInput(value, { providerCallLimit, longJobCallLim
 // Balance dense prose and short dialogue after admission-tier selection. Each
 // new batch needs analysis, drafting and review. Reserve one correction per
 // batch and four calls for document proof before subdividing expensive groups.
-export function balanceLongLatticePlan(plan, providerCallLimit) {
+function balanceLongGroupWeights(plan, providerCallLimit) {
   // On a tight plan, shift whole passages to reduce the heaviest group
   // without adding an analysis, draft, or review group.
   const recoveryCalls = plan.batches.length * 5 + FLAT_CERTIFICATION_RESERVATION;
@@ -406,6 +408,38 @@ export function balanceLongLatticePlan(plan, providerCallLimit) {
   if (batches === plan.batches || (batches.length === plan.batches.length
     && Math.max(...batches.map((batch) => batch.wordCount)) >= Math.max(...batchWords))) return plan;
   return Object.freeze({ ...plan, batches });
+}
+
+export function balanceLongLatticePlan(plan, providerCallLimit) {
+  const balanced = balanceLongGroupWeights(plan, providerCallLimit);
+  const joins = new Set(latticeSentenceContinuations(plan.source, plan.passages).map(join => join.right));
+  if (!balanced.batches.slice(1).some(batch => joins.has(batch.passages[0].id))) return balanced;
+  const groups = balanced.batches.map(batch => batch.passages);
+  const maximum = Math.max(groups.length, Math.floor((providerCallLimit - FLAT_CERTIFICATION_RESERVATION) / 5));
+  let changed = false;
+  for (let i = 0; i < groups.length - 1; i++) {
+    const left = groups[i], right = groups[i + 1];
+    if (!joins.has(right[0].id)) continue;
+    let start = left.length - 1, end = 1;
+    while (start > 0 && joins.has(left[start].id)) start--;
+    while (end < right.length && joins.has(right[end].id)) end++;
+    const before = left.slice(0, start), after = right.slice(end);
+    const middle = [...left.slice(start), ...right.slice(0, end)];
+    if (middle.length > BATCH_PASSAGE_LIMIT) continue;
+    // Prefer keeping the group count, then use a funded group for the complete
+    // sentence. The normal batcher owns all literal, word and character limits.
+    const layouts = [[before, [...middle, ...after]], [[...before, ...middle], after]];
+    if (groups.length < maximum) layouts.push([before, middle, after]);
+    const layout = layouts.find(candidate => candidate.every(group => group.length > 0
+      && group.length <= BATCH_PASSAGE_LIMIT
+      && batchLatticePassages(group, { fullPassages: true, enforceLimit: false }).length === 1));
+    if (!layout) continue;
+    groups.splice(i, 2, ...layout);
+    changed = true;
+  }
+  if (!changed) return balanced;
+  return Object.freeze({ ...balanced, batches: Object.freeze(groups.map((group, i) =>
+    buildBatch(`b${String(i + 1).padStart(3, "0")}`, group))) });
 }
 
 function protocol(condition, message) {
@@ -3631,8 +3665,10 @@ function resultFromState({
     || /[\r\n\u2028\u2029]/u.test(source)
     || status === "review-required"
     || [...planById.values()].some(({ disposition }) => disposition === "retain-if-conformant");
+  const sentenceJoins = analyses.some(entry => entry.sentenceContinuations?.length)
+    ? latticeSentenceContinuations(source, passages) : [];
   const deterministicDocumentSafe = revisionCoherentAssembly
-    && deterministicDocumentReview(source, assembledText).length === 0;
+    && deterministicDocumentReview(source, assembledText, sentenceJoins, candidateById).length === 0;
   const reviewAssemblyEligible = revisionCoherentAssembly
     && materiallyDifferent(source, assembledText)
     && deterministicDocumentSafe
@@ -3686,7 +3722,7 @@ function resultFromState({
       // is independent of current/prior decoder failures on discarded repairs.
       const candidateDeterministic = finalCandidates.flatMap((entry) => entry.deterministicFindings);
       const documentDeterministic = candidateDeterministic.length === 0 && assembledText !== null
-        ? deterministicDocumentReview(source, assembledText) : [];
+        ? deterministicDocumentReview(source, assembledText, sentenceJoins, candidateById) : [];
       const firstDeterministic = candidateDeterministic[0] ?? documentDeterministic[0];
       const deterministicClear = candidateDeterministic.length === 0 && assembledText !== null
         && documentDeterministic.length === 0;
@@ -3850,6 +3886,10 @@ export async function executeLatticePlan(preflight, options) {
   }, signal);
   throwIfAborted(signal);
 
+  const qualifyingLongJob = isLatticeLongJobCallLimit(options.providerCallLimit)
+    && latticeProviderCallLimitForPlan(preflight) === LATTICE_LONG_JOB_POLICY.providerCallLimit;
+  const extended = qualifyingLongJob && options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit;
+  let sentenceJoins = extended ? latticeSentenceContinuations(source, passages) : [];
   const pendingBatches = [...batches];
   const adaptivelySplitAnalysisBatches = new WeakSet();
   const analysisAtomPlans = new WeakMap();
@@ -3906,6 +3946,8 @@ export async function executeLatticePlan(preflight, options) {
     const documentLedger = buildDocumentLedger(analyses);
     const clarificationDocumentProvenance = committedClarificationProvenance(analyses);
     const analysisRevisionId = nextAnalysisRevisionId();
+    const sentenceContinuations = sentenceJoins.filter(join =>
+      batch.passages.some(passage => passage.id === join.left || passage.id === join.right));
     const sourceSpans = latticeSourceSpansForBatch(batch);
     const analysisAtomPlan = analysisAtomPlans.get(batch) ?? fitAnalysisAtomPlan(sourceSpans);
     if (!analysisAtomPlan) return atomizationUnavailable(batch.passages[0]?.id ?? "");
@@ -3915,6 +3957,7 @@ export async function executeLatticePlan(preflight, options) {
       analysisRevisionId,
       sourceFingerprint,
       sourceSpans,
+      ...(sentenceContinuations.length ? { sentenceContinuations } : {}),
       analysisAtomLimit: analysisAtomPlan.analysisAtomLimit,
       context: contextPassagesForBatch(passages, batch),
       documentLedger,
@@ -3993,6 +4036,7 @@ export async function executeLatticePlan(preflight, options) {
               analysisAtomPlan.analysisAtomLimit,
             );
           }
+          if (extended) sentenceJoins = latticeSentenceContinuations(source, passages);
           analysisAtomPlans.set(left, leftPlan);
           analysisAtomPlans.set(right, rightPlan);
           adaptivelySplitAnalysisBatches.add(left);
@@ -4018,9 +4062,6 @@ export async function executeLatticePlan(preflight, options) {
     });
   }
 
-  const qualifyingLongJob = isLatticeLongJobCallLimit(options.providerCallLimit)
-    && latticeProviderCallLimitForPlan(preflight) === LATTICE_LONG_JOB_POLICY.providerCallLimit;
-  const extended = qualifyingLongJob && options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit;
   const boundaryChoiceCost = extended && /[\r\n\u2028\u2029]/u.test(source) ? latticeBoundaryChoiceCost(source, passages) : null;
   const writingAlternatives = new WeakMap();
   const rememberDraftAlternatives = (plan, selected, other) => {
@@ -4150,10 +4191,10 @@ export async function executeLatticePlan(preflight, options) {
   const assemble = (entries) => {
     const replacements = entries.flatMap((entry) => entry.candidate.passages);
     const text = reassembleLatticeSource(source, passages, replacements);
+    const candidateById = new Map(replacements.map(passage => [passage.passageId, passage]));
     return Object.freeze({
-      text,
-      candidateById: new Map(replacements.map((passage) => [passage.passageId, passage])),
-      documentFindings: deterministicDocumentReview(source, text),
+      text, candidateById,
+      documentFindings: deterministicDocumentReview(source, text, sentenceJoins, candidateById),
     });
   };
 
