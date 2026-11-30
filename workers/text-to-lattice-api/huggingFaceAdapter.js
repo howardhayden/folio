@@ -1,4 +1,4 @@
-import { containsLatticeBoundaryWord, deterministicPassageReview, latticeBoundaryWordRanges, materiallyDifferent } from "../../app/resume/lattice/validators.js";
+import { breaksLatticeSentenceJoin, containsLatticeBoundaryWord, deterministicPassageReview, latticeBoundaryWordRanges, materiallyDifferent } from "../../app/resume/lattice/validators.js";
 import { containsUnpairedSurrogate, countLatticeWords } from "../../app/resume/lattice/inputPolicy.js";
 import { beginLatticeAdmissionProviderFetch, endLatticeAdmissionProviderFetch } from "./admissionObservation.js";
 import { carryLatticeRegenerationRetentionContext } from "../../app/resume/lattice/regenerationContext.js";
@@ -595,6 +595,11 @@ const ASSESSMENT_NODES_GUIDE = [
   `Row evidence contains five masks in order, first for ${LATTICE_CONFORMANCE_CRITERIA.universal.join(", ")}, then the layer's criterion (${ANALYSIS_LAYERS.map(layer => `${layer}=${LATTICE_CONFORMANCE_CRITERIA[layer][0]}`).join("; ")}). Cite specific wording for a strength or weakness. Row meets gives one bit for each criterion in the same order. Mark 1 only for a demonstrated strength. Retention requires five positives supported across the whole passage.`,
   "Emit only the named rows for the current passages. As soon as every row is present, close the JSON object. Relationships are requested separately.",
 ].join("\n");
+const ASSESSMENT_SCALAR_GUIDE = [
+  `Return d (index in [${ANALYSIS_DOCUMENT_KINDS.join(",")}]) and each named p row in rowLayout. layer is its index in [${ANALYSIS_LAYERS.join(",")}]. Each row has three space-free strings: atoms, evidence and meets.`,
+  `Write an atom as kind:priority:preservation:bits with indices in [${ANALYSIS_ATOM_KINDS.join(",")}], [${ANALYSIS_PRIORITIES.join(",")}] and [${ANALYSIS_PRESERVATIONS.join(",")}]. Separate atoms with a semicolon. Its bits select one to three source records. Atom i includes record i wherever rowLayout requires an anchor. A single allowed atom covers all records. Use exact preservation only for literal evidence.`,
+  `evidence holds five record-width bit masks separated by a slash. They cite the wording for ${LATTICE_CONFORMANCE_CRITERIA.universal.join(", ")} and the layer criterion (${ANALYSIS_LAYERS.map(layer => `${layer}=${LATTICE_CONFORMANCE_CRITERIA[layer][0]}`).join(", ")}). meets is five bits in the same order. Give a positive bit only with supporting wording. Account for every source record and commitment. Finish at the closing brace.`,
+].join("\n");
 const ASSESSMENT_LINKS_GUIDE = `Return exactly {"l":[...]} with a finite list of [source position, relation index, target position] triples. Relation indices in order: [${ANALYSIS_RELATIONS.join(",")}]. Read nonnegative positions from localAtoms. Target -1 refers to the first previousLedger row, -2 to the second, and so on. Emit only supported non-self links, once each. Use [] when there are none.`;
 
 function analysisWireMessages(request, longRegisterSelection = false, relationAtomCount = null, assessDialogue = false, assessSource = false) {
@@ -952,7 +957,10 @@ function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessment
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
     const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
-    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), citedSpans, completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    const leftJoin = request.sentenceContinuations?.find(join => join.right === id);
+    const rightJoin = request.sentenceContinuations?.find(join => join.left === id);
+    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), citedSpans, leftJoin, rightJoin,
+      completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
       clauseEdit: Boolean(includeWholeDrafts && slot && !sentence && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
@@ -1122,7 +1130,7 @@ function expandFrameRepair(result, frames, previous) {
   if (!exactKeys(result, frames.map(frame => frame.id))) return {};
   const replacements = new Map();
   const availableAlternatives = [];
-  for (const { id, source, plan, slot, sentence, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
+  for (const { id, source, plan, slot, sentence, leftJoin, rightJoin, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
@@ -1183,6 +1191,8 @@ function expandFrameRepair(result, frames, previous) {
         || typeof choice.coverage !== "string" || choice.coverage.length !== plan.atoms.length
         || /[^01]/u.test(choice.coverage)) return {};
       if (sentence && (!/^\p{Lu}/u.test(choice.wording.trim()) || !/[.!?]$/u.test(choice.wording.trim())
+        || [...proseSentences.segment(choice.wording.trim())].slice(0, -1)
+          .some(part => !latticeSentenceEndsAtAbbreviation(part.segment.trim()))
         || repeatsFixedEditContext(choice.wording, slot.editable, slot.before, slot.after))) continue;
       const candidate = { passageId: id, layer: plan.layer,
         text: slot ? realizeClause(slot, choice.wording, clauseEdit) : choice.wording,
@@ -1190,6 +1200,8 @@ function expandFrameRepair(result, frames, previous) {
       if (rejectedWording !== undefined && !materiallyDifferent(rejectedWording, candidate.text)) continue;
       first ??= candidate;
       if ((bestCost > 0 || rememberAlternatives) && deterministicPassageReview(source, plan, candidate).length === 0
+        && !(leftJoin && breaksLatticeSentenceJoin(leftJoin, leftJoin.before, candidate.text))
+        && !(rightJoin && breaksLatticeSentenceJoin(rightJoin, candidate.text, rightJoin.after))
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
         const cost = boundaryChoiceCost?.(id, candidate.text) ?? 0;
         if (rememberAlternatives) eligible.push(candidate);
@@ -1886,6 +1898,43 @@ function assessmentRecoverySchema(analysisSchema, fit) {
     });
   }
   return closedWireObject(properties);
+}
+
+// When the same request has already exhausted multiple structured completions,
+// use scalar fields for the same model judgments. The generator cannot spend
+// its remaining tokens on whitespace inside these fixed-alphabet fields.
+function scalarAssessmentSchema(named, fit) {
+  const properties = { d: named.properties.d };
+  for (const [index, ids] of fit.evidenceIdsByPassage.entries()) {
+    const name = `p${index}`, row = named.properties[name].properties;
+    const atom = `[0-9]{1,2}:[0-9]:[0-9]:[01]{${ids.length}}`;
+    properties[name] = closedWireObject({
+      layer: row.layer,
+      atoms: { type: "string", pattern: `^${atom}(;${atom}){${row.atoms.minItems - 1},${row.atoms.maxItems - 1}}$` },
+      evidence: { type: "string", pattern: `^[01]{${ids.length}}(/[01]{${ids.length}}){4}$` },
+      meets: row.meets,
+    });
+  }
+  return closedWireObject(properties);
+}
+
+function expandScalarAssessment(value, schema) {
+  if (!exactKeys(value, schema.required)) return null;
+  const result = { d: value.d };
+  for (const name of schema.required.slice(1)) {
+    const row = value[name], rule = schema.properties[name];
+    if (!exactKeys(row, rule.required) || ["atoms", "evidence"].some(key =>
+      typeof row[key] !== "string" || row[key].length > 2048
+      || !new RegExp(rule.properties[key].pattern, "u").test(row[key]) || /\s/u.test(row[key]))) return null;
+    const atoms = [];
+    for (const record of row.atoms.split(";")) {
+      const [kind, priority, preservation, evidence] = record.split(":");
+      if (String(Number(kind)) !== kind) return null;
+      atoms.push({ kind: Number(kind), priority: Number(priority), preservation: Number(preservation), evidence });
+    }
+    result[name] = { layer: row.layer, atoms, evidence: row.evidence.split("/"), meets: row.meets };
+  }
+  return result;
 }
 
 function unpackAssessmentRecovery(value, schema, fit) {
@@ -3029,7 +3078,7 @@ function rejectedStoppedToolSubtype(message, providerFinishReason, allowStoppedT
 
 const incompleteReviewObjects = new WeakSet();
 
-function parsedProviderContent(body, responseSize, toolName, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls, acceptStoppedReviewMetadata, requireMinimalVerificationContent, compatibleVerificationContent, observeQualificationEnvelopeShape, observeQualificationStrictMessageShape, observeQualificationOutputLimitShape, observeUsage) {
+function parsedProviderContent(body, responseSize, toolName, analysisResponse, allowStoppedToolContent, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls, acceptStoppedReviewMetadata, requireMinimalVerificationContent, compatibleVerificationContent, observeQualificationEnvelopeShape, observeQualificationStrictMessageShape, observeQualificationOutputLimitShape, observeUsage) {
   let envelope;
   try {
     envelope = JSON.parse(body);
@@ -3054,6 +3103,12 @@ function parsedProviderContent(body, responseSize, toolName, allowStoppedToolCon
     throw withProviderDiagnostic(
       providerError("provider_malformed_response", "The Lattice provider returned an invalid completion envelope."),
       { subtype: "choice_shape", responseSize, completionTokens },
+    );
+  }
+  if (analysisResponse && record(choice.message) && choice.message.refusal != null) {
+    throw withProviderDiagnostic(
+      providerError("provider_malformed_response", "The Lattice provider declined the source assessment."),
+      { subtype: "message_shape", responseSize, completionTokens },
     );
   }
   const providerFinishReason = finishReason(choice.finish_reason);
@@ -3589,6 +3644,7 @@ export async function requestHuggingFaceJson({
         boundedBody.text,
         boundedBody.responseSize,
         toolName,
+        role === "generator" && (schemaName === "lattice_analysis_wire_v2" || schemaName.startsWith("lattice_assessment_")),
         allowStoppedToolContent,
         allowEmptyStoppedToolCalls,
         allowNullStoppedVerificationMetadata,
@@ -3678,6 +3734,7 @@ export function createHuggingFaceLatticeAdapter({
   }
   const budget = { used: 0 };
   const failedRelationLayouts = new WeakMap();
+  let incompleteSourceAssessments = 0;
   const sourceAssessments = new WeakMap();
   const usage = observeQualificationUsage ? { budget, reportedCalls: 0,
     generator: { calls: 0, promptTokens: 0, completionTokens: 0 },
@@ -3688,6 +3745,7 @@ export function createHuggingFaceLatticeAdapter({
     && request.sourceSpans.every(group => !group.literalAnnotations?.length && !group.directionFrames?.length
       && group.spans.every(span => span.kind === "source"));
   const complete = async (stageName, request, outputPassage = null, pair = null, assessmentPart = null) => {
+    if (request.signal?.aborted) throw request.signal.reason ?? abortError();
     if (budget.used >= outboundCallLimit) {
       throw providerError("provider_call_limit", "The Lattice provider call budget was exhausted.");
     }
@@ -3704,6 +3762,7 @@ export function createHuggingFaceLatticeAdapter({
       : null;
     let analysisFit = null;
     let recoverySchema = null;
+    let scalarSchema = null;
     let verificationFit = null;
     let certificationFit = null;
     let draftClaims = null;
@@ -3738,10 +3797,13 @@ export function createHuggingFaceLatticeAdapter({
       );
       const fittedRequest = analysisFit?.request ?? request;
       const analysisSchema = analysisFit && analysisWireSchemaForFit(analysisFit, positionAnchors, assessSource);
-      if (assessmentPart && !assessmentPart.nodes) recoverySchema = assessmentRecoverySchema(analysisSchema, analysisFit);
+      if (assessmentPart && !assessmentPart.nodes) {
+        recoverySchema = assessmentRecoverySchema(analysisSchema, analysisFit);
+        if (assessmentPart.scalar) scalarSchema = scalarAssessmentSchema(recoverySchema, analysisFit);
+      }
       const fittedSchema = assessmentPart
         ? assessmentPart.nodes ? closedWireObject({ l: analysisSchema.properties.l })
-          : recoverySchema
+          : scalarSchema ?? recoverySchema
         : outputPassage
         ? closedWireObject({ wording: { type: "string", minLength: 1, maxLength: 2_800 },
           coverage: analysisWireBitMaskSchema(outputPassage.atoms.length) })
@@ -3757,7 +3819,7 @@ export function createHuggingFaceLatticeAdapter({
         isLatticeLongJobCallLimit(providerCallLimit) ? request.analysis : null,
       ) : null;
       const messageFactory = assessmentPart
-        ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms, analysisFit)
+        ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms, analysisFit, scalarSchema ? recoverySchema : null)
         : outputPassage
         ? current => singlePassageDraftMessages(current, outputPassage)
         : reviewPair
@@ -3779,12 +3841,12 @@ export function createHuggingFaceLatticeAdapter({
         useParasailGenerator,
         messages: messagesWithMode(messageFactory, fittedRequest, requestedMode),
         schema: fittedSchema,
-        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : "lattice_assessment_nodes_v2")
+        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : scalarSchema ? "lattice_assessment_scalar_v1" : "lattice_assessment_nodes_v2")
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
           : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
-        responseGuide: assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : ASSESSMENT_NODES_GUIDE)
+        responseGuide: assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : scalarSchema ? ASSESSMENT_SCALAR_GUIDE : ASSESSMENT_NODES_GUIDE)
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
           : reviewPair ? PAIRED_VERIFICATION_GUIDE : assessSource ? SOURCE_ASSESSMENT_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
           : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
@@ -3827,6 +3889,8 @@ export function createHuggingFaceLatticeAdapter({
         maximumResponseBytes,
       }, stage);
     } catch (error) {
+      if (assessSource && !assessmentPart?.nodes && error instanceof LatticeProviderError
+        && error.code === "provider_output_limit") incompleteSourceAssessments++;
       // A syntactically incomplete object contains no review. Let the host
       // use its existing correction for this group; it still requires a
       // complete independent verdict. A refusal or invalid envelope stops.
@@ -3844,7 +3908,8 @@ export function createHuggingFaceLatticeAdapter({
     }
     if (stageName === "analysis") {
       if (assessmentPart && !assessmentPart.nodes) {
-        const wire = unpackAssessmentRecovery(result, recoverySchema, analysisFit);
+        const rows = scalarSchema ? expandScalarAssessment(result, scalarSchema) : result;
+        const wire = unpackAssessmentRecovery(rows, recoverySchema, analysisFit);
         const nodes = wire && assessmentNodes(wire, analysisFit);
         if (nodes) return complete("analysis", request, null, null, { nodes });
         // Preserve the actual decoder rejection. An answer with extra fields
@@ -3983,6 +4048,12 @@ export function createHuggingFaceLatticeAdapter({
       });
     },
     async analyze(request) {
+      // Keep the ordinary path on a new job. Within an affected job avoid
+      // spending a full completion on a format that has repeatedly truncated.
+      if (incompleteSourceAssessments >= 2 && assessesSource(request) && !request.signal?.aborted
+        && request.protocolFeedback?.category !== "relation" && budget.used + 2 <= outboundCallLimit) {
+        return complete("analysis", request, null, null, { scalar: true });
+      }
       try { return await complete("analysis", request); }
       catch (error) {
         // A length finish contains no accepted answer. Give the current
@@ -3991,7 +4062,7 @@ export function createHuggingFaceLatticeAdapter({
         if (!(error instanceof LatticeProviderError) || error.code !== "provider_output_limit"
           || !assessesSource(request) || request.protocolFeedback || request.signal?.aborted
           || budget.used + 2 > outboundCallLimit) throw error;
-        return complete("analysis", request, null, null, {});
+        return complete("analysis", request, null, null, { scalar: incompleteSourceAssessments >= 2 });
       }
     },
     generate: (request) => draft("candidate", request),

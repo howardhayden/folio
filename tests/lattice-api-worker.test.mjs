@@ -6973,6 +6973,65 @@ test("a truncated long source assessment separately grounds its nodes and checks
   }
 });
 
+test("repeated incomplete source assessments switch this job to fitted scalar rows", async () => {
+  const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
+  const sourceSpans = latticeSourceSpansForBatch(base.batch);
+  const request = { ...base, sourceSpans, analysisRevisionId: "r001", documentLedger: [] };
+  const width = sourceSpans[0].spans.length;
+  const masks = sourceSpans[0].spans.map((_, i) => "0".repeat(i) + "1" + "0".repeat(width - 1 - i));
+  const row = { layer: 0, atoms: masks.map(mask => `0:0:1:${mask}`).join(";"),
+    evidence: Array.from({ length: 5 }, (_, i) => masks[i % width]).join("/"), meets: "11111" };
+  const length = () => providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
+  for (const fault of ["none", "missingAnchor", "whitespace", "wrongKind", "unfittedPreservation", "badEvidence", "extra", "noRoom", "refusal", "aborted"]) {
+    const calls = [];
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64,
+      outboundCallLimit: fault === "noRoom" ? 3 : 6, fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body), schema = body.response_format.json_schema;
+        calls.push(schema.name);
+        assert.equal(schema.strict, true);
+        if (calls.length <= 2 || fault === "noRoom") return length();
+        if (schema.name === "lattice_assessment_links_v1") return successfulProviderResponse({ l: [] });
+        assert.equal(schema.name, "lattice_assessment_scalar_v1");
+        assert.equal(schema.schema.properties.p0.properties.atoms.type, "string");
+        assert.equal(inertModelPayload(body).rowLayout[0].minimumAtoms, width);
+        if (fault === "refusal") return providerChoiceResponse({ finish_reason: "stop",
+          message: { role: "assistant", content: JSON.stringify({ d: 0, p0: row }), refusal: "Declined." } });
+        const r = { ...row };
+        if (fault === "missingAnchor") r.atoms = r.atoms.replace(masks[0], masks[1]);
+        if (fault === "whitespace") r.atoms += "\n";
+        if (fault === "wrongKind") r.atoms = "99" + r.atoms.slice(1);
+        if (fault === "unfittedPreservation") r.atoms = r.atoms.replace(":0:1:", ":0:0:");
+        if (fault === "badEvidence") r.evidence = r.evidence.slice(1);
+        if (fault === "extra") r.extra = true;
+        return successfulProviderResponse({ d: 0, p0: r });
+      } });
+    await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
+    assert.deepEqual(calls, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v2"]);
+    if (fault === "aborted") {
+      await assert.rejects(adapter.analyze({ ...request, signal: AbortSignal.abort() }), { name: "AbortError" });
+      assert.equal(calls.length, 2);
+    } else if (fault === "refusal") {
+      await assert.rejects(adapter.analyze(request), { code: "provider_malformed_response" });
+      assert.equal(calls.length, 3);
+    } else if (fault === "noRoom") {
+      await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
+      assert.equal(calls.length, 3);
+    } else {
+      const result = await adapter.analyze(request);
+      if (fault === "none") {
+        assert.equal(result.passages[0].disposition, "retain-if-conformant");
+        assert.equal(result.passages[0].atoms.length, width);
+        assert.equal(result.passages[0].conformanceAssertions.length, 5);
+        assert.equal(calls.at(-1), "lattice_assessment_links_v1");
+      } else {
+        assert.equal(result.passages, undefined);
+        assert.equal(calls.at(-1), "lattice_assessment_scalar_v1");
+      }
+    }
+    assert.equal(adapter.completionCapacity().used, calls.length);
+  }
+});
+
 test("a relation correction reuses only a complete assessment bound to the exact source and revision", async () => {
   const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
   const sourceSpans = latticeSourceSpansForBatch(base.batch);

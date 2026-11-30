@@ -143,6 +143,57 @@ function introducesBrokenClause(source, candidate) {
   return false;
 }
 
+// A source fragment beginning inside a sentence cannot acquire a sentence
+// opening after a still-open preposition or comma. Match an ordinary lowercase
+// common noun after the article; names, quotations and a real new sentence
+// can legitimately begin with capitals.
+export function breaksLatticeSentenceJoin(join, left, right) {
+  // A capitalized title may repeat the source name in sentence case.
+  const sourceHead = join.after.match(/^\p{L}+(?:[ \t]+\p{L}+){2}\b/u)?.[0];
+  if (sourceHead && right.slice(0, sourceHead.length).toLowerCase() === sourceHead.toLowerCase()) return false;
+  return /^\p{Ll}/u.test(join.after) && /^(?:The|This|That|These|Those|An?)\s+\p{Ll}{2}/u.test(right)
+    && /(?:,|\b(?:for|with|of|from|to|at|in|on|by|between|among))$/u.test(left.trimEnd());
+}
+
+// Keep subjects, objects, negation, numbers and modifiers in order. Account
+// for a fronted location or a synonymous temporal preposition. A repeated
+// proposition must match across adjacent sentences, including a concessive
+// opening that repeats the last sentence before introducing a contrast.
+function adjacentRepeatedClauses(text) {
+  if (!/[.!?…]["'”’)]*\s+\p{L}/u.test(text)) return [];
+  const signatures = [];
+  let prior = null;
+  let line = 0, position = 0;
+  const canonical = clause => {
+    let words = clause.toLowerCase().replace(/^[\s"'“‘]+|[\s"'”’.,!?]+$/gu, "")
+      .replace(/^(?:(?:even )?though|although|while)\s+/u, "")
+      .replace(/\bfollowing(?= (?:the|his|her|their|our|its|that|this)\b)/gu, "after");
+    const location = /\b((?:in|at|on) (?:the|this|that) [\p{L}\p{M}]+)\b/u.exec(words);
+    if (location) words = words.replace(location[0], "") + " " + location[0];
+    const tokens = words.trim().split(/\s+/u);
+    return tokens.length >= 6 && new Set(tokens).size >= 4 ? tokens.join(" ") : null;
+  };
+  for (const { segment } of QUESTION_SENTENCE_SEGMENTER.segment(text)) {
+    const sentence = segment.trim();
+    const whole = canonical(sentence);
+    const opening = /^(?:(?:even )?though|although|while)\s+([^,;:]+),/iu.exec(sentence);
+    if (prior && (whole === prior || (opening && canonical(opening[1]) === prior))) {
+      signatures.push({ wording: prior, line, position, whole: whole === prior });
+    }
+    const breaks = segment.match(/\r\n|[\r\n\u2028\u2029]/gu);
+    if (breaks) {
+      // Repetition across hard lines can be a refrain or a list item.
+      line += breaks.length;
+      position = 0;
+      prior = null;
+    } else {
+      position++;
+      prior = whole;
+    }
+  }
+  return signatures;
+}
+
 // Compact replacements sometimes include the clause that the host will
 // append. Require evidence of a splice, not just a phrase used twice.
 function duplicatesSourcePhrase(source, candidate) {
@@ -170,6 +221,17 @@ function duplicatesSourcePhrase(source, candidate) {
       if (intervening.endsWith(" ") && sentence.startsWith(intervening.trimEnd(), start)) return true;
 
     }
+  }
+  const repeats = adjacentRepeatedClauses(candidate);
+  if (!repeats.length) return false;
+  const prior = adjacentRepeatedClauses(source);
+  for (const repeated of repeats) {
+    // A deliberate source repetition may itself be rewritten in both places.
+    const index = prior.findIndex(original => original.line === repeated.line
+      && (original.wording === repeated.wording
+        || (original.position === repeated.position && original.whole === repeated.whole)));
+    if (index < 0) return true;
+    prior.splice(index, 1);
   }
   return false;
 }
@@ -922,7 +984,7 @@ export function deterministicPassageReview(sourcePassage, plan, candidate, obser
     findings.push(finding("candidate-clause-syntax", passageId, "The rewrite introduced a broken clause or doubled article. Recast the complete sentence with its surrounding text."));
   }
   if (duplicatesSourcePhrase(sourcePassage.text, candidate.text)) {
-    findings.push(finding("candidate-duplicated-clause", passageId, "The rewrite repeats a substantial source phrase within one sentence. Recast the sentence once, including the text left outside the edit."));
+    findings.push(finding("candidate-duplicated-clause", passageId, "The rewrite repeats a substantial source phrase in the surrounding sentences. Express the idea once, including the text left outside the edit."));
   }
   if (countLatticeWords(candidate.text) > Math.max(120, sourcePassage.wordCount * 3 + 24)) {
     findings.push(finding("candidate-word-growth", passageId, "The candidate added too much unsupported language."));
@@ -1005,7 +1067,7 @@ export function deterministicBatchReview(batch, analysis, candidate, observeD14C
   return result;
 }
 
-export function deterministicDocumentReview(source, candidate) {
+export function deterministicDocumentReview(source, candidate, sentenceJoins = [], candidateById = new Map()) {
   const findings = [];
   if (typeof candidate !== "string" || candidate.length === 0) {
     return Object.freeze([finding("document-empty", "", "The assembled candidate is empty.")]);
@@ -1040,11 +1102,17 @@ export function deterministicDocumentReview(source, candidate) {
   if (!sameQuestionStructure(source, candidate) || hasRelocatedUniqueQuestionAnchor(source, candidate)) {
     findings.push(finding("document-speech-act", "", "The assembled candidate changed a source question into a different speech act, or introduced one."));
   }
+  for (const join of sentenceJoins) {
+    const left = candidateById.get(join.left), right = candidateById.get(join.right);
+    if (left && right && breaksLatticeSentenceJoin(join, left.text, right.text)) {
+      findings.push(finding("candidate-clause-syntax", join.right, "Restore the dependent phrase across this sentence boundary. Read the governing words and their complement together."));
+    }
+  }
   if (introducesBrokenClause(source, candidate)) {
     findings.push(finding("candidate-clause-syntax", "", "The assembled sentence contains a broken clause or doubled article."));
   }
   if (duplicatesSourcePhrase(source, candidate)) {
-    findings.push(finding("candidate-duplicated-clause", "", "The assembled sentence repeats a substantial source phrase."));
+    findings.push(finding("candidate-duplicated-clause", "", "The assembled wording repeats a source phrase or adjacent proposition."));
   }
   if (countLatticeWords(candidate) > Math.max(1_400, countLatticeWords(source) * 2 + 100)) {
     findings.push(finding("document-word-growth", "", "The assembled candidate added too much unsupported language."));

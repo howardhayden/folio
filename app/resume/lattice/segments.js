@@ -671,6 +671,27 @@ export function packLatticePassages(source, passages) {
   return Object.freeze(packed);
 }
 
+// A size boundary can cut a sentence in two. Identify those joins using the
+// original offsets, before any writer has an opportunity to change punctuation.
+export function latticeSentenceContinuations(source, passages) {
+  if (!SENTENCE_SEGMENTER) return [];
+  const sentences = SENTENCE_SEGMENTER.segment(source);
+  const joins = [];
+  for (let index = 1; index < passages.length; index++) {
+    const left = passages[index - 1], right = passages[index];
+    if (left.protected || right.protected || left.directionFrames?.length || right.directionFrames?.length
+      || !/^[ \t]*$/u.test(source.slice(left.endUtf16, right.startUtf16))) continue;
+    const sentence = sentences.containing(right.startUtf16);
+    if (!sentence || left.endUtf16 <= sentence.index) continue;
+    joins.push({ left: left.id, right: right.id,
+      before: graphemeExcerpt(source.slice(Math.max(left.startUtf16, sentence.index), left.endUtf16), "end"),
+      gap: right.startUtf16 > left.endUtf16 ? " " : "",
+      after: graphemeExcerpt(source.slice(right.startUtf16,
+        Math.min(right.endUtf16, sentence.index + sentence.segment.length)).trimEnd(), "start") });
+  }
+  return joins;
+}
+
 export function batchLatticePassages(passages, {
   enforceLimit = true,
   fullPassages = false,

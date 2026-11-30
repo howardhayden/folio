@@ -477,6 +477,7 @@ function frameDraftPayload(frames, request) {
     ...(request.documentBoundaryMoves?.length ? { documentBoundaryMoves: request.documentBoundaryMoves.slice(0, 12) } : {}),
     ...(sourceIds.size ? { wholePassageSources: repairSourcePassagesForModel(request).filter(([id]) => sourceIds.has(id)) } : {}),
     ...(prior ? { previouslyReviewed: prior } : {}),
+    ...continuationContext(request),
     sourceBoundaries: sourceBoundariesForModel(request),
     documentLedger: documentLedgerForModel(request.documentLedger),
     ...(request.context ? { context: contextForModel(request.context) } : {}),
@@ -505,7 +506,7 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
     clauseGuide += " For wholePassages being repaired, start again from the complete original wording of the passage. Return it once, with the smallest natural revision that clarifies the relationship and fixes the reported weakness. Keep the source speaker, alternatives, physical relationships and every uncertainty. Read the finished sentence aloud in its surrounding context. Never append the original thought to its paraphrase.";
   }
   if (first.sentenceEdits || secondGroup?.frames.some(frame => frame.sentence)) {
-    clauseGuide += " For sentenceEdits write one complete replacement for the editable sentence, including its end punctuation. Return an array with one {wording,coverage} object. Keep precise wording that already works. Clarify the relationship with one natural structural change. Read the result between the fixed sentences: identify the subject of each verb, preserve the speaker's or narrator's degree of certainty, and keep lists parallel. Leave the fixed words out of the replacement. Its coverage mask describes the reconstructed passage.";
+    clauseGuide += " For sentenceEdits write one complete replacement for the editable sentence, including its end punctuation. Return an array with one {wording,coverage} object. Keep precise wording that already works. Clarify the relationship with one natural structural change. Read the result between the fixed sentences: identify the subject of each verb, preserve the speaker's or narrator's degree of certainty, and keep lists parallel. Use one sentence. Leave the fixed words and the ideas already expressed by adjacent sentences out of the replacement. Its coverage mask describes the reconstructed passage.";
   }
   if (first.compactEdits?.length || secondGroup?.frames.some(f => f.compactEdit)) {
     const oneEdit = frames.some(f => f.compactEdit && f.choiceCount === 1)
@@ -557,6 +558,7 @@ export function singlePassageDraftMessages(request, target) {
       ...(request.finalDraftPassageIds ? { sourceEvidence: sourcePassagesForModel(request).filter(([id]) => id === target.passageId) } : {}),
       groupSources: repairSourcePassagesForModel(request),
       groupAnalysis: analysisForModel(request.analysis),
+      ...continuationContext(request),
       sourceBoundaries: sourceBoundariesForModel(request),
       documentLedger: documentLedgerForModel(request.documentLedger),
       ...(request.context ? { context: contextForModel(request.context) } : {}),
@@ -882,6 +884,9 @@ function documentLedgerCoverageForModel(coverage) {
 }
 
 function messages(task, payload, finalInstruction) {
+  if (payload.sentenceJoins?.length || (Array.isArray(payload.groups) && payload.groups.some(group => group.sentenceJoins?.length))) {
+    finalInstruction += " Each sentenceJoins entry crosses a size boundary inside one source sentence. Read the left and right parts together. Keep the governing verb, its complement, the scope of modifiers and every comparison. A fragment can already be clear in context. Edit only its own words. Do not turn a continuation into a standalone explanation or repeat a thought supplied by its neighbor. For a draft, check its joined grammar and meaning independently and flag a broken dependency, duplicated proposition or commentary absent from the source.";
+  }
   return [
     {
       role: "system",
@@ -912,6 +917,23 @@ function sourcePassagesForModel(request) {
     if (directionFrames.length > 0) group.push(directionFrames);
     return group;
   });
+}
+
+// Both sides are genuine adjoining source units. During review use the
+// assembled neighbor, including when a resource limit kept it in another group.
+function continuationContext(request) {
+  if (!request.sentenceContinuations?.length) return {};
+  const wording = (id, edge) => {
+    const passage = request.candidate?.passages.find(p => p.passageId === id);
+    if (passage) return graphemeExcerpt(passage.text, edge);
+    const neighbor = edge === "end" ? request.assembledContext?.preceding : request.assembledContext?.following;
+    return neighbor?.passageId === id ? neighbor.candidateExcerpt : undefined;
+  };
+  return { sentenceJoins: request.sentenceContinuations.map(({ left, right, before, gap, after }) => {
+    const a = wording(left, "end"), b = wording(right, "start");
+    return { left, right, source: before + gap + after,
+      ...(a && b ? { draft: a + gap + b } : {}) };
+  }) };
 }
 
 function sourceBoundariesForModel(request) {
@@ -1148,8 +1170,9 @@ function requestedModeInstruction(request, compactWire = false) {
   return "";
 }
 
-export function assessmentRecoveryMessages(request, localAtoms, fit) {
+export function assessmentRecoveryMessages(request, localAtoms, fit, scalarRows = null) {
   const data = {
+    ...continuationContext(request),
     currentPassages: sourcePassagesForModel(request),
     continuousSource: request.batch.passages.map(({ id, text }) => [id, text]),
     adjacentContext: contextForModel(request.context),
@@ -1166,6 +1189,8 @@ export function assessmentRecoveryMessages(request, localAtoms, fit) {
     "Assess the original wording and classify the meanings of the current passages. Relationships between the resulting meanings will be checked separately.",
     { ...data, rowLayout: fit.passages.map((passage, index) => ({
       row: `p${index}`, passage: passage.id, records: fit.evidenceIdsByPassage[index].length,
+      ...(scalarRows ? { minimumAtoms: scalarRows.properties[`p${index}`].properties.atoms.minItems,
+        maximumAtoms: scalarRows.properties[`p${index}`].properties.atoms.maxItems } : {}),
       anchoredAtoms: fit.evidenceIdsByPassage[index].length <= fit.atomAllocations[index]
         ? fit.evidenceIdsByPassage[index].length : 0,
     })) },
@@ -1221,6 +1246,7 @@ export function analysisMessages(request, { responseDialect = "host-schema", lon
       passages: sourceGroups,
       ...(shortDialogue.length ? { shortDialogue } : {}),
       ...(assessSource ? { continuousSource: request.batch.passages.map(({ id, text }) => [id, text]) } : {}),
+      ...continuationContext(request),
       sourceBoundaries: sourceBoundariesForModel(request),
       ...(request.context ? { context: contextForModel(request.context) } : {}),
       documentLedger: documentLedgerForModel(request.documentLedger),
@@ -1298,6 +1324,7 @@ export function candidateMessages(request, { analysisPlanDialect = "host-schema"
       ...(draftAtomKeys ? { draftAtomKeys } : {}),
       ...(dialogueFrames.length ? { dialogueFrames } : {}),
       ...(requiredRewrites.length ? { requiredRewritePassagePositions: requiredRewrites } : {}),
+      ...continuationContext(request),
       sourceBoundaries: sourceBoundariesForModel(request),
       ...(request.context ? { context: contextForModel(request.context) } : {}),
       documentLedger: documentLedgerForModel(request.documentLedger),
@@ -1365,7 +1392,9 @@ function verificationPayload(request, compactWire, wireLayout, wireCorrection, m
     ...(compactWire && ["atom-decision", "atom-verdict"].includes(wireCorrection) && missingPositions ? { disputedAtomPositions: missingPositions } : {}),
     ...(comparisons.length ? { meaningComparisons: comparisons } : {}),
     ...(edits.length ? { wordingChanges: edits } : {}),
+    ...(edits.length ? { proseReview: "Read each changed sentence with the sentences on either side. Preserve the subject, modifier scope, register and degree of certainty. Flag a proposition stated twice after a single source occurrence, even if one or two words differ." } : {}),
     sourcePassages: sourcePassagesForModel(request),
+    ...continuationContext(request),
     sourceBoundaries: sourceBoundariesForModel(request),
     ...(!request.assembledContext && request.context ? { context: contextForModel(request.context) } : {}),
     documentLedger: documentLedgerForModel(request.documentLedger),
@@ -1594,6 +1623,7 @@ export function repairMessages(request, { analysisPlanDialect = "host-schema", d
       ...(draftAtomKeys ? { draftAtomKeys } : {}),
       ...(dialogueFrames.length ? { dialogueFrames } : {}),
       ...(requiredRewrites.length ? { requiredRewritePassagePositions: requiredRewrites } : {}),
+      ...continuationContext(request),
       sourceBoundaries: sourceBoundariesForModel(request),
       documentLedger: documentLedgerForModel(request.documentLedger),
       ...(request.documentLedgerCoverage?.availableAtomCount > 0 ? {
