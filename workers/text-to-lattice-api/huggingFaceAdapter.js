@@ -597,7 +597,7 @@ const ASSESSMENT_NODES_GUIDE = [
 ].join("\n");
 const ASSESSMENT_SCALAR_GUIDE = [
   `Return d (index in [${ANALYSIS_DOCUMENT_KINDS.join(",")}]) and each named p row in rowLayout. layer is its index in [${ANALYSIS_LAYERS.join(",")}]. Each row has three space-free strings: atoms, evidence and meets.`,
-  `Write an atom as kind:priority:preservation:bits with indices in [${ANALYSIS_ATOM_KINDS.join(",")}], [${ANALYSIS_PRIORITIES.join(",")}] and [${ANALYSIS_PRESERVATIONS.join(",")}]. Separate atoms with a semicolon. Its bits select one to three source records. Atom i includes record i wherever rowLayout requires an anchor. A single allowed atom covers all records. Use exact preservation only for literal evidence.`,
+  `Write an atom as kind:priority:preservation:positions with indices in [${ANALYSIS_ATOM_KINDS.join(",")}], [${ANALYSIS_PRIORITIES.join(",")}] and [${ANALYSIS_PRESERVATIONS.join(",")}]. Separate atoms with a semicolon. Cite one to three distinct zero-based record positions joined by +. For example, 0+2 cites records zero and two. Start atom i with record i when rowLayout requires an anchor. A single allowed atom cites every record in order. The five criterion masks in evidence still use bits. Use exact preservation only for literal evidence.`,
   `evidence holds five record-width bit masks separated by a slash. They cite the wording for ${LATTICE_CONFORMANCE_CRITERIA.universal.join(", ")} and the layer criterion (${ANALYSIS_LAYERS.map(layer => `${layer}=${LATTICE_CONFORMANCE_CRITERIA[layer][0]}`).join(", ")}). meets is five bits in the same order. Give a positive bit only with supporting wording. Account for every source record and commitment. Finish at the closing brace.`,
 ].join("\n");
 const ASSESSMENT_LINKS_GUIDE = `Return exactly {"l":[...]} with a finite list of [source position, relation index, target position] triples. Relation indices in order: [${ANALYSIS_RELATIONS.join(",")}]. Read nonnegative positions from localAtoms. Target -1 refers to the first previousLedger row, -2 to the second, and so on. Emit only supported non-self links, once each. Use [] when there are none.`;
@@ -1912,11 +1912,13 @@ function scalarAssessmentSchema(named, fit) {
       const { minimum, maximum } = bounds.items.properties[key];
       return "(" + Array.from({ length: maximum - minimum + 1 }, (_, n) => minimum + n).join("|") + ")";
     }).join(":") + ":";
-    const bits = count => count ? `[01]{${count}}` : "";
-    const atom = codes + bits(ids.length);
+    const positions = ids.map((_, position) => position);
+    const oneOf = values => values.length === 1 ? String(values[0]) : "(" + values.join("|") + ")";
+    const additional = values => values.length ? `([+]${oneOf(values)}){0,${Math.min(2, values.length)}}` : "";
+    const atom = codes + oneOf(positions) + additional(positions);
     const required = Array.from({ length: bounds.minItems }, (_, i) => {
-      if (bounds.maxItems === 1) return codes + "1".repeat(ids.length);
-      if (i < ids.length && ids.length <= bounds.maxItems) return codes + bits(i) + "1" + bits(ids.length - i - 1);
+      if (bounds.maxItems === 1) return codes + positions.join("[+]");
+      if (i < ids.length && ids.length <= bounds.maxItems) return codes + i + additional(positions.filter(position => position !== i));
       return atom;
     });
     const extra = bounds.maxItems - bounds.minItems;
@@ -1930,18 +1932,22 @@ function scalarAssessmentSchema(named, fit) {
   return closedWireObject(properties);
 }
 
-function expandScalarAssessment(value, schema) {
+function expandScalarAssessment(value, schema, fit) {
   if (!exactKeys(value, schema.required)) return null;
   const result = { d: value.d };
-  for (const name of schema.required.slice(1)) {
+  for (const [index, name] of schema.required.slice(1).entries()) {
     const row = value[name], rule = schema.properties[name];
     if (!exactKeys(row, rule.required) || ["atoms", "evidence"].some(key =>
       typeof row[key] !== "string" || row[key].length > 2048
       || !new RegExp(rule.properties[key].pattern, "u").test(row[key]) || /\s/u.test(row[key]))) return null;
     const atoms = [];
     for (const record of row.atoms.split(";")) {
-      const [kind, priority, preservation, evidence] = record.split(":");
-      if (String(Number(kind)) !== kind) return null;
+      const [kind, priority, preservation, references] = record.split(":");
+      const width = fit.evidenceIdsByPassage[index].length;
+      const indices = references.split("+").map(Number);
+      if (indices.length > 3 || new Set(indices).size !== indices.length
+        || indices.some(position => !Number.isSafeInteger(position) || position < 0 || position >= width)) return null;
+      const evidence = Array.from({ length: width }, (_, position) => indices.includes(position) ? "1" : "0").join("");
       atoms.push({ kind: Number(kind), priority: Number(priority), preservation: Number(preservation), evidence });
     }
     result[name] = { layer: row.layer, atoms, evidence: row.evidence.split("/"), meets: row.meets };
@@ -3137,6 +3143,10 @@ function parsedProviderContent(body, responseSize, toolName, analysisResponse, a
       ? choice.message.content.length
       : null,
   );
+  const reviewContentAllowed = () => (compatibleVerificationContent
+    ? stoppedContentMessageAllowed(choice.message, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls)
+    : exactKeys(choice.message, ["role", "content"]))
+    || acceptStoppedReviewMetadata?.(choice.message, allowEmptyStoppedToolCalls);
   const validFinishReason = toolName === undefined
     ? choice.finish_reason === "stop"
     : choice.finish_reason === "stop" || choice.finish_reason === "tool_calls";
@@ -3144,7 +3154,7 @@ function parsedProviderContent(body, responseSize, toolName, analysisResponse, a
     const code = choice.finish_reason === "length"
       ? "provider_output_limit"
       : "provider_malformed_response";
-    throw withProviderDiagnostic(
+    const failure = withProviderDiagnostic(
       providerError(code, code === "provider_output_limit"
         ? "The Lattice provider reached its output limit."
         : "The Lattice provider returned an invalid completion envelope."),
@@ -3158,6 +3168,12 @@ function parsedProviderContent(body, responseSize, toolName, analysisResponse, a
           ? qualificationOutputLimitShape(choice.message) : null,
       },
     );
+    if (code === "provider_output_limit" && requireMinimalVerificationContent && record(choice.message)
+      && choice.message.role === "assistant" && reviewContentAllowed() && typeof choice.message.content === "string"
+      && choice.message.content.length <= LATTICE_PROVIDER_CONTENT_CHARACTER_LIMIT && choice.message.content.trimStart().startsWith("{")) {
+      incompleteReviewObjects.add(failure);
+    }
+    throw failure;
   }
   if (!record(choice.message)) {
     throw withProviderDiagnostic(
@@ -3181,10 +3197,7 @@ function parsedProviderContent(body, responseSize, toolName, analysisResponse, a
       },
     );
   }
-  if (requireMinimalVerificationContent && !((compatibleVerificationContent
-    ? stoppedContentMessageAllowed(choice.message, allowEmptyStoppedToolCalls, allowNullStoppedVerificationMetadata, allowNullJsonObjectVerificationToolCalls)
-    : exactKeys(choice.message, ["role", "content"]))
-    || acceptStoppedReviewMetadata?.(choice.message, allowEmptyStoppedToolCalls))) {
+  if (requireMinimalVerificationContent && !reviewContentAllowed()) {
     // Both review stages have one content channel. Explicit legacy null/empty
     // compatibility carries no arguments and never rewrites the message/content.
     // Even one otherwise valid native call is competing content.
@@ -3853,7 +3866,7 @@ export function createHuggingFaceLatticeAdapter({
         useParasailGenerator,
         messages: messagesWithMode(messageFactory, fittedRequest, requestedMode),
         schema: fittedSchema,
-        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : scalarSchema ? "lattice_assessment_scalar_v1" : "lattice_assessment_nodes_v2")
+        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : scalarSchema ? "lattice_assessment_citations_v1" : "lattice_assessment_nodes_v2")
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
           : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
@@ -3905,11 +3918,12 @@ export function createHuggingFaceLatticeAdapter({
         && error.code === "provider_output_limit") {
         incompleteSourceAssessments = scalarSchema ? 0 : incompleteSourceAssessments + 1;
       }
-      // A syntactically incomplete object contains no review. Let the host
-      // use its existing correction for this group; it still requires a
-      // complete independent verdict. A refusal or invalid envelope stops.
+      // A partial answer supplies no verdict. The host can correct the first
+      // attempt or mark a second truncated review unavailable. A refused or
+      // competing message always remains a transport failure.
       if (stageName === "verification" && providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
-        && !request.protocolFeedback && incompleteReviewObjects.has(error) && budget.used < outboundCallLimit) {
+        && incompleteReviewObjects.has(error) && !(reviewPair && error.code === "provider_output_limit")
+        && (request.protocolFeedback ? error.code === "provider_output_limit" : budget.used < outboundCallLimit)) {
         return reviewPair ? [{}, {}] : {};
       }
       throw withQualificationDiagnostic(
@@ -3922,7 +3936,7 @@ export function createHuggingFaceLatticeAdapter({
     }
     if (stageName === "analysis") {
       if (assessmentPart && !assessmentPart.nodes) {
-        const rows = scalarSchema ? expandScalarAssessment(result, scalarSchema) : result;
+        const rows = scalarSchema ? expandScalarAssessment(result, scalarSchema, analysisFit) : result;
         const wire = unpackAssessmentRecovery(rows, recoverySchema, analysisFit);
         const nodes = wire && assessmentNodes(wire, analysisFit);
         if (nodes) return complete("analysis", request, null, null, { nodes });
