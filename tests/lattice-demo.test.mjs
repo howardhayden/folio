@@ -71,6 +71,7 @@ import {
   deterministicDocumentReview,
   deterministicPassageReview,
   materiallyDifferent,
+  restoreLatticeBoundaryPhrase,
 } from "../app/resume/lattice/validators.js";
 import {
   LATTICE_PRODUCTION_CANARY_REQUEST,
@@ -804,6 +805,53 @@ test("whole-document repair reaches a misplaced word even when a different group
     assert.equal(localized, 1); assert.equal(independent, 1);
     assert.equal(certified, persist ? 0 : 1);
     assert.equal(result.status, persist ? "unable-to-attempt" : "translated");
+  }
+});
+
+test("a boundary phrase needs two unambiguous anchors and a separate material change", () => {
+  assert.equal(restoreLatticeBoundaryPhrase("ka lu me po ti", "xo lu ze po ti", "ze"), "xo lu me po ti");
+  for (const [source, draft] of [
+    ["ka lu me po ti", "ka lu ze po ti"],
+    ["ka lu me po ti", "ze ka me po ty"],
+    ["lu lu me po po", "lu lu ze po po"],
+    ["ka po me lu ti", "xo lu ze po ti"],
+    ["ka lu. Me po ti", "xo lu ze po ti"],
+    ["ka lu me po ti", "xo lu ze ze po ti"],
+  ]) assert.equal(restoreLatticeBoundaryPhrase(source, draft, "ze"), null);
+});
+
+test("a locally restored source phrase still needs an independent verdict and certification", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const [home, , destination] = plan.batches;
+  const marked = home.passages[0].text.split(" ")[0];
+  const target = destination.passages[0], words = target.text.split(" ");
+  const amended = words.with(10, "vvvx").join(" ");
+  for (const accepted of [true, false]) {
+    let reviews = 0, certificates = 0;
+    const make = r => {
+      const candidate = rawCandidate(r);
+      if (r.batch === destination) candidate.passages[0].text = words.with(4, marked).with(10, "vvvx").join(" ");
+      return candidate;
+    };
+    const adapter = scriptedAdapter({
+      generate: make, repair: make,
+      verify(r) {
+        if (r.batch === destination) {
+          assert.equal(r.candidate.passages[0].text, amended);
+          assert.deepEqual(r.documentFindings, []);
+          reviews++;
+          if (!accepted) return rawVerification(r, { gates: { safety: false } });
+        }
+        return rawVerification(r);
+      },
+      certify() { certificates++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: 35 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    assert.ok(reviews > 0);
+    assert.equal(certificates, accepted ? 1 : 0);
+    assert.equal(result.status === "translated", accepted);
   }
 });
 
