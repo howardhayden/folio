@@ -6979,10 +6979,10 @@ test("repeated incomplete source assessments switch this job to fitted scalar ro
   const request = { ...base, sourceSpans, analysisRevisionId: "r001", documentLedger: [] };
   const width = sourceSpans[0].spans.length;
   const masks = sourceSpans[0].spans.map((_, i) => "0".repeat(i) + "1" + "0".repeat(width - 1 - i));
-  const row = { layer: 0, atoms: masks.map(mask => `0:0:1:${mask}`).join(";"),
+  const row = { layer: 0, atoms: masks.map((_, i) => `0:0:1:${i}`).join(";"),
     evidence: Array.from({ length: 5 }, (_, i) => masks[i % width]).join("/"), meets: "11111" };
   const length = () => providerChoiceResponse({ finish_reason: "length", message: { role: "assistant", content: "{" } });
-  for (const fault of ["none", "missingAnchor", "whitespace", "wrongKind", "unfittedPreservation", "badEvidence", "extra", "noRoom", "refusal", "aborted"]) {
+  for (const fault of ["none", "missingAnchor", "whitespace", "wrongKind", "unfittedPreservation", "badEvidence", "duplicateCitation", "fourCitations", "outsideRecord", "extra", "noRoom", "refusal", "aborted"]) {
     const calls = [];
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64,
       outboundCallLimit: fault === "noRoom" ? 3 : 6, fetchImpl: async (_url, init) => {
@@ -6991,17 +6991,20 @@ test("repeated incomplete source assessments switch this job to fitted scalar ro
         assert.equal(schema.strict, true);
         if (calls.length <= 2 || fault === "noRoom") return length();
         if (schema.name === "lattice_assessment_links_v1") return successfulProviderResponse({ l: [] });
-        assert.equal(schema.name, "lattice_assessment_scalar_v1");
+        assert.equal(schema.name, "lattice_assessment_citations_v1");
         assert.equal(schema.schema.properties.p0.properties.atoms.type, "string");
         assert.equal(inertModelPayload(body).rowLayout[0].minimumAtoms, width);
         if (fault === "refusal") return providerChoiceResponse({ finish_reason: "stop",
           message: { role: "assistant", content: JSON.stringify({ d: 0, p0: row }), refusal: "Declined." } });
         const r = { ...row };
-        if (fault === "missingAnchor") r.atoms = r.atoms.replace(masks[0], masks[1]);
+        if (fault === "missingAnchor") r.atoms = r.atoms.replace("0:0:1:0", "0:0:1:1");
         if (fault === "whitespace") r.atoms += "\n";
         if (fault === "wrongKind") r.atoms = "99" + r.atoms.slice(1);
         if (fault === "unfittedPreservation") r.atoms = r.atoms.replace(":0:1:", ":0:0:");
         if (fault === "badEvidence") r.evidence = r.evidence.slice(1);
+        if (fault === "duplicateCitation") r.atoms = r.atoms.replace("0:0:1:0", "0:0:1:0+1+1");
+        if (fault === "fourCitations") r.atoms = r.atoms.replace("0:0:1:0", "0:0:1:0+1+2+3");
+        if (fault === "outsideRecord") r.atoms = r.atoms.replace("0:0:1:0", "0:0:1:0+" + width);
         if (fault === "extra") r.extra = true;
         return successfulProviderResponse({ d: 0, p0: r });
       } });
@@ -7025,10 +7028,31 @@ test("repeated incomplete source assessments switch this job to fitted scalar ro
         assert.equal(calls.at(-1), "lattice_assessment_links_v1");
       } else {
         assert.equal(result.passages, undefined);
-        assert.equal(calls.at(-1), "lattice_assessment_scalar_v1");
+        assert.equal(calls.at(-1), "lattice_assessment_citations_v1");
       }
     }
     assert.equal(adapter.completionCapacity().used, calls.length);
+  }
+});
+
+test("a length-limited verifier reply can request fresh review but never supplies a verdict", async () => {
+  const request = minimalVerificationRequest();
+  for (const scenario of ["partial", "complete-looking", "correction", "refusal", "role", "extra", "tool", "array", "empty", "no-room", "standard"]) {
+    const msg = { role: "assistant", content: "{" };
+    if (scenario === "complete-looking") msg.content = JSON.stringify(acceptingVerificationWire(request));
+    if (scenario === "refusal") msg.refusal = "declined";
+    if (scenario === "role") msg.role = "user";
+    if (scenario === "extra") msg.extra = true;
+    if (scenario === "tool") msg.tool_calls = [{ type: "function" }];
+    if (scenario === "array") msg.content = "[";
+    if (scenario === "empty") msg.content = " ";
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: scenario === "standard" ? 32 : 64,
+      outboundCallLimit: scenario === "no-room" ? 1 : 4,
+      fetchImpl: async () => providerChoiceResponse({ finish_reason: "length", message: msg }) });
+    const attempt = scenario === "correction" ? { ...request, protocolFeedback: { category: "response-shape" } } : request;
+    if (["partial", "complete-looking", "correction"].includes(scenario)) assert.deepEqual(await adapter.verify(attempt), {}, scenario);
+    else await assert.rejects(adapter.verify(attempt), { code: "provider_output_limit" }, scenario);
+    assert.equal(adapter.completionCapacity().used, 1, scenario);
   }
 });
 
@@ -7052,9 +7076,9 @@ test("a failed scalar assessment gives the next bounded attempt the ordinary res
         if (names.length === 3) {
           const grammar = new RegExp(schema.schema.properties.p0.properties.atoms.pattern, "u");
           const masks = sourceSpans[0].spans.map((_, i) => "0".repeat(i) + "1" + "0".repeat(width - 1 - i));
-          const fitted = masks.map(mask => "0:0:1:" + mask).join(";");
+          const fitted = masks.map((_, i) => "0:0:1:" + i).join(";");
           assert.ok(grammar.test(fitted));
-          for (const invalid of [fitted.replace(masks[0], masks[1]), fitted.replace("0:0:1:", "99:0:1:"),
+          for (const invalid of [fitted.replace("0:0:1:0", "0:0:1:1"), fitted.replace("0:0:1:", "99:0:1:"),
             fitted.replace("0:0:1:", "0:0:0:")]) assert.ok(!grammar.test(invalid));
           return successfulProviderResponse({ d: 0, p0: {} });
         }
@@ -7064,7 +7088,7 @@ test("a failed scalar assessment gives the next bounded attempt the ordinary res
     if (failure === "length") await assert.rejects(adapter.analyze(request), { code: "provider_output_limit" });
     else assert.equal((await adapter.analyze(request)).passages, undefined);
     assert.equal((await adapter.analyze(request)).passages[0].disposition, "retain-if-conformant");
-    assert.deepEqual(names, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v2", "lattice_assessment_scalar_v1", "lattice_analysis_wire_v2"]);
+    assert.deepEqual(names, ["lattice_analysis_wire_v2", "lattice_assessment_nodes_v2", "lattice_assessment_citations_v1", "lattice_analysis_wire_v2"]);
     assert.equal(adapter.completionCapacity().used, names.length);
   }
 });

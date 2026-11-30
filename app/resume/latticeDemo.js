@@ -2693,6 +2693,7 @@ async function certifyWholeDocument({
   signal,
   onProgress,
   forceRequired = false,
+  useRemainingFlatAttempt = false,
   pipelineObservation = null,
 }) {
   const required = forceRequired || requiresDocumentCertification(source, batchCount, protectedPassageCount > 0);
@@ -2751,6 +2752,7 @@ async function certifyWholeDocument({
   }
   const fallbackMinimum = preparedPlan?.completionReservation ?? null;
   let attemptFlatCertification = true;
+  let flatAttempts = 2;
   if (typeof adapter.completionCapacity === "function") {
     const capacity = adapter.completionCapacity();
     const remaining = record(capacity) && Number.isSafeInteger(capacity.remaining)
@@ -2770,6 +2772,10 @@ async function certifyWholeDocument({
       attemptFlatCertification = true;
     } else if (fallbackMinimum !== null && remaining >= fallbackMinimum) {
       attemptFlatCertification = false;
+    } else if (useRemainingFlatAttempt && remaining > 0 && remaining < FLAT_CERTIFICATION_RESERVATION) {
+      // The multi-window plan cannot fit. A valid flat certificate still
+      // covers the complete document in one answer. Spend one call on it.
+      flatAttempts = 1;
     } else if (remaining < FLAT_CERTIFICATION_RESERVATION) {
       return Object.freeze({
         accepted: false,
@@ -2815,6 +2821,7 @@ async function certifyWholeDocument({
   try {
     certification = await callNormalizedStage({
       stage: "document-certification",
+      attempts: flatAttempts,
       pipelineObservation,
       request,
       invoke: (currentRequest) => adapter.certify(currentRequest),
@@ -4414,6 +4421,7 @@ export async function executeLatticePlan(preflight, options) {
   let { targets: boundaryTargets, failed: failures } = failedGroups();
   if (failures.length === 0) {
     const certification = await certifyWholeDocument({
+      useRemainingFlatAttempt: extended,
       pipelineObservation,
       source,
       candidate: assembly.text,
@@ -4844,6 +4852,7 @@ export async function executeLatticePlan(preflight, options) {
     && finalReviews.some(hasExplicitReviewOnlyFailure);
   if (accepted || preliminarilySafeForReview) {
     wholeDocumentCertification = await certifyWholeDocument({
+      useRemainingFlatAttempt: extended,
       pipelineObservation,
       source,
       candidate: assembly.text,

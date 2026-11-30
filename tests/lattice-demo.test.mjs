@@ -1003,6 +1003,30 @@ test("the extended planner repairs an assembled boundary before review only with
   }
 });
 
+test("a qualifying long job can spend its final call only on a complete independent certificate", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  for (const outcome of ["valid", "negative", "invalid", "zero", "earlier-policy"]) {
+    let reviewed = 0, certificates = 0;
+    const adapter = scriptedAdapter({
+      verify(r) { reviewed++; return rawVerification(r); },
+      certify(r) {
+        certificates++;
+        assert.equal(r.source, source);
+        assert.ok(r.candidate.length > 0);
+        assert.deepEqual(r.obligationIds, ["document:whole"]);
+        if (outcome === "invalid") return {};
+        if (outcome === "negative") return { certificateId: r.certificateId, obligationIds: r.obligationIds,
+          decision: "reject", checks: Object.fromEntries(LATTICE_DOCUMENT_CERTIFICATION_CHECKS.map(k => [k, false])), issues: [] };
+      },
+    });
+    adapter.completionCapacity = () => ({ remaining: reviewed < plan.batches.length ? 35 : outcome === "zero" ? 0 : 1 - certificates });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: outcome === "earlier-policy" ? 48 : 64 });
+    assert.equal(certificates, ["zero", "earlier-policy"].includes(outcome) ? 0 : 1, outcome);
+    assert.equal(result.status === "translated", outcome === "valid", outcome);
+  }
+});
+
 test("residual copied passages get individual work only above the final review reserve", async () => {
   const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "p" + i + "w")).join("\n\n");
   const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
