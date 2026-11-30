@@ -6849,17 +6849,19 @@ test("long automatic prose assesses five evidenced source criteria before choosi
   const request = { ...base, sourceSpans: latticeSourceSpansForBatch(base.batch), analysisAtomLimit: 12 };
   const atoms = [[0, 0, 1, [0]], [1, 0, 1, [1]], [2, 0, 1, [2]]];
   const cited = ["100", "010", "001", "110", "101"];
-  async function assess(meets, evidence = cited, extra = {}) {
+  async function assess(meets, evidence = cited, extra = {}, retry = false) {
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
       const body = JSON.parse(init.body);
       const row = body.response_format.json_schema.schema.properties.p.prefixItems[0];
       assert.deepEqual(row.required, ["layer", "atoms", "evidence", "meets"]);
       assert.deepEqual(inertModelPayload(body).continuousSource, request.batch.passages.map(p => [p.id, p.text]));
-      assert.doesNotMatch(body.messages[0].content, /A rewrite uses five all-zero/u);
+      assert.doesNotMatch(body.messages[0].content, /A rewrite uses five all-zero|one p tuple|one passage tuple per supplied|Select the best-supported layer and disposition/u);
+      if (retry) assert.match(body.messages[0].content, /Each assessment has exactly layer, atoms, evidence and meets/u);
       return successfulProviderResponse({ d: 2, p: [{ layer: 0, atoms, evidence, meets, ...extra }], l: [] });
     } });
-    return adapter.analyze(request);
+    return adapter.analyze(retry ? { ...request, protocolFeedback: { attempt: 2, category: "conformance" } } : request);
   }
+  assert.equal((await assess("11111", cited, {}, true)).passages[0].disposition, "retain-if-conformant");
   const retained = (await assess("11111")).passages[0];
   assert.equal(retained.disposition, "retain-if-conformant");
   assert.equal(retained.conformanceAssertions.length, 5);

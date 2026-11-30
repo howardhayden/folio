@@ -564,7 +564,7 @@ const ANALYSIS_WIRE_SCHEMA = Object.freeze({
 function analysisWireGuide(positionAnchors, assessSource = false) {
   return [
     "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
-    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one passage tuple per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
+    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one ${assessSource ? "assessment object" : "passage tuple"} per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
     assessSource
       ? `Each passage is an object with layer, atoms, evidence and meets, in that order. Layer indices are [${ANALYSIS_LAYERS.join(",")}]. Atoms are the fitted atom tuples. Read the continuous original before assessing it. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`
       : `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
