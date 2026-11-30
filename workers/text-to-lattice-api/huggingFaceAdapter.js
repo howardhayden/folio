@@ -561,11 +561,13 @@ const ANALYSIS_WIRE_SCHEMA = Object.freeze({
   }),
   required: Object.freeze(["d", "p", "l"]),
 });
-function analysisWireGuide(positionAnchors) {
+function analysisWireGuide(positionAnchors, assessSource = false) {
   return [
     "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
     `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one passage tuple per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
-    `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
+    assessSource
+      ? `Each passage is an object with layer, atoms, evidence and meets, in that order. Layer indices are [${ANALYSIS_LAYERS.join(",")}]. Atoms are the fitted atom tuples. Read the continuous original before assessing it. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`
+      : `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
     `Atom tuple positions 0-3: [kind index,priority index,preservation index,evidence positions]. Kind indices are [${ANALYSIS_ATOM_KINDS.join(",")}]; priority indices are [${ANALYSIS_PRIORITIES.join(",")}]; preservation indices are [${ANALYSIS_PRESERVATIONS.join(",")}]. The host derives each atom value from its selected source evidence.`,
     `Each l tuple is [source atom position,relation index,target position]. Atom positions use global passage/atom order. Relation indices are [${ANALYSIS_RELATIONS.join(",")}]. Nonnegative targets select emitted atoms; -1 selects the first supplied ledger atom, -2 the second, and so on. Select only existing non-self positions and never repeat a typed link.`,
     positionAnchors
@@ -574,9 +576,11 @@ function analysisWireGuide(positionAnchors) {
     ...(positionAnchors ? [
       `The first four mask positions in order are ${LATTICE_CONFORMANCE_CRITERIA.universal.join(", ")}. Check commitments, relations, clarity, and distracting ornament in the existing wording.`,
       `The fifth mask depends on the chosen layer: ${ANALYSIS_LAYERS.map((layer) => `${layer}=${LATTICE_CONFORMANCE_CRITERIA[layer][0]}`).join("; ")}.`,
-      "Cite wording that demonstrates each criterion. If the wording needs work on any criterion or evidence is missing, choose rewrite with five zero masks.",
+      ...(assessSource ? [] : ["Cite wording that demonstrates each criterion. If the wording needs work on any criterion or evidence is missing, choose rewrite with five zero masks."]),
     ] : []),
-    "The five criterion masks use this order: the four universal criteria followed by the selected layer criterion. Each mask is a fitted binary string in evidence order. A rewrite uses five all-zero masks. A retain-if-conformant plan gives every criterion a nonempty selection and the five masks jointly cover every evidence position.",
+    assessSource
+      ? "For every passage first fill evidence: five fitted span masks citing the words relevant to each judgment, including any weakness. Then fill meets: five bits in the same order. Mark 1 when the original wording demonstrates that criterion, and 0 when it falls short or lacks evidence. A 0 identifies a reason to edit. The five positive criteria together must account for the whole passage to propose keeping it. Subordination, a clear conditional, deliberate ambiguity and literary voice can already do their job. Examine the actual relationship and its expression."
+      : "The five criterion masks use this order: the four universal criteria followed by the selected layer criterion. Each mask is a fitted binary string in evidence order. A rewrite uses five all-zero masks. A retain-if-conformant plan gives every criterion a nonempty selection and the five masks jointly cover every evidence position.",
     "Ordinary evidence uses equivalent or implicit preservation; exact is available only when every selectable evidence record is literal. Ambiguity membership is derived from emitted ambiguity or uncertainty kinds.",
     "Use the smallest complete atom graph allowed by the fitted cap. Carry source meaning through evidence positions. Emit no identifiers, free text, long field names, Markdown, explanations, schema text, or prose outside the object.",
   ].join("\n");
@@ -584,9 +588,10 @@ function analysisWireGuide(positionAnchors) {
 
 const ANALYSIS_WIRE_GUIDE = analysisWireGuide(false);
 const LONG_ANALYSIS_WIRE_GUIDE = analysisWireGuide(true);
+const SOURCE_ASSESSMENT_GUIDE = analysisWireGuide(true, true);
 
-function analysisWireMessages(request, longRegisterSelection = false, relationAtomCount = null, assessDialogue = false) {
-  return analysisMessages(request, { responseDialect: "compact-wire-v2", longRegisterSelection, relationAtomCount, assessDialogue });
+function analysisWireMessages(request, longRegisterSelection = false, relationAtomCount = null, assessDialogue = false, assessSource = false) {
+  return analysisMessages(request, { responseDialect: "compact-wire-v2", longRegisterSelection, relationAtomCount, assessDialogue, assessSource });
 }
 
 const INTERNAL_VERIFICATION_PASSAGE_SCHEMA = VERIFICATION_SCHEMA.properties.passages.items;
@@ -915,22 +920,27 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
       && !group.literalAnnotations?.length && !group.directionFrames?.length
       && group.spans.map(span => span.text).join("") === source.text && !/[\r\n\u2028\u2029]/u.test(source.text);
     const phraseDraft = ids.length >= 3 || plan.atoms.length > 1;
+    // An independent review can locate an error anywhere in the unit. When
+    // repairing continuous prose, replace that bounded unit once: inserting
+    // a second rendering inside its rejected sentence can repeat a proposition.
+    const completeRepair = includeWholeDrafts && (reviewed || copyRepair) && !retained && plain
+      && countLatticeWords(source.text) >= 6 && /[.!?…]$/u.test(source.text);
     const sentence = includeWholeDrafts && initial && !retained && plain && phraseDraft
       ? writableSentenceSlot(source.text) : null;
     if (sentence) slot = sentence;
     const compactCopyEdit = copyRepair && plain && countLatticeWords(source.text) <= 32;
-    const compactEdit = !sentence && includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
+    const compactEdit = !sentence && !completeRepair && includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
       && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot));
-    const proseEdit = includeWholeDrafts && !retained && !slot && plain && !compactEdit
+    const proseEdit = !completeRepair && includeWholeDrafts && !retained && !slot && plain && !compactEdit
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
     const rejectedWording = localized ? request.candidate.passages.find(p => p.passageId === id)?.text : undefined;
-    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+    frames.push({ id, source, plan, slot, sentence: Boolean(sentence), completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
       clauseEdit: Boolean(includeWholeDrafts && slot && !sentence && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
   }
-  if (reviewed && !localized && !request.finalGroupDraft && !request.singleGroupWording && !frames.some(frame => frame.slot || frame.proseEdit || frame.compactEdit)) return null;
+  if (reviewed && !localized && !request.finalGroupDraft && !request.singleGroupWording && !frames.some(frame => frame.slot || frame.completeRepair || frame.proseEdit || frame.compactEdit)) return null;
   // Compact initial drafts and targeted copy repairs can afford two complete
   // renderings per passage in the same response.
   const compactAlternatives = (initial || reviewed || boundaryIds?.length || request.correctCopiedLongDraft === true) && includeWholeDrafts
@@ -940,7 +950,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts) {
     const alternatives = frame.slot || frame.proseEdit || frame.compactEdit || compactAlternatives || (frames.length === 1 && frame.source.text.length <= 600
       && countLatticeWords(frame.source.text) <= 100);
     frame.choiceCount = !frame.retained && (frame.boundaryDraft || alternatives) ? 2 : 1;
-    if (frame.sentence) frame.choiceCount = 1;
+    if (frame.sentence || frame.completeRepair) frame.choiceCount = 1;
     if (request.finalGroupDraft && !frame.boundaryDraft && !frame.slot && !frame.proseEdit && !frame.compactEdit) frame.choiceCount = 1;
     if (copyRepair && frame.compactEdit) frame.choiceCount = 1;
     if (request.singleGroupWording) {
@@ -1717,7 +1727,7 @@ function fitAnalysisRequest(request) {
   });
 }
 
-function analysisWireSchemaForFit(fit, positionAnchors = false) {
+function analysisWireSchemaForFit(fit, positionAnchors = false, assessSource = false) {
   const {
     request, passages, evidenceIdsByPassage, literalEvidenceIdsByPassage,
     analysisAtomLimit, minimumAtomAllocations, atomAllocations,
@@ -1787,6 +1797,12 @@ function analysisWireSchemaForFit(fit, positionAnchors = false) {
         { length: ANALYSIS_CONFORMANCE_ITEM_LIMIT },
         () => conformanceMaskSchema,
       )),
+    });
+    if (assessSource) return closedWireObject({
+      layer: ANALYSIS_WIRE_PASSAGE_SCHEMA.prefixItems[0],
+      atoms: atomsSchema,
+      evidence: conformanceMasksSchema,
+      meets: analysisWireBitMaskSchema(ANALYSIS_CONFORMANCE_ITEM_LIMIT),
     });
     return fixedTuple(
       ANALYSIS_WIRE_PASSAGE_SCHEMA.prefixItems[0],
@@ -2280,7 +2296,7 @@ function rejectedAnalysisEvidencePositions(indices, valueCount) {
   return rejectedAnalysisWire("evidence");
 }
 
-function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInvalidLinks = null) {
+function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInvalidLinks = null, assessSource = false) {
   const ledgerIds = (fit?.request?.documentLedger ?? []).map(({ id }) => id);
   if (!fit || !exactKeys(value, ["d", "p", "l"])
     || !Array.isArray(value.p) || !Array.isArray(value.l)) {
@@ -2297,7 +2313,17 @@ function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInv
   const rawPassages = [];
   const flatAtoms = [];
   for (let passageIndex = 0; passageIndex < value.p.length; passageIndex += 1) {
-    const passage = value.p[passageIndex];
+    let passage = value.p[passageIndex];
+    if (assessSource) {
+      if (!exactKeys(passage, ["layer", "atoms", "evidence", "meets"])
+        || typeof passage.meets !== "string" || !/^[01]{5}$/u.test(passage.meets)) {
+        return rejectedAnalysisWire("conformance");
+      }
+      // All five positive judgments still need nonempty evidence with full
+      // coverage below. An actual failed criterion requires a writer.
+      const choice = passage.meets === "11111" ? "retain-if-conformant" : "rewrite";
+      passage = [passage.layer, ANALYSIS_DISPOSITIONS.indexOf(choice), passage.atoms, passage.evidence];
+    }
     const evidenceIds = fit.evidenceIdsByPassage[passageIndex];
     const evidenceRecords = fit.evidenceRecordsByPassage[passageIndex];
     if (!Array.isArray(passage) || passage.length !== 4
@@ -3560,6 +3586,10 @@ export function createHuggingFaceLatticeAdapter({
     const stage = STAGES[stageName];
     const reviewPair = stageName === "verification" ? pair : null;
     const positionAnchors = stageName === "analysis" && isLatticeLongJobCallLimit(providerCallLimit);
+    const assessSource = positionAnchors && providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
+      && requestedMode === "auto" && !request.reanalysisFeedback && request.sourceSpans?.length > 0
+      && request.sourceSpans.every(group => !group.literalAnnotations?.length && !group.directionFrames?.length
+        && group.spans.every(span => span.kind === "source"));
     let usageObserved = false;
     const stageContext = request?.[LATTICE_STAGE_DIAGNOSTIC_CONTEXT];
     const analysisContext = stageName === "analysis"
@@ -3600,7 +3630,7 @@ export function createHuggingFaceLatticeAdapter({
         ? closedWireObject({ wording: { type: "string", minLength: 1, maxLength: 2_800 },
           coverage: analysisWireBitMaskSchema(outputPassage.atoms.length) })
         : analysisFit
-        ? analysisWireSchemaForFit(analysisFit, positionAnchors)
+        ? analysisWireSchemaForFit(analysisFit, positionAnchors, assessSource)
         : verificationFit
         ? reviewPair?.schema ?? verificationWireSchemaForFit(verificationFit, evidenceFirst)
         : certificationFit
@@ -3624,7 +3654,7 @@ export function createHuggingFaceLatticeAdapter({
           current, { analysisPlanDialect: "compact-wire-v2", draftAtomKeys: draftClaims.keys },
         )
         : positionAnchors ? (current) => analysisWireMessages(current, true, analysisFit.relationAtomCount,
-          providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit) : stage.messages;
+          providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, assessSource) : stage.messages;
       result = await requestHuggingFaceJson({
         token,
         role: stage.role,
@@ -3636,7 +3666,7 @@ export function createHuggingFaceLatticeAdapter({
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
         responseGuide: verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
-          : reviewPair ? PAIRED_VERIFICATION_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
+          : reviewPair ? PAIRED_VERIFICATION_GUIDE : assessSource ? SOURCE_ASSESSMENT_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
           : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
           : evidenceFirst ? VERIFICATION_ALIGNMENT_GUIDE : stage.responseGuide,
         schemaDescription: stage.schemaDescription,
@@ -3697,7 +3727,7 @@ export function createHuggingFaceLatticeAdapter({
         ? counts => failedRelationLayouts.set(request.batch, {
           counts, revision: request.analysisRevisionId, ledger: request.documentLedger, parent: request.reanalysisPriorAnalysis,
         }) : null;
-      result = decodeAnalysisWire(result, analysisFit, observeQualificationRetentionDowngrade, rememberLinkCounts);
+      result = decodeAnalysisWire(result, analysisFit, observeQualificationRetentionDowngrade, rememberLinkCounts, assessSource);
       const decoderFailureCategory = ANALYSIS_DECODER_FAILURES.get(result);
       Object.defineProperty(result, LATTICE_FITTED_ANALYSIS_CONTEXT, {
         configurable: false,

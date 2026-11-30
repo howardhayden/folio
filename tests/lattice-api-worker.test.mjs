@@ -2554,7 +2554,9 @@ test("long review sees exact local changes from this candidate within its comple
     ["The dials still pointed west above the hatch.", [[id, "dials pointed", "dials still pointed"]]],
     ["The dials pointed above the hatch.", [[id, "pointed west above", "pointed above"]]],
     [base.batch.passages[0].text, undefined],
-    ["The dials " + "remained ".repeat(16) + "above the hatch.", undefined],
+    ["The dials " + "remained ".repeat(16) + "above the hatch.",
+      [[id, base.batch.passages[0].text, "The dials " + "remained ".repeat(16) + "above the hatch."]]],
+    ["The dials " + "remained ".repeat(110) + "above the hatch.", undefined],
   ];
   for (const [text, expected] of examples) {
     const req = selected(text);
@@ -3200,7 +3202,7 @@ test("688-word narrative fits the production Worker, strict provider adapters an
           const atoms = evidence.map((_, position) => [position % 3, 0, 1, [position]]);
           const masks = Array.from({ length: 5 }, (_, i) => evidence.map((_, position) =>
             (i === 4 || position === i % evidence.length ? "1" : "0")).join(""));
-          return [0, 1, atoms, masks];
+          return payload.continuousSource ? { layer: 0, atoms, evidence: masks, meets: "11111" } : [0, 1, atoms, masks];
         });
         return successfulProviderResponse({ d: 2, p, l: [] });
       }
@@ -6840,6 +6842,46 @@ test("analysis evidence rejection codes bind only to the actual fitted rejecting
   }).analyze(request);
   assert.deepEqual(rejectedResultDiagnostic(malformed), { boundary: "wire-decoder", category: "other", rule: "unknown" });
   assert.equal(malformed[LATTICE_FITTED_ANALYSIS_CONTEXT].decoderFailureCategory, "response-shape");
+});
+
+test("long automatic prose assesses five evidenced source criteria before choosing a rewrite", async () => {
+  const base = minimalAnalysisRequest(LATTICE_PRODUCTION_CANARY_TEXT);
+  const request = { ...base, sourceSpans: latticeSourceSpansForBatch(base.batch), analysisAtomLimit: 12 };
+  const atoms = [[0, 0, 1, [0]], [1, 0, 1, [1]], [2, 0, 1, [2]]];
+  const cited = ["100", "010", "001", "110", "101"];
+  async function assess(meets, evidence = cited, extra = {}) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const row = body.response_format.json_schema.schema.properties.p.prefixItems[0];
+      assert.deepEqual(row.required, ["layer", "atoms", "evidence", "meets"]);
+      assert.deepEqual(inertModelPayload(body).continuousSource, request.batch.passages.map(p => [p.id, p.text]));
+      assert.doesNotMatch(body.messages[0].content, /A rewrite uses five all-zero/u);
+      return successfulProviderResponse({ d: 2, p: [{ layer: 0, atoms, evidence, meets, ...extra }], l: [] });
+    } });
+    return adapter.analyze(request);
+  }
+  const retained = (await assess("11111")).passages[0];
+  assert.equal(retained.disposition, "retain-if-conformant");
+  assert.equal(retained.conformanceAssertions.length, 5);
+  for (let failed = 0; failed < 5; failed++) {
+    const plan = (await assess("1".repeat(failed) + "0" + "1".repeat(4 - failed))).passages[0];
+    assert.equal(plan.disposition, "rewrite");
+    assert.deepEqual(plan.conformanceAssertions, []);
+  }
+  assert.equal((await assess("11111", Array(5).fill("100"))).passages[0].disposition, "rewrite");
+  assert.equal((await assess("11111", ["100", "010", "001", "000", "110"])).passages[0].disposition, "rewrite");
+  for (const invalid of [await assess("true"), await assess("11111", ["11"]), await assess("11111", cited, { proposed: true })]) {
+    assert.equal(invalid.passages, undefined);
+  }
+});
+
+test("source comparison catches new stranded possessives and doubled determiners", () => {
+  const broken = (before, after) => deterministicDocumentReview(before, after).some(f => f.id === "candidate-clause-syntax");
+  assert.equal(broken("They asked about the fit.", "They asked whether it their."), true);
+  assert.equal(broken("They asked about the fit.", "They asked whether it suited their needs."), false);
+  assert.equal(broken("He checked the fuse.", "He checked the the fuse."), true);
+  assert.equal(broken("He checked the The Who sleeve.", "He opened the The Who sleeve."), false);
+  assert.equal(broken("It reads the the twice.", "The card reads the the twice."), false);
 });
 
 test("qualifying long analysis anchors source coverage while preserving shared evidence and genuine refusal", async () => {
