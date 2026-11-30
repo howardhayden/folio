@@ -561,16 +561,15 @@ const ANALYSIS_WIRE_SCHEMA = Object.freeze({
   }),
   required: Object.freeze(["d", "p", "l"]),
 });
-function analysisWireGuide(positionAnchors, assessSource = false, nodesOnly = false) {
+function analysisWireGuide(positionAnchors, assessSource = false) {
   return [
-    nodesOnly ? "Return exactly d and p, minified. The host requests the links separately."
-      : "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
-    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one ${assessSource ? "assessment object" : "passage tuple"} per supplied passage in supplied order. ${nodesOnly ? "" : "Root l contains the document link tuples. "}Passage and atom IDs are host-generated and must not be emitted.`,
+    "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
+    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one ${assessSource ? "assessment object" : "passage tuple"} per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
     assessSource
       ? `Each passage is an object with layer, atoms, evidence and meets, in that order. Layer indices are [${ANALYSIS_LAYERS.join(",")}]. Atoms are the fitted atom tuples. Read the continuous original before assessing it. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`
       : `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
     `Atom tuple positions 0-3: [kind index,priority index,preservation index,evidence positions]. Kind indices are [${ANALYSIS_ATOM_KINDS.join(",")}]; priority indices are [${ANALYSIS_PRIORITIES.join(",")}]; preservation indices are [${ANALYSIS_PRESERVATIONS.join(",")}]. The host derives each atom value from its selected source evidence.`,
-    ...(nodesOnly ? [] : [`Each l tuple is [source atom position,relation index,target position]. Atom positions use global passage/atom order. Relation indices are [${ANALYSIS_RELATIONS.join(",")}]. Nonnegative targets select emitted atoms; -1 selects the first supplied ledger atom, -2 the second, and so on. Select only existing non-self positions and never repeat a typed link.`]),
+    `Each l tuple is [source atom position,relation index,target position]. Atom positions use global passage/atom order. Relation indices are [${ANALYSIS_RELATIONS.join(",")}]. Nonnegative targets select emitted atoms; -1 selects the first supplied ledger atom, -2 the second, and so on. Select only existing non-self positions and never repeat a typed link.`,
     positionAnchors
       ? "Evidence positions start at zero in supplied order. In a passage with fitted evidence anchors, atom 0 starts with evidence 0, atom 1 with evidence 1, and so on through the fitted prefix. Classify what that source record means. Each atom may also select other evidence supporting the same unit, up to three distinct records total. Put the fixed position first and the others in ascending order. Add further atoms for distinct meanings when needed. Across all atoms, include every source span and nested annotation. For retention, assess the actual wording against all five criteria. Choose rewrite when meeting a criterion requires changing the wording."
       : "Evidence positions are zero-based in exact supplied evidence order. List each atom's one to three unique positions in ascending order, and cover every supplied evidence position across the passage's atoms.",
@@ -590,7 +589,12 @@ function analysisWireGuide(positionAnchors, assessSource = false, nodesOnly = fa
 const ANALYSIS_WIRE_GUIDE = analysisWireGuide(false);
 const LONG_ANALYSIS_WIRE_GUIDE = analysisWireGuide(true);
 const SOURCE_ASSESSMENT_GUIDE = analysisWireGuide(true, true);
-const ASSESSMENT_NODES_GUIDE = analysisWireGuide(true, true, true);
+const ASSESSMENT_NODES_GUIDE = [
+  `Return d (index in [${ANALYSIS_DOCUMENT_KINDS.join(",")}]) and the named passage rows from rowLayout. Each row has layer (index in [${ANALYSIS_LAYERS.join(",")}]), atoms, evidence and meets. Use the fewest atoms that cover every source record and distinct commitment.`,
+  `Each atom has kind, priority and preservation (indices in [${ANALYSIS_ATOM_KINDS.join(",")}], [${ANALYSIS_PRIORITIES.join(",")}] and [${ANALYSIS_PRESERVATIONS.join(",")}]), plus evidence. Each 1 in its evidence mask selects one supporting source record, up to three. Where an anchor is required, atom i must select record i. A single allowed atom covers all records. Reserve exact preservation for literal evidence.`,
+  `Row evidence contains five masks in order, first for ${LATTICE_CONFORMANCE_CRITERIA.universal.join(", ")}, then the layer's criterion (${ANALYSIS_LAYERS.map(layer => `${layer}=${LATTICE_CONFORMANCE_CRITERIA[layer][0]}`).join("; ")}). Cite specific wording for a strength or weakness. Row meets gives one bit for each criterion in the same order. Mark 1 only for a demonstrated strength. Retention requires five positives supported across the whole passage.`,
+  "Emit only the named rows for the current passages. As soon as every row is present, close the JSON object. Relationships are requested separately.",
+].join("\n");
 const ASSESSMENT_LINKS_GUIDE = `Return exactly {"l":[...]} with a finite list of [source position, relation index, target position] triples. Relation indices in order: [${ANALYSIS_RELATIONS.join(",")}]. Read nonnegative positions from localAtoms. Target -1 refers to the first previousLedger row, -2 to the second, and so on. Emit only supported non-self links, once each. Use [] when there are none.`;
 
 function analysisWireMessages(request, longRegisterSelection = false, relationAtomCount = null, assessDialogue = false, assessSource = false) {
@@ -1862,6 +1866,55 @@ function analysisWireSchemaForFit(fit, positionAnchors = false, assessSource = f
       }),
     }),
   });
+}
+
+// Recovery uses named passage slots and homogeneous arrays so the provider
+// can finish a different grammar after its positional answer was truncated.
+function assessmentRecoverySchema(analysisSchema, fit) {
+  const properties = { d: analysisSchema.properties.d };
+  for (const [index, row] of analysisSchema.properties.p.prefixItems.entries()) {
+    const { layer, atoms, meets } = row.properties;
+    const [kind, priority, preservation] = atoms.items.prefixItems;
+    const evidence = analysisWireBitMaskSchema(fit.evidenceIdsByPassage[index].length);
+    properties[`p${index}`] = closedWireObject({
+      layer,
+      atoms: { type: "array", minItems: atoms.minItems, maxItems: atoms.maxItems,
+        items: closedWireObject({ kind, priority, preservation, evidence }) },
+      evidence: { type: "array", minItems: ANALYSIS_CONFORMANCE_ITEM_LIMIT,
+        maxItems: ANALYSIS_CONFORMANCE_ITEM_LIMIT, items: evidence },
+      meets,
+    });
+  }
+  return closedWireObject(properties);
+}
+
+function unpackAssessmentRecovery(value, schema, fit) {
+  if (!exactKeys(value, schema.required)) return null;
+  const passages = [];
+  for (const [index, ids] of fit.evidenceIdsByPassage.entries()) {
+    const name = `p${index}`;
+    const row = value[name], rowSchema = schema.properties[name];
+    if (!exactKeys(row, rowSchema.required) || !Array.isArray(row.atoms)) return null;
+    const limits = rowSchema.properties.atoms;
+    if (row.atoms.length < limits.minItems || row.atoms.length > limits.maxItems) return null;
+    const positions = ids.map((_, position) => position);
+    const atoms = [];
+    for (const [ordinal, atom] of row.atoms.entries()) {
+      if (!exactKeys(atom, limits.items.required)
+        || !Number.isSafeInteger(atom.preservation)
+        || atom.preservation < limits.items.properties.preservation.minimum) return null;
+      const selected = wireMaskSelections(atom.evidence, positions, { minimum: 1, maximum: 3 });
+      if (selected === null || (limits.maxItems === 1 && selected.length !== ids.length)) return null;
+      if (ids.length <= limits.maxItems && ordinal < ids.length) {
+        if (!selected.includes(ordinal)) return null;
+        selected.splice(selected.indexOf(ordinal), 1);
+        selected.unshift(ordinal);
+      }
+      atoms.push([atom.kind, atom.priority, atom.preservation, selected]);
+    }
+    passages.push({ layer: row.layer, atoms, evidence: row.evidence, meets: row.meets });
+  }
+  return { d: value.d, p: passages };
 }
 
 // A rejected link does not invalidate the counts of an otherwise fitted node
@@ -3650,6 +3703,7 @@ export function createHuggingFaceLatticeAdapter({
       ? request?.[LATTICE_ANALYSIS_DIAGNOSTIC_CONTEXT]
       : null;
     let analysisFit = null;
+    let recoverySchema = null;
     let verificationFit = null;
     let certificationFit = null;
     let draftClaims = null;
@@ -3684,9 +3738,10 @@ export function createHuggingFaceLatticeAdapter({
       );
       const fittedRequest = analysisFit?.request ?? request;
       const analysisSchema = analysisFit && analysisWireSchemaForFit(analysisFit, positionAnchors, assessSource);
+      if (assessmentPart && !assessmentPart.nodes) recoverySchema = assessmentRecoverySchema(analysisSchema, analysisFit);
       const fittedSchema = assessmentPart
         ? assessmentPart.nodes ? closedWireObject({ l: analysisSchema.properties.l })
-          : closedWireObject({ d: analysisSchema.properties.d, p: analysisSchema.properties.p })
+          : recoverySchema
         : outputPassage
         ? closedWireObject({ wording: { type: "string", minLength: 1, maxLength: 2_800 },
           coverage: analysisWireBitMaskSchema(outputPassage.atoms.length) })
@@ -3702,7 +3757,7 @@ export function createHuggingFaceLatticeAdapter({
         isLatticeLongJobCallLimit(providerCallLimit) ? request.analysis : null,
       ) : null;
       const messageFactory = assessmentPart
-        ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms)
+        ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms, analysisFit)
         : outputPassage
         ? current => singlePassageDraftMessages(current, outputPassage)
         : reviewPair
@@ -3724,7 +3779,7 @@ export function createHuggingFaceLatticeAdapter({
         useParasailGenerator,
         messages: messagesWithMode(messageFactory, fittedRequest, requestedMode),
         schema: fittedSchema,
-        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : "lattice_assessment_nodes_v1")
+        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : "lattice_assessment_nodes_v2")
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
           : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
@@ -3789,11 +3844,12 @@ export function createHuggingFaceLatticeAdapter({
     }
     if (stageName === "analysis") {
       if (assessmentPart && !assessmentPart.nodes) {
-        const nodes = assessmentNodes(result, analysisFit);
+        const wire = unpackAssessmentRecovery(result, recoverySchema, analysisFit);
+        const nodes = wire && assessmentNodes(wire, analysisFit);
         if (nodes) return complete("analysis", request, null, null, { nodes });
         // Preserve the actual decoder rejection. An answer with extra fields
         // cannot pass by dropping them during reconstruction.
-        result = exactKeys(result, ["d", "p"]) ? { ...result, l: [] } : {};
+        result = wire ? { ...wire, l: [] } : {};
       } else if (assessmentPart?.nodes) {
         result = exactKeys(result, ["l"]) ? { ...assessmentPart.nodes.wire, l: result.l } : {};
       }

@@ -81,8 +81,10 @@ export function hasInvalidLatticeBidiIsolates(value) {
 
 export function containsOversizedLatticeGrapheme(value) {
   if (GRAPHEME_SEGMENTER) {
+    if (value.length <= LATTICE_GRAPHEME_CODE_POINT_LIMIT) return false;
     for (const part of GRAPHEME_SEGMENTER.segment(value)) {
-      if ([...part.segment].length > LATTICE_GRAPHEME_CODE_POINT_LIMIT) return true;
+      if (part.segment.length > LATTICE_GRAPHEME_CODE_POINT_LIMIT
+        && [...part.segment].length > LATTICE_GRAPHEME_CODE_POINT_LIMIT) return true;
     }
     return false;
   }
@@ -123,8 +125,10 @@ export function latticeInertJsonUtf8Length(value) {
 
 export function containsOversizedLatticeToken(value) {
   if (WORD_SEGMENTER) {
+    if (value.length <= LATTICE_TOKEN_CODE_POINT_LIMIT) return false;
     for (const part of WORD_SEGMENTER.segment(value)) {
-      if (part.isWordLike && [...part.segment].length > LATTICE_TOKEN_CODE_POINT_LIMIT) return true;
+      if (part.isWordLike && part.segment.length > LATTICE_TOKEN_CODE_POINT_LIMIT
+        && [...part.segment].length > LATTICE_TOKEN_CODE_POINT_LIMIT) return true;
     }
     return false;
   }
@@ -136,10 +140,9 @@ export function containsOversizedLatticeToken(value) {
 
 export function countLatticeWords(value) {
   const source = String(value ?? "").replace(INVISIBLE_FORMATTING, "");
-  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
-    const segmenter = new Intl.Segmenter("und", { granularity: "word" });
+  if (WORD_SEGMENTER) {
     let count = 0;
-    for (const part of segmenter.segment(source)) {
+    for (const part of WORD_SEGMENTER.segment(source)) {
       if (part.isWordLike) count += 1;
     }
     return count;
