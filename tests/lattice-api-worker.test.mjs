@@ -2796,6 +2796,53 @@ test("document certification preserves confidence and the action under judgment"
   }
 });
 
+test("an unusable final rewrite group can use separate drafts without spending its review reserve", async () => {
+  const base = minimalVerificationRequest();
+  const items = [1, 2, 3, 4].map(i => ({ ...base.batch.passages[0], id: "p000" + i }));
+  const batch = { ...base.batch, passages: items };
+  const plans = items.map((p, i) => ({ ...base.analysis.passages[0], passageId: p.id,
+    atoms: [{ ...base.analysis.passages[0].atoms[0], id: "current" + i }] }));
+  const candidate = { passages: items.map(p => ({ ...base.candidate.passages[0], passageId: p.id, preservedAtomIds: ["old"] })) };
+  const verification = { available: true, decision: "repair", gates: { registerFit: false }, issues: [],
+    passages: items.map(p => ({ passageId: p.id, missingAtomIds: ["old"], unsupportedClaims: [], unmodeledSpanIds: [],
+      independentLayer: "operative", layerEvidenceAtomIds: [], layerEvidenceSpanIds: [], conformanceEvidenceSpanIds: [] })) };
+  for (const mode of ["regenerate", "repair", "short", "no-reserve", "bad-single", "403", "429", "abort"]) {
+    const controller = new AbortController();
+    const singles = [];
+    let calls = 0;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64,
+      outboundCallLimit: mode === "short" ? 10 : 11, fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        calls++;
+        if (mode === "403" || mode === "429") return new Response(null, { status: Number(mode) });
+        if (calls === 1) return successfulProviderResponse({});
+        const data = inertModelPayload(body);
+        assert.equal(body.response_format.json_schema.name, "lattice_single_passage_draft_v1");
+        assert.deepEqual(data.groupSources.map(p => p[0]), items.map(p => p.id));
+        assert.equal(data.meaningUnits[0][0], "current" + singles.length);
+        singles.push(data.targetPassage);
+        if (mode === "abort") controller.abort();
+        return successfulProviderResponse({ wording: "Use the current batch instructions.", coverage: mode === "bad-single" && calls === 3 ? "11" : "1" });
+      } });
+    const request = { ...base, batch, analysis: { ...base.analysis, passages: plans }, sourceSpans: latticeSourceSpansForBatch(batch),
+      candidate, verification, regenerationFromReanalysis: mode !== "repair", signal: controller.signal,
+      finalGroupDraft: true, ...(mode === "no-reserve" ? {} : { finalGroupReviewReserve: 6 }) };
+    const run = () => adapter[mode === "repair" ? "repair" : "generate"](request);
+    if (mode === "403" || mode === "429" || mode === "abort") {
+      await assert.rejects(run);
+      assert.equal(calls, mode === "abort" ? 2 : 1);
+    } else if (mode === "bad-single" || mode === "short" || mode === "no-reserve") {
+      assert.deepEqual(await run(), {});
+      assert.equal(calls, mode === "bad-single" ? 3 : 1);
+    } else {
+      const draft = await run();
+      assert.deepEqual(singles, items.map(p => p.id));
+      assert.deepEqual(draft.passages.map(p => p.preservedAtomIds), plans.map(p => [p.atoms[0].id]));
+      assert.equal(adapter.completionCapacity().remaining, 6);
+    }
+  }
+});
+
 test("a specified securing method needs support for the same placement", async () => {
   const source = "The courier could put the voucher in the pouch.";
   const sealed = "The courier could seal the voucher in the pouch.";

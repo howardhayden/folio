@@ -720,6 +720,33 @@ test("extended long jobs can resolve an isolated second-review failure and certi
   }
 });
 
+test("a final all-rewrite group keeps capacity for the still-required independent reviews", async () => {
+  const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "k" + i + "w")).join("\n\n");
+  const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
+  const failed = new Set(plan.batches.slice(0, 2));
+  for (const finalOK of [true, false]) {
+    const reserves = [];
+    let certified = 0;
+    const adapter = scriptedAdapter({
+      verify(r) {
+        if (!failed.has(r.batch)) return;
+        const v = rawVerification(r);
+        if (r.finalGroupDraft && finalOK) return v;
+        for (const row of v.passages) row.missingAtomIds.push(row.checkedAtomIds.pop());
+        v.decision = "repair";
+        return v;
+      },
+      repair(r) { if (r.finalGroupDraft) reserves.push(r.finalGroupReviewReserve); },
+      certify() { certified++; },
+    });
+    adapter.completionCapacity = () => ({ remaining: 20 });
+    const result = await executeLatticePlan(plan, { adapter, providerCallLimit: 64 });
+    assert.deepEqual(reserves, [9, 8]);
+    assert.equal(certified, finalOK ? 1 : 0);
+    assert.equal(result.status, finalOK ? "translated" : "unable-to-attempt");
+  }
+});
+
 test("a final group round at its exact minimum reserves separate reviews even when a pair would truncate", async () => {
   const source = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "u" + i + "w")).join("\n\n");
   const plan = preflightLatticeInput(source, { providerCallLimit: 32 });
