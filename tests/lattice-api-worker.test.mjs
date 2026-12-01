@@ -2913,6 +2913,7 @@ test("a long prose edit can leave a governing clause in its original context", a
   assert.equal(editorialEditWindow(several), null);
   for (const row of [
     ["the evening shift counts each delivery", ".", "These are estimates for incoming orders, although ", "counts", "records"],
+    ["A baker counted crates before opening", ", and the morning briefing included a delivery that the driver had postponed.", "", "counted", "tallied"],
     ["The two roots sit below the axis", ", where they can only be negative integers.", "", "sit below", "lie beneath"],
     ["performed the calibration", ".", "It was inappropriate to deride the technician who ", "performed", "carried out"],
   ]) {
@@ -7455,6 +7456,76 @@ test("a relation correction reuses only a complete assessment bound to the exact
     assert.equal(result.passages[0].disposition, "rewrite");
     assert.deepEqual(result.passages[0].conformanceAssertions, []);
     assert.equal(adapter.completionCapacity().used, 2);
+  }
+});
+
+test("a topic verb keeps a grammatical complement after rewriting", () => {
+  const broken = (before, after) => deterministicDocumentReview(before, after).some(f => f.id === "candidate-clause-syntax");
+  const source = "The briefing concerned a delivery that the driver had postponed.";
+  assert.equal(broken(source, "The update was concerned a delivery that the driver had postponed."), true);
+  assert.equal(broken(source, "The update was concerned a delivery."), true);
+  assert.equal(broken(source, "The update concerned a delivery that the driver had postponed."), false);
+  assert.equal(broken(source, "The update was concerned with a delivery that the driver had postponed."), false);
+  assert.equal(broken(source, "The driver was concerned a delivery had stalled."), false);
+  assert.equal(broken(source, "The driver was concerned a delivery that the depot had postponed might spoil."), false);
+  assert.equal(broken("The crew included a pump.", "A pump was included."), false);
+  assert.equal(broken("The kit included a gauge.", "In the kit was included a gauge."), false);
+  assert.equal(broken("The council represented a trade.", "On the council was represented a trade."), false);
+  assert.equal(broken("The memo concerned this morning. The clerk worried at dawn.", "The memo concerned this morning. The clerk was concerned this morning."), false);
+  assert.equal(broken("The memo concerned that day. The clerk worried then.", "The memo concerned that day. The clerk was concerned that day."), false);
+  assert.equal(broken("The list included this morning. My entry arrived early.", "The list included this morning. My entry was included this morning."), false);
+  assert.equal(broken("The rota involved a lot. The coach helped frequently.", "The rota involved a lot. The coach was involved a lot."), false);
+  assert.equal(broken("The notes addressed a lot. Staff discussed the issue often.", "The notes addressed a lot. The issue was addressed a lot."), false);
+  assert.equal(broken("The owner offered the apprentice a bench.", "The apprentice was offered a bench."), false);
+  const fragment = "The card was concerned a delivery.";
+  assert.equal(broken(source + " " + fragment, "Notes follow. " + fragment), false);
+});
+
+test("individual recovery uses a bounded original clause without losing the rest of its group", async () => {
+  const text = "A baker counted crates before opening, and the morning briefing included a delivery that the driver had postponed.";
+  const base = minimalVerificationRequest(text);
+  const source = { ...base.batch.passages[0], text };
+  const second = { ...source, id: "p0002", text: "An unrelated notice follows." };
+  const batch = { ...base.batch, passages: [source, second] };
+  const atom = base.analysis.passages[0].atoms[0];
+  const plan = { ...base.analysis.passages[0], atoms: [atom, { ...atom, id: "a2" }] };
+  const neighbor = { ...plan, passageId: second.id };
+  const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch),
+    analysis: { ...base.analysis, passages: [plan, neighbor] }, candidate: undefined, verification: undefined,
+    finalGroupDraft: true, finalGroupReviewReserve: 4, finalDraftPassageIds: [source.id, second.id] };
+  for (const invalid of [false, true]) {
+    let calls = 0;
+    let groupPlan;
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      calls++;
+      if (calls === 1) {
+        assert.equal(body.response_format.json_schema.name, "lattice_quoted_draft_v1");
+        const payload = inertModelPayload(body);
+        assert.deepEqual(payload.compactEdits, [source.id]);
+        assert.deepEqual(payload.groupSources.map(row => [row[0], row[1]]), batch.passages.map(p => [p.id, p.text]));
+        assert.equal(payload.targetPassage, source.id);
+        assert.deepEqual(payload.meaningUnits.map(a => a[0]), plan.atoms.map(a => a.id));
+        assert.equal(payload.sourceEvidence[0][0], source.id);
+        groupPlan = payload.groupAnalysis;
+        return successfulProviderResponse({ [source.id]: { from: "counted", options: [
+          { wording: "tallied", coverage: invalid ? "1" : "11" }, { wording: "counted", coverage: "11" },
+        ] } });
+      }
+      assert.equal(body.response_format.json_schema.name, "lattice_single_passage_draft_v1");
+      assert.equal(inertModelPayload(body).groupSources.length, 2);
+      assert.deepEqual(inertModelPayload(body).groupAnalysis, groupPlan);
+      return successfulProviderResponse({ wording: "Next comes an unrelated notice.", coverage: "11" });
+    } });
+    const result = await adapter.generate(request);
+    if (invalid) {
+      assert.deepEqual(result, {});
+      assert.equal(calls, 1);
+    } else {
+      assert.deepEqual(result.passages.map(p => p.text), [text.replace("counted", "tallied"), "Next comes an unrelated notice."]);
+      assert.deepEqual(result.passages[0].preservedAtomIds, plan.atoms.map(a => a.id));
+      assert.equal(calls, 2);
+    }
   }
 });
 
