@@ -22,7 +22,7 @@ import {
   VERIFICATION_SCHEMA,
   analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
-  documentCertificationMessages, documentJudgmentComparisons, documentEvidenceComparisons, LATTICE_INFERENCE_READINGS, LATTICE_OBJECTION_RELATIONS,
+  documentCertificationMessages, documentJudgmentComparisons, documentEvidenceComparisons, documentCommitmentComparisons, editorialEditWindow, LATTICE_INFERENCE_READINGS, LATTICE_OBJECTION_RELATIONS,
   presentationOrderMessages,
   editableFrameRepairMessages,
   singlePassageDraftMessages,
@@ -889,9 +889,15 @@ function writableSentenceSlot(text, citedSpans = []) {
     const score = citedSpans.reduce((sum, span) => sum
       + Math.max(0, Math.min(span.end, end) - Math.max(span.start, start)) / (span.end - span.start), 0);
     if ((citedSpans.length && !score) || score < bestScore
-      || (score === bestScore && selected && selected.editable.length >= editable.length)) continue;
+      || (score === bestScore && selected && selected.sentenceLength >= editable.length)) continue;
     bestScore = score;
-    selected = { before: text.slice(0, start), editable, after: text.slice(start + editable.length) };
+    const window = editorialEditWindow(editable);
+    const keepClause = window && (!citedSpans.length || citedSpans.some(span =>
+      span.start < start + window[1] && span.end > start + window[0]));
+    const left = keepClause ? start + window[0] : start;
+    const right = keepClause ? start + window[1] : end;
+    selected = { before: text.slice(0, left), editable: text.slice(left, right), after: text.slice(right),
+      claimClause: Boolean(keepClause), sentenceLength: editable.length };
   }
   return selected;
 }
@@ -957,12 +963,13 @@ function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessment
     const sourceAssessment = initial && !retained && plain ? sourceAssessments?.get(source) : null;
     const citedSpans = sourceAssessment && sourceAssessment.revision === request.analysis.revisionId
       ? sourceAssessment.spans : [];
-    const sentence = includeWholeDrafts && initial && !retained && plain && phraseDraft
+    const writable = includeWholeDrafts && initial && !retained && plain && phraseDraft
       ? writableSentenceSlot(source.text, citedSpans) : null;
-    if (sentence) slot = sentence;
+    if (writable) slot = writable;
+    const sentence = writable && !writable.claimClause;
     const compactCopyEdit = copyRepair && plain && countLatticeWords(source.text) <= 32;
-    const compactEdit = !sentence && !completeRepair && includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
-      && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot));
+    const compactEdit = writable?.claimClause || (!sentence && !completeRepair && includeWholeDrafts && ids.length >= 3
+      && (initial || reviewed || compactCopyEdit) && !retained && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot)));
     const proseEdit = !completeRepair && includeWholeDrafts && !retained && !slot && plain && !compactEdit
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
@@ -1215,7 +1222,8 @@ function expandFrameRepair(result, frames, previous) {
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
         // A threshold change is a draft preference only. The complete
         // contextual comparison belongs to the independently fitted certificate.
-        const cost = (boundaryChoiceCost?.(id, candidate.text) ?? 0) * 2
+        const cost = (boundaryChoiceCost?.(id, candidate.text) ?? 0) * 4
+          + (documentCommitmentComparisons(source.text, candidate.text).length ? 2 : 0)
           + Number(documentEvidenceComparisons(source.text, candidate.text).length > 0);
         if (rememberAlternatives) eligible.push(candidate);
         if (cost < bestCost) { replacements.set(id, candidate); bestCost = cost; }
@@ -2305,7 +2313,10 @@ function fitCertificationRequest(request) {
   const judgments = documentJudgmentComparisons(request);
   const citations = judgments.filter(comparison => comparison.localFamily === null);
   const inferences = documentEvidenceComparisons(request.source, request.candidate);
+  const commitments = documentCommitmentComparisons(request.source, request.candidate);
+  const frames = commitments.filter(row => !row.isolated);
   const maximalWire = JSON.stringify({
+    ...(frames.length ? { r: frames.map(row => row.choices.reduce((longest, choice) => choice.length > longest.length ? choice : longest)) } : {}),
     ...(inferences.length ? { e: inferences.map(() => ["support-only", "support-only", "compensating-change"]) } : {}),
     ...(citations.length ? { j: citations.map(() => "changed-or-missing") } : {}),
     c: certificateId,
@@ -2320,14 +2331,16 @@ function fitCertificationRequest(request) {
   if (maximalWire.length > LATTICE_CERTIFICATION_WIRE_CHARACTER_LIMIT) {
     throw new TypeError("The Lattice provider received oversized certification identifiers.");
   }
-  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations, inferences });
+  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations, inferences, commitments, frames });
 }
 
 function certificationWireSchemaForFit(fit) {
   return Object.freeze({
     ...CERTIFICATION_WIRE_SCHEMA,
-    required: [...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), ...CERTIFICATION_WIRE_SCHEMA.required],
+    required: [...(fit.frames.length ? ["r"] : []), ...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), ...CERTIFICATION_WIRE_SCHEMA.required],
     properties: Object.freeze({
+      ...(fit.frames.length ? { r: { type: "array", minItems: fit.frames.length, maxItems: fit.frames.length,
+        items: { type: "string", enum: [...new Set(fit.frames.flatMap(row => row.choices))] } } } : {}),
       ...(fit.inferences.length ? { e: { type: "array", minItems: fit.inferences.length, maxItems: fit.inferences.length,
         items: { type: "array", minItems: 3, maxItems: 3, items: { type: "string", enum: [...new Set([...LATTICE_INFERENCE_READINGS, ...LATTICE_OBJECTION_RELATIONS])] } } } } : {}),
       ...(fit.citations.length ? { j: {
@@ -2892,8 +2905,10 @@ function decodeVerificationWire(value, fit) {
 
 function decodeCertificationWire(value, fit) {
   if (!fit) return rejectedPrivateWire("other", "C00");
-  const fields = [...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i"];
+  const fields = [...(fit.frames.length ? ["r"] : []), ...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i"];
   if (!exactKeys(value, fields)) return rejectedPrivateWire(rejectedFieldSetCategory(value), rejectedFieldSetRule(value, "C01"));
+  if (fit.frames.length && (!Array.isArray(value.r) || value.r.length !== fit.frames.length
+    || value.r.some((answer, index) => !fit.frames[index].choices.includes(answer)))) return rejectedPrivateWire("value-type", "C08");
   if (fit.inferences.length && (!Array.isArray(value.e) || value.e.length !== fit.inferences.length
     || value.e.some(row => !Array.isArray(row) || row.length !== 3 || !LATTICE_INFERENCE_READINGS.includes(row[0])
       || !LATTICE_INFERENCE_READINGS.includes(row[1]) || !LATTICE_OBJECTION_RELATIONS.includes(row[2])))) {
@@ -2935,14 +2950,18 @@ function decodeCertificationWire(value, fit) {
   const changedInference = fit.inferences.length > 0 && value.e.some(([before, after, relation]) =>
     before !== after || before === "unresolved" || relation === "unresolved"
     || (relation === "same-objection" && before !== "none" && before !== "proof"));
+  const changedCommitment = fit.commitments.find(row => row.isolated)?.kind
+    ?? fit.frames.find((_, i) => value.r[i] === "same-frame" || value.r[i] === "unresolved")?.kind;
   const lostJudgment = decision === "accept" && value.k.every(Boolean) && issues.length === 0
-    && (changedInference || fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
+    && (changedCommitment || changedInference || fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
       || fit.citations.some(({ family, candidateWords }, index) => {
         const cited = value.j[index];
         return cited === "changed-or-missing" || (cited !== "unlisted-equivalent" && candidateWords.get(cited) !== family);
       }));
-  if (lostJudgment) issues.push({ id: changedInference ? "evidentiary-strength" : "evaluative-scope", check: "semanticFidelity",
-    message: changedInference ? "The independent comparison did not confirm the same evidentiary commitment in context."
+  if (lostJudgment) issues.push({ id: changedCommitment ?? (changedInference ? "evidentiary-strength" : "evaluative-scope"), check: "semanticFidelity",
+    message: changedCommitment === "inferential-confidence" ? "The revision changes how firmly the author commits to the same conclusion."
+      : changedCommitment === "evaluated-treatment" ? "The revision changes the conduct being judged toward the same person or subject."
+      : changedInference ? "The independent comparison did not confirm the same evidentiary commitment in context."
       : "The independent comparison did not confirm the original evaluative predicate in the revised claim." });
   return {
     certificateId: value.c,
@@ -3942,6 +3961,7 @@ export function createHuggingFaceLatticeAdapter({
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
         responseGuide: orderPlan ? "Return one paragraphs array of arrays of sentence IDs, or an empty array to retain the source order."
+          : certificationFit?.frames.length ? "Return the fitted certificate. In r identify whether each proposed match concerns the same claim. Use both complete documents. Include every other required field."
           : certificationFit?.inferences.length ? "Return the fitted certificate. Complete e by classifying the inference in each complete document before your overall verdict. Include j and better when required by the schema."
           : certificationFit?.citations.length ? "Return the fitted certificate. First cite the candidate's actual wording in j, then record every ordinary check and issue. Include better only for the presentation-order check."
           : orderReview ? "Return the complete c/o/d/k/i certificate and the required boolean better. Judge material improvement separately from fidelity."
@@ -4051,7 +4071,7 @@ export function createHuggingFaceLatticeAdapter({
       }
       result = decodeVerificationWire(result, verificationFit);
     } else if (orderReview) {
-      if (!exactKeys(result, [...(certificationFit.inferences.length ? ["e"] : []), ...(certificationFit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i", "better"]) || typeof result.better !== "boolean") return {};
+      if (!exactKeys(result, [...(certificationFit.frames.length ? ["r"] : []), ...(certificationFit.inferences.length ? ["e"] : []), ...(certificationFit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i", "better"]) || typeof result.better !== "boolean") return {};
       const { better, ...wire } = result;
       return { ...decodeCertificationWire(wire, certificationFit), clearerForPurpose: better };
     } else if (stageName === "certification") {

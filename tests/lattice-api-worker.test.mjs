@@ -14,6 +14,7 @@ import {
 } from "../app/resume/lattice/remoteProtocol.js";
 import {
   DOCUMENT_CERTIFICATION_SCHEMA,
+  editorialEditWindow,
   LATTICE_ANALYSIS_DIAGNOSTIC_CONTEXT,
   LATTICE_CONFORMANCE_CRITERIA,
   LATTICE_FITTED_ANALYSIS_CONTEXT,
@@ -2688,6 +2689,95 @@ test("certification compares the evidentiary standard for the same exhibit and c
     const result = await adapter.certify(request);
     assert.equal(result.decision, expected);
     assert.equal(result.checks.semanticFidelity, expected === "accept");
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("document certification preserves confidence and the action under judgment", async () => {
+  const direct = "The two roots sit below the axis, where they can only be negative integers.";
+  const tentative = "The two roots sit below the axis, suggesting they can only be negative integers.";
+  const treatment = "It was inappropriate to deride the technician who performed the calibration.";
+  const dismissal = treatment.replace("deride", "disregard");
+  const cases = [
+    [direct, tentative, "inferential-confidence"],
+    [tentative, direct, "inferential-confidence"],
+    [direct, direct.replace("sit below", "lie beneath"), null],
+    [tentative, tentative.replace("sit below", "lie beneath"), null],
+    [treatment, dismissal, "evaluated-treatment"],
+    [treatment, treatment.replace("deride", "mock"), null],
+    [dismissal, dismissal.replace("disregard", "dismiss"), null],
+    [treatment, dismissal.replace("the technician", "the estimate"), null],
+    [treatment + " " + dismissal, dismissal, null],
+    ["The winter batch was a salt solution. The summer batch suggested that it could only be a salt solution.",
+      "For the winter batch, it could only be a salt solution. The summer sample merely pointed to a salt solution.", null],
+    ["Deriding the technician assigned to Monday was wrong. It was right to dismiss the technician assigned to Friday.",
+      "It was wrong to mock the technician assigned to Monday. Dismissing the technician assigned to Friday was right.", null],
+    [direct, tentative.replace("sit below", "lie beneath"), "inferential-confidence", "same-frame"],
+    [direct, tentative.replace("sit below", "lie beneath"), "inferential-confidence", "unresolved"],
+    [direct + " The audit confirmed the date. Staff confirmed its author. Analysts proved its age. Testing established its color.",
+      tentative.replace("sit below", "lie beneath") + " The audit confirmed the date. Staff confirmed its author. Analysts proved its age. Testing established its color.",
+      "inferential-confidence", "same-frame"],
+    [treatment, dismissal.replace("inappropriate", "unreasonable"), "evaluated-treatment", "same-frame"],
+    [treatment, dismissal.replace("inappropriate", "unreasonable") + " The objection was expressly to mocking him.", null, "preserved-C1"],
+    [direct.replace(".", "; the result is beyond dispute."), tentative.replace("sit below", "lie beneath").replace(".", "; the result is beyond dispute."), null, "preserved-C1"],
+    ["The distant lamp flickered, where it could only be a fixed signal. The buoy lit up, suggesting it could only be a beacon.",
+      "The distant lamp flickered, where it could only be a beacon. The buoy lit up, suggesting it could only be a fixed signal.", null, "different-S1-C1"],
+    [direct, tentative.replace("negative integers", "imaginary numbers"), null],
+  ];
+  for (const [source, candidate, witness, frame] of cases) {
+    const request = { certificateId: "certificate:commitment", obligationIds: ["document:whole"], source, candidate };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const schema = body.tools?.[0]?.function.parameters ?? body.response_format?.json_schema.schema;
+      assert.equal(schema.required.includes("r"), Boolean(frame));
+      return successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
+        ...(frame ? { r: Array(schema.properties.r.maxItems).fill(frame) } : {}) });
+    } });
+    const result = await adapter.certify(request);
+    assert.equal(result.checks.semanticFidelity, witness === null);
+    assert.deepEqual(result.issues.map(issue => issue.id), witness ? [witness] : []);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a contextual commitment comparison requires one closed answer per proposed match", async () => {
+  const source = "It was unreasonable to deride the coach who filmed the practice.";
+  const candidate = "It was inappropriate to dismiss the coach who recorded the practice.";
+  const request = { certificateId: "certificate:frame", obligationIds: ["document:whole"], source, candidate };
+  for (const frame of [undefined, [], ["ordinary"], ["preserved-C1"], ["different-S1-C1"], ["same-frame", "unresolved"]]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async () =>
+      successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
+        ...(frame === undefined ? {} : { r: frame }) }) });
+    assert.equal((await adapter.certify(request)).decision, undefined);
+  }
+});
+
+test("a long prose edit can leave a governing clause in its original context", async () => {
+  const several = "It was wrong to mock the keeper and the clerk who archived the forms, but it was also wrong to dismiss the musician who played the overture.";
+  assert.equal(editorialEditWindow(several), null);
+  for (const row of [
+    ["The two roots sit below the axis", ", where they can only be negative integers.", "", "sit below", "lie beneath"],
+    ["performed the calibration", ".", "It was inappropriate to deride the technician who ", "performed", "carried out"],
+  ]) {
+    const [editable, after, before, from, to] = row;
+    const text = before + editable + after;
+    const base = minimalVerificationRequest(text);
+    const source = { ...base.batch.passages[0], text };
+    const batch = { ...base.batch, passages: [source] };
+    const atom = base.analysis.passages[0].atoms[0];
+    const plan = { ...base.analysis.passages[0], atoms: [atom, { ...atom, id: "a2" }] };
+    const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch),
+      analysis: { ...base.analysis, passages: [plan] }, candidate: undefined };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const payload = inertModelPayload(JSON.parse(init.body));
+      assert.deepEqual(payload.compactEdits, [source.id]);
+      assert.deepEqual(payload.frames[0].slice(2, 5), [before, editable, after]);
+      return successfulProviderResponse({ [source.id]: { from, options: [
+        { wording: to, coverage: "11" }, { wording: from, coverage: "11" },
+      ] } });
+    } });
+    const draft = await adapter.generate(request);
+    assert.equal(draft.passages[0].text, before + editable.replace(from, to) + after);
     assert.equal(adapter.completionCapacity().used, 1);
   }
 });
