@@ -2657,7 +2657,7 @@ test("a document certificate binds a rewritten judgment to its cited predicate",
 
 test("certification compares the evidentiary standard for the same exhibit and conditional conclusion", async () => {
   const assertion = (verb, exhibit, threshold, conclusion, modal) =>
-    [verb, exhibit, verb === "Calling" ? "" : "as", threshold, "of", conclusion, modal, "affect the decision."].filter(Boolean).join(" ");
+    [verb, exhibit, verb === "Calling" ? "" : "as", threshold, "of", conclusion, modal, "overstate the finding."].filter(Boolean).join(" ");
   const evidence = assertion("Calling", "item A", "evidence", "state B", "would");
   const cited = (strength, item = "item A", conclusion = "state B", modal = "would") =>
     assertion("Treating", item, strength, conclusion, modal);
@@ -2670,6 +2670,8 @@ test("certification compares the evidentiary standard for the same exhibit and c
     [evidence + " " + cited("proof"), cited("proof") + " " + evidence, null, "accept"],
     [evidence, cited("proof"), ["support-only", "support-only"], "accept"],
     [evidence, cited("proof"), ["unresolved", "unresolved"], "reject"],
+    [evidence.replace("overstate", "establish"), cited("proof").replace("overstate", "establish"), null, "accept"],
+    [evidence.replace("overstate", "fit"), cited("proof").replace("overstate", "exceed"), null, "accept"],
   ];
   for (const [source, candidate, readings, expected] of outcomes) {
     const request = { certificateId: "certificate:threshold", obligationIds: ["document:whole"], source, candidate };

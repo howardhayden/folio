@@ -1759,7 +1759,7 @@
     "evidenceStrengthSourceComparison": {
       "path": "docs/release-evidence/text-to-lattice/dec01-evidence-strength-source-digests.json",
       "bytes": 26081,
-      "sha256": "4fa1f424c19f2b90687cf5b6cf287938836e3746dd6ce86487c6dc2deb75add4"
+      "sha256": "867b844c869109f51f7944c4e6ca8c1440eb69889e555e478f757780273c2276"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -1790,7 +1790,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "4e37d6cc39959890ced4c55a26602b66be3fe784b140ea9ee8ee77fcf41032bb"
+    "qualifiedSourceSetSha256": "033cadeccebc5716d85e284ec516cea230aa81ef795d0d41efdecfe2dc99dac9"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -1805,7 +1805,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "0a3d8fc0a18c894bb1551ab61454abc21dd89d5d82c1b271ddce50bda6e4ec53",
+    "qualificationDossierSha256": "ced32411feaedb9fa94f7d6ea37f7e4dfaa5cf053aa40867adbbc068845b471f",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -1878,7 +1878,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "4e37d6cc39959890ced4c55a26602b66be3fe784b140ea9ee8ee77fcf41032bb",
+      "sha256": "033cadeccebc5716d85e284ec516cea230aa81ef795d0d41efdecfe2dc99dac9",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -1889,13 +1889,13 @@
       "authorization": "owner-approved-evidence-strength-existing-evidence-20261201",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "4e37d6cc39959890ced4c55a26602b66be3fe784b140ea9ee8ee77fcf41032bb",
+      "currentSourceSetSha256": "033cadeccebc5716d85e284ec516cea230aa81ef795d0d41efdecfe2dc99dac9",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
         "path": "docs/release-evidence/text-to-lattice/dec01-evidence-strength-source-digests.json",
         "bytes": 26081,
-        "sha256": "4fa1f424c19f2b90687cf5b6cf287938836e3746dd6ce86487c6dc2deb75add4"
+        "sha256": "867b844c869109f51f7944c4e6ca8c1440eb69889e555e478f757780273c2276"
       }
     }
   },

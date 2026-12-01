@@ -1588,6 +1588,17 @@ function evidenceReadings(text) {
   return readings;
 }
 
+function inferenceObjection(consequence) {
+  const reading = consequence.replace(/^\S+\s+/u, "");
+  // Compare objections to drawing an inference. A positive consequence or a
+  // reversal of the argument can legitimately use a different threshold.
+  if (/^(?:turn|convert|transform|change)\s+[^,;:.!?]{0,50}\b(?:absence|omission|gap|guess|assumption|uncertainty|possibility|unknown|lack|missing)\b[^,;:.!?]{0,50}\s+into\b/iu.test(reading)) return "inference-from-uncertainty";
+  if (/^(?:overstate|misrepresent|misstate|exaggerate|conflate|distort|mischaracteri[sz]e)\b/iu.test(reading)) return "misstatement";
+  if (/^(?:exceed|overstep|go beyond)\b/iu.test(reading)) return "excess";
+  if (/^be\s+(?:(?:an?|plainly|clearly)\s+)?(?:error|mistake|unwarranted|unjustified|unsupported|misleading)\b/iu.test(reading)) return "unwarranted";
+  return null;
+}
+
 export function documentEvidenceComparisons(source, candidate) {
   if (typeof source !== "string" || typeof candidate !== "string" || source === candidate
     || !/\b(?:evidence|indication|proof)\b/iu.test(source) || !/\b(?:evidence|indication|proof)\b/iu.test(candidate)) return [];
@@ -1597,6 +1608,8 @@ export function documentEvidenceComparisons(source, candidate) {
   for (const [key, after] of evidenceReadings(candidate)) {
     const before = original.get(key);
     if (!before || !after || before.strength === after.strength) continue;
+    const objection = inferenceObjection(before.consequence);
+    if (objection === null || objection !== inferenceObjection(after.consequence)) continue;
     pairs.push([before.exhibit, before.conclusion, before.threshold, before.consequence, after.threshold, after.consequence]);
     if (pairs.length === 2) break;
   }
