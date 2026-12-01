@@ -2811,6 +2811,8 @@ test("a specified securing method needs support for the same placement", async (
     [source + " " + procedure, sealed + " " + procedure, "preserved-S1", true],
     ["They could place the sign on the mast. For that placement they could rivet the sign to the mast.",
       "They could fasten the sign on the mast with rivets.", "preserved-S1", true],
+    ["The rigger would place the sensor on the beam. For it to stay there, she would drive copper nails through both feet.",
+      "The rigger would fasten the sensor on the beam by driving copper nails through both feet.", "preserved-S1", true],
     [source + " The voucher and pouch could be heat-bonded during the transfer.",
       sealed + " The voucher and pouch could be heat-bonded during the transfer.", "preserved-S1", true],
     [source + " The driver sealed a damaged tire.", sealed + " The driver sealed a damaged tire.", "same-frame", false],

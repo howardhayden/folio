@@ -95,7 +95,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `df9578724679edae91c7e5d58ac7c446443a04c1e647e37aadbea8c03880df3d`
+**Qualified source-set SHA-256:** `e694f3336e2e8b66f69871c7eb9f8537d0b614896abfd364e4e37496894d6ff9`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -145,7 +145,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `df9578724679edae91c7e5d58ac7c446443a04c1e647e37aadbea8c03880df3d`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-placement-method-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
+The current fingerprint is `e694f3336e2e8b66f69871c7eb9f8537d0b614896abfd364e4e37496894d6ff9`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-placement-method-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

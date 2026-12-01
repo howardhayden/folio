@@ -1691,12 +1691,20 @@ function placementActions(text) {
   return rows;
 }
 
-function placementSourceContext(source, original, newVerb) {
-  const cue = /seal|^tap/iu.test(newVerb) ? CLOSURE_EVIDENCE : FASTENER_EVIDENCE;
+function placementSourceContext(source, original, edit) {
+  const cue = /seal|^tap/iu.test(edit.verb) ? CLOSURE_EVIDENCE : FASTENER_EVIDENCE;
   const sentences = [...source.matchAll(/[^.!?。！？\n]+/gu)].map(part => part[0].trim());
   const focus = sentences.indexOf(original.sentence);
   const patient = commitmentWords(original.patient).slice(1).join(" ");
   const destination = commitmentWords(original.destination).slice(1).join(" ");
+  const objectPronoun = /\bthem$|[^s]s$/iu.test(original.patient) ? /\b(?:them|their|theirs|themselves)\b/iu : /\b(?:it|its|itself)\b/iu;
+  // A technique may have any name. A separately stated detail carried into
+  // the revision is eligible evidence even when both surrounding nouns move.
+  const originalWords = " " + commitmentWords(original.sentence).join(" ") + " ";
+  const editWords = commitmentWords(edit.sentence.replace(edit.phrase, " "));
+  const newPhrases = editWords.slice(1).map((word, i) => [editWords[i], word])
+    .filter(pair => pair.every(word => word.length >= 3) && pair.some(word => word.length >= 5))
+    .map(pair => " " + pair.join(" ") + " ").filter(phrase => !originalWords.includes(phrase));
   const ranked = [];
   for (const [i, line] of sentences.entries()) {
     const context = i === focus ? line.replace(original.phrase, " ") : line;
@@ -1704,14 +1712,16 @@ function placementSourceContext(source, original, newVerb) {
     const samePatient = patient && wordLine.includes(" " + patient + " ");
     const sameDestination = wordLine.includes(" " + destination + " ");
     const adjacent = Math.abs(i - focus) <= 1;
-    const nearbyPronoun = adjacent && !patient && wordLine.includes(" " + original.patient + " ");
+    const refersToDestination = sameDestination || /\b(?:there|therein|in place)\b/iu.test(context);
+    const carriedDetail = newPhrases.some(phrase => wordLine.includes(phrase));
     const linked = adjacent && /\b(?:to (?:do|accomplish) (?:so|this|that)|for (?:that|this) (?:move|transfer|return|placement)|(?:this|that|it) (?:involved|required|meant)|(?:using|by means of|with) (?:it|them|a|an|the|two|both)|(?:its|their) (?:lid|cover|edges?|base))\b/iu.test(context);
     const operation = cue.test(context.replace(/\b(?:opening|closing)\s+(?:time|hours?|remarks?)\b/giu, ""));
     // The original placement cannot be its own justification. A different
     // sentence about the participants can establish an unfamiliar technique.
-    const related = samePatient || (sameDestination && (operation || nearbyPronoun)) || linked;
+    const nearbyReferent = adjacent && objectPronoun.test(context) && (operation || refersToDestination);
+    const related = samePatient || (sameDestination && operation) || nearbyReferent || linked || carriedDetail;
     if (i === focus ? !(operation || linked) : !related) continue;
-    const score = 4 * Number(Boolean(samePatient && sameDestination)) + 2 * Number(operation) + Number(linked);
+    const score = 4 * Number(Boolean(samePatient && sameDestination)) + 3 * Number(carriedDetail) + 2 * Number(operation) + Number(linked);
     ranked.push({ line, score, distance: Math.abs(i - focus) });
   }
   ranked.sort((a, b) => b.score - a.score || a.distance - b.distance);
@@ -1736,7 +1746,7 @@ function placementMethodComparisons(source, candidate) {
     // Only original prose can establish an added operation. Incidental time
     // or job labels do not describe a procedure. A real citation still needs
     // the independent reader to check its referent, modality and polarity.
-    const evidence = placementSourceContext(source, original, edit.verb);
+    const evidence = placementSourceContext(source, original, edit);
     if (evidence === null) continue;
     comparisons.push({ kind: "placement-method", isolated: false, reference: edit.reference,
       sourceReading: original.verb, sourceSentence: original.sentence, candidateReading: edit.verb, candidateSentence: edit.sentence,
