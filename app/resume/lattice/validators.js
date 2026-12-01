@@ -126,11 +126,11 @@ function losesCoordinatedSubject(source, candidate) {
 // its previous object in place, the two nouns need an explicit connection.
 // Limit this check to single-object verbs and a second noun with no finite
 // predicate. An ordinary contact relative or a punctuated apposition is valid.
-const OBJECT_BEFORE_RELATIVE = /\b((?:identif(?:y|ies|ied)|describ(?:e|es|ed)|inspect(?:s|ed)?|examin(?:e|es|ed)|mention(?:s|ed)?|locat(?:e|es|ed)|photograph(?:s|ed)?|observ(?:e|es|ed)) (?:the|an?|this|that|our|your|their|his|her|its|my) (?:[\p{L}'’-]+ ){0,2}?[\p{L}'’-]+) (?:for|with|in|at|on|to|by|from|of|over|through|about|under) (?:which|whom)\b/gu;
-const UNATTACHED_NOUN = /^an? (?:[\p{L}'’-]+ ){1,3}not (?:(?:yet|already|previously|fully|[\p{L}]+ly) )?(?:[\p{L}]+(?:ed|en)|built|made|cut|read|found|sent|seen|known|held|done)(?: (?:by|in|at|with|for|on|from|under) (?:the |an? |our |their )?[\p{L}'’-]+)?(?= *(?:[.!?;]|$))/u;
+const OBJECT_BEFORE_RELATIVE = /\b((?:identif(?:y|ies|ied)|describ(?:e|es|ed)|inspect(?:s|ed)?|examin(?:e|es|ed)|mention(?:s|ed)?|locat(?:e|es|ed)|photograph(?:s|ed)?|observ(?:e|es|ed)) (?:the|an?|this|that|our|your|their|his|her|its|my) (?:[\p{L}'’-]+ ){0,2}?[\p{L}'’-]+) (?:for|with|without|within|in|into|at|on|onto|to|by|from|of|over|through|about|under|along|across|against|around|between|beside|beyond|during|before|after) (?:which|whom)\b/gu;
+const UNATTACHED_NOUN = /^an? (?:[\p{L}'’-]+ ){1,3}(?:not (?:(?:yet|already|previously|fully|[\p{L}]+ly) )?|(?:still )?being |having been |to be )(?:[\p{L}]+(?:ed|en)|built|made|cut|read|found|sent|seen|known|held|done)(?: (?:by|in|at|with|for|on|from|under) (?:the |an? |our |their )?[\p{L}'’-]+)?(?= *(?:[.!?;]|$))/u;
 
 function detachesRelativeModifier(source, candidate) {
-  if (!/\b(?:which|whom)\b/iu.test(source) || !/\bnot\b/iu.test(candidate)) return false;
+  if (!/\b(?:which|whom)\b/iu.test(source) || !/\b(?:not|being|been|be)\b/iu.test(candidate)) return false;
   const normalized = text => text.toLowerCase().replace(/[ \t]+/gu, " ");
   const original = normalized(source);
   const result = normalized(candidate);

@@ -3447,6 +3447,8 @@ test("modifiers stay attached to a single direct object when a qualifying clause
   ].map(items => items.some(item => deterministicFindingRule(item) === "D47"));
   const broken = "The technician inspects the bracket a component not yet certified by engineering.";
   assert.deepEqual(check(source, broken), [true, true]);
+  assert.deepEqual(check("She examines the rail along which the carriage moves.",
+    "She examines the rail a beam being replaced by volunteers."), [true, true]);
   for (const valid of [
     "The technician inspects a component not yet certified by engineering.",
     "The technician inspects the bracket, a component not yet certified by engineering.",
