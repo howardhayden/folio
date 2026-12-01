@@ -2937,6 +2937,10 @@ test("a paragraph comparison reaches the writer without expanding the editable s
   assert.ok(!deterministicPassageReview(source, plan, revised).some(f => f.id === "candidate-editorial-fit"));
   const disguised = { ...revised, text: "Both drawers carry numbers, so the map assignment to the pilot deserves another mention." + after };
   assert.ok(deterministicPassageReview(source, plan, disguised).some(f => f.id === "candidate-editorial-fit"));
+  const separateEdit = { ...revised, text: "Both drawers are numbered. Return every pin." };
+  assert.ok(!deterministicPassageReview(source, plan, separateEdit).some(f => f.id === "candidate-editorial-fit"));
+  const repeatedAgain = { ...revised, text: "Both drawers are numbered. To reiterate, the map goes to the pilot." + after };
+  assert.ok(deterministicPassageReview(source, plan, repeatedAgain).some(f => f.id === "candidate-editorial-fit"));
   const fragment = all.replace("both drawers are numbered", "of the numbered drawers");
   assert.equal(latticeEditorialTargets(fragment, [{ ...source, startUtf16: 0, endUtf16: fragment.length }]).get(source.id).standaloneReason, undefined);
   const bad = { ...base.candidate.passages[0], text: sentence + " Count all pins." };

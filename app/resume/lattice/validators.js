@@ -1276,14 +1276,22 @@ export function latticeEditorialTargets(source, passages) {
 
 function unresolvedEditorialFit(source, candidate, target) {
   if (!target || source.slice(target.start, target.end) !== target.sentence) return false;
-  if (target.standaloneReason) {
-    const consolidated = source.slice(0, target.start) + target.standaloneReason + source.slice(target.end);
-    return candidate !== consolidated;
-  }
   if (candidate.includes(target.sentence)) return true;
+  const sentences = text => Array.from(editorialSentences.segment(text), row => row.segment.trim());
+  const candidateSentences = sentences(candidate);
+  if (target.standaloneReason) {
+    // Confirm the marked edit locally. Other sentences may still need a
+    // separate, independently checked revision in the same work unit.
+    const neighbors = sentences(source.slice(0, target.start) + source.slice(target.end));
+    const reasonCount = lines => lines.filter(line => line === target.standaloneReason).length;
+    if (reasonCount(candidateSentences) !== reasonCount(neighbors) + 1) return true;
+    const anchors = recapTerms(target.parts[0]);
+    const repeatedClaimCount = lines => lines.filter(line => /\b(?:reiterat(?:e|es|ed|ing)|repeat(?:s|ed|ing)?|restat(?:e|es|ed|ing)|once (?:more|again))\b/iu.test(line)
+      && anchors.every(term => recapTerms(line).includes(term))).length;
+    if (repeatedClaimCount(candidateSentences) > repeatedClaimCount(neighbors)) return true;
+  }
   const prior = target.antecedent ? [target.antecedent] : [];
-  return Array.from(editorialSentences.segment(candidate), row => row.segment.trim()).some(line =>
-    editorialStructure(line, prior)?.kind === target.kind);
+  return candidateSentences.some(line => editorialStructure(line, prior)?.kind === target.kind);
 }
 
 export function deterministicPassageReview(sourcePassage, plan, candidate, observeD14Comparison = false) {
