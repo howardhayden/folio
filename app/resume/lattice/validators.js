@@ -146,9 +146,73 @@ function detachesRelativeModifier(source, candidate) {
   return false;
 }
 
+// A trailing concession has its own verb. That verb cannot complete a
+// rewritten main clause. A second comma can close a parenthetical concession
+// and put the main verb after it, so leave that construction to the reviewer.
+function trailingConcession(sentence) {
+  const join = /,[ \t]+(?:although|(?:even[ \t]+)?though)[ \t]+/iu.exec(sentence);
+  if (!join || !/^[\p{L}\p{M}\p{N}\s'’\-]+[.]$/u.test(sentence.slice(join.index + join[0].length))) return null;
+  return { main: sentence.slice(0, join.index).toLowerCase().replace(/[ \t]+/gu, " "), start: join.index + join[0].length, end: sentence.length - 1 };
+}
+
+// A demonstrative and a copula can identify a noun with a prepositional
+// modifier. The original supplies the complete noun phrase for the comparison.
+export function identifyingClauseWithConcession(sentence) {
+  const parts = trailingConcession(sentence);
+  if (!parts) return null;
+  const identity = /^((?:these|those|they) (?:are|were)|(?:this|that|it) (?:is|was)) (?:(an?|the|these|those|some|both|several|many) )?(([\p{L}'’-]+) (?:about|at|between|for|from|in|of|on|to|with) [\p{L}\p{M}\p{N}'’ -]+)$/u.exec(parts.main);
+  if (!identity) return null;
+  const [, copula, article, nounPhrase, head] = identity;
+  // A plural subject can name a singular group. Use evidence from its
+  // complement as well before reasoning about an added word's agreement.
+  const pluralNoun = / (?:are|were)$/u.test(copula) && article !== "a" && article !== "an"
+    && (/^(?:these|those|both|several|many)$/u.test(article ?? "") || /(?:tions|sions|ments|ities|ances|ences|ships)$/u.test(head));
+  return { start: parts.start, end: parts.end, nounPhrase, pluralNoun };
+}
+
+function nominalConcession(sentence) {
+  const main = trailingConcession(sentence)?.main;
+  return main && /^(?:the|an?|this|that|these|those) (.+)$/u.exec(main)?.[1];
+}
+
+function losesIdentifyingPredicate(source, candidate) {
+  if (!QUESTION_SENTENCE_SEGMENTER || !/\b(?:though|although)\b/iu.test(candidate)
+    || !/\b(?:is|are|was|were)\b/iu.test(source)) return false;
+  const originalFragments = new Map();
+  const nounPhrases = new Set();
+  const pluralPhrases = new Set();
+  for (const { segment } of QUESTION_SENTENCE_SEGMENTER.segment(source)) {
+    const sentence = segment.trim();
+    const fragment = nominalConcession(sentence);
+    if (fragment) originalFragments.set(fragment, (originalFragments.get(fragment) ?? 0) + 1);
+    const identity = identifyingClauseWithConcession(sentence);
+    if (!identity) continue;
+    nounPhrases.add(identity.nounPhrase);
+    if (identity.pluralNoun) pluralPhrases.add(identity.nounPhrase);
+  }
+  if (!nounPhrases.size) return false;
+  for (const { segment } of QUESTION_SENTENCE_SEGMENTER.segment(candidate)) {
+    const sentence = segment.trim();
+    const noun = nominalConcession(sentence);
+    if (!noun) continue;
+    const existing = originalFragments.get(noun) ?? 0;
+    if (existing > 0) {
+      originalFragments.set(noun, existing - 1);
+      continue;
+    }
+    if (nounPhrases.has(noun)) return true;
+    // A plural noun appended to the source modifier still cannot serve as
+    // the plural subject's verb. Leave other endings and new clauses alone.
+    const expanded = /^(.+) [a-z]+(?:tions|sions|ments|ents|ants|ities|ships)$/u.exec(noun);
+    if (expanded && pluralPhrases.has(expanded[1])) return true;
+  }
+  return false;
+}
+
 function introducesBrokenClause(source, candidate) {
   if (source === candidate) return false;
-  if (losesCoordinatedSubject(source, candidate) || detachesRelativeModifier(source, candidate)) return true;
+  if (losesCoordinatedSubject(source, candidate) || detachesRelativeModifier(source, candidate)
+    || losesIdentifyingPredicate(source, candidate)) return true;
   const signatures = value => [
     ...Array.from(value.matchAll(DOUBLED_DEFINITE_ARTICLE), () => "the the"),
     ...Array.from(value.matchAll(UNFINISHED_POSSESSIVE), match => match[0].trim().toLowerCase()),
