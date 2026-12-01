@@ -535,6 +535,9 @@ const REPORTED_COMMITMENT = /\b(?:had|have|has)[ \t]+(?:(?:already|previously|fo
 const REPORTED_ACTION = /\b[\p{L}'’-]+[ \t]+had[ \t]+(?:(?:already|previously|just|also|personally)[ \t]+)*(?:[\p{L}]+(?:ed|en)|built|made|done|bought|brought|sent|set|put|cut|run|read|held|written)\b/iu;
 const REPORTED_CAPABILITY = /\b(?:could|(?:was|were)[ \t]+able[ \t]+to)[ \t]+[a-z]+\b/iu;
 const EXPLICIT_DIRECTION = /\b(?:please|must|shall|should|(?:is|are|was|were)[ \t]+(?:required|instructed|directed|ordered|asked|authorized|authorised|permitted|allowed)[ \t]+to|(?:have|has|had|need|needs)[ \t]+to|(?:you|we)[ \t]+(?:ought[ \t]+to|may))\b/iu;
+// A stated prerequisite may legitimately become an instruction. Leave a
+// mixed report/requirement to semantic review even when both are paraphrased.
+const STATED_REQUIREMENT = /\b(?:(?:is|are|remains?)[ \t]+(?:necessary|mandatory|compulsory|required|essential|(?:an?[ \t]+)?(?:prerequisite|requirement|condition)(?:[ \t]+(?:of|for|to))?)|(?:requires?|depends[ \t]+on|is[ \t]+conditional[ \t]+on)[ \t]+[\p{L}]+ing\b)\b/iu;
 const COMMITMENT_COMMAND = /(?:^|[.;!?:]\s*)[“"]?(?:(?:please|now|then|next|first|finally)[ \t]+)?(?:commit|pledge|agree|promise|undertake|vow)[ \t]+to[ \t]+[a-z]/imu;
 const AUTHORITY_COMMAND = /(?:^|[.;!?:]\s*)[“"]?(?:(?:please|now|then|next|first|finally)[ \t]+)?(?:authori[sz]e|permit|allow|direct|instruct|order|assign|ask|tell)[ \t]+(?:[\p{L}'’-]+[ \t]+){1,6}to[ \t]+[a-z]/imu;
 
@@ -576,7 +579,7 @@ function turnsReportIntoCommand(source, candidate) {
         if (shared > best) { best = shared; report = record; }
       }
     }
-    if (!report || EXPLICIT_DIRECTION.test(report)) continue;
+    if (!report || EXPLICIT_DIRECTION.test(report) || STATED_REQUIREMENT.test(report)) continue;
     // A retained historical statement cannot establish that a separate
     // instruction replaced it. Match only changed clauses in a mixed passage.
     const clauses = text => text.toLowerCase().split(/[.;!?]+/u).map(part => part.trim().replace(/\s+/gu, " ")).filter(Boolean);

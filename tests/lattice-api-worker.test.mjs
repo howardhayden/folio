@@ -7476,6 +7476,7 @@ test("changing register preserves a reported commitment, ability and maker", () 
   }
   const record = "The board had agreed to finance the trip. ";
   assert.equal(shifted(record + "Agreeing to the equipment terms is necessary to attend.", record + "Agree to the equipment terms to attend."), false);
+  assert.equal(shifted(record + "Agreeing to the equipment terms is necessary to attend.", "The board had pledged to fund the journey. Agree to the equipment terms to attend."), false);
   assert.equal(shifted(record + past, record + directions), true);
   const directive = "Authorize the pilot to occupy the runway once the beacon flashes.";
   assert.equal(shifted(past + "\n\n" + directive, directive + "\n\n" + narrative), false);
