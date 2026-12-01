@@ -2507,6 +2507,7 @@ test("local prose alternatives change their own phrase and leave neighboring ass
     "checked after the grid froze and left the display lit",
     "checked, anticipating the fuse report",
     "inspected.",
+    "雲海星光春風森林河流山峰天空海洋花園城市",
   ]) {
     const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
       const data = inertModelPayload(JSON.parse(init.body));

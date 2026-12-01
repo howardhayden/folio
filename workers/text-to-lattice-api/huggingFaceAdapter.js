@@ -869,6 +869,7 @@ function writableQuoteSlot(source, group) {
 }
 
 const proseSentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("und", { granularity: "sentence" }) : null;
+const proseWords = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("und", { granularity: "word" }) : null;
 
 // A passive action with a particle can specify how a physical change was
 // made. When another clause is available, edit it and keep that observation.
@@ -1095,8 +1096,9 @@ function replaceDraftPhrase(original, from, to, maximum) {
 // Measure the words actually changed. Some writers quote the entire sentence
 // around an otherwise small substitution. Identical surroundings cost nothing.
 function isLocalProseEdit(from, to) {
-  const before = from.trim().split(/\s+/u);
-  const after = to.trim().split(/\s+/u);
+  const segments = text => Array.from(proseWords.segment(text.trim()), part => part.segment);
+  const before = segments(from);
+  const after = segments(to);
   let start = 0;
   let oldEnd = before.length;
   let newEnd = after.length;
@@ -1105,8 +1107,8 @@ function isLocalProseEdit(from, to) {
     oldEnd--;
     newEnd--;
   }
-  const oldSize = oldEnd - start;
-  const newSize = newEnd - start;
+  const oldSize = countLatticeWords(before.slice(start, oldEnd).join(""));
+  const newSize = countLatticeWords(after.slice(start, newEnd).join(""));
   if (oldSize + newSize === 0 || oldSize > 8 || newSize > 10 || newSize > oldSize + 2
     || (newSize === 0 && oldSize > 2)) return false;
   // The local format cannot add a sentence or a clause delimiter. In
