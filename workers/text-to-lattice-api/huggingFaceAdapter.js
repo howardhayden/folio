@@ -22,7 +22,7 @@ import {
   VERIFICATION_SCHEMA,
   analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
-  documentCertificationMessages, documentJudgmentComparisons, documentEvidenceComparisons, LATTICE_INFERENCE_READINGS,
+  documentCertificationMessages, documentJudgmentComparisons, documentEvidenceComparisons, LATTICE_INFERENCE_READINGS, LATTICE_OBJECTION_RELATIONS,
   presentationOrderMessages,
   editableFrameRepairMessages,
   singlePassageDraftMessages,
@@ -2306,7 +2306,7 @@ function fitCertificationRequest(request) {
   const citations = judgments.filter(comparison => comparison.localFamily === null);
   const inferences = documentEvidenceComparisons(request.source, request.candidate);
   const maximalWire = JSON.stringify({
-    ...(inferences.length ? { e: inferences.map(() => ["support-only", "support-only"]) } : {}),
+    ...(inferences.length ? { e: inferences.map(() => ["support-only", "support-only", "compensating-change"]) } : {}),
     ...(citations.length ? { j: citations.map(() => "changed-or-missing") } : {}),
     c: certificateId,
     o: obligationIds,
@@ -2329,7 +2329,7 @@ function certificationWireSchemaForFit(fit) {
     required: [...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), ...CERTIFICATION_WIRE_SCHEMA.required],
     properties: Object.freeze({
       ...(fit.inferences.length ? { e: { type: "array", minItems: fit.inferences.length, maxItems: fit.inferences.length,
-        items: { type: "array", minItems: 2, maxItems: 2, items: { type: "string", enum: LATTICE_INFERENCE_READINGS } } } } : {}),
+        items: { type: "array", minItems: 3, maxItems: 3, items: { type: "string", enum: [...new Set([...LATTICE_INFERENCE_READINGS, ...LATTICE_OBJECTION_RELATIONS])] } } } } : {}),
       ...(fit.citations.length ? { j: {
         type: "array", minItems: fit.citations.length, maxItems: fit.citations.length,
         items: { type: "string", enum: [...fit.citations[0].candidateWords.keys(), "unlisted-equivalent", "changed-or-missing"] },
@@ -2895,7 +2895,8 @@ function decodeCertificationWire(value, fit) {
   const fields = [...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i"];
   if (!exactKeys(value, fields)) return rejectedPrivateWire(rejectedFieldSetCategory(value), rejectedFieldSetRule(value, "C01"));
   if (fit.inferences.length && (!Array.isArray(value.e) || value.e.length !== fit.inferences.length
-    || value.e.some(pair => !Array.isArray(pair) || pair.length !== 2 || pair.some(reading => !LATTICE_INFERENCE_READINGS.includes(reading))))) {
+    || value.e.some(row => !Array.isArray(row) || row.length !== 3 || !LATTICE_INFERENCE_READINGS.includes(row[0])
+      || !LATTICE_INFERENCE_READINGS.includes(row[1]) || !LATTICE_OBJECTION_RELATIONS.includes(row[2])))) {
     return rejectedPrivateWire("value-type", "C08");
   }
   if (fit.citations.length && (!Array.isArray(value.j) || value.j.length !== fit.citations.length
@@ -2928,7 +2929,12 @@ function decodeCertificationWire(value, fit) {
   }
   // A mismatch can disqualify a positive certificate. It cannot repair an
   // inconsistent certificate or promote a negative verdict.
-  const changedInference = fit.inferences.length > 0 && value.e.some(([before, after]) => before !== after || before === "unresolved");
+  // The same objection to a different threshold changes what the writer
+  // rejects unless the record settles both levels alike. An intermediate
+  // degree of support is precisely where evidence and proof diverge.
+  const changedInference = fit.inferences.length > 0 && value.e.some(([before, after, relation]) =>
+    before !== after || before === "unresolved" || relation === "unresolved"
+    || (relation === "same-objection" && before !== "none" && before !== "proof"));
   const lostJudgment = decision === "accept" && value.k.every(Boolean) && issues.length === 0
     && (changedInference || fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
       || fit.citations.some(({ family, candidateWords }, index) => {

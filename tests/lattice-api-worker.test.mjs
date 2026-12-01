@@ -2663,13 +2663,16 @@ test("certification compares the evidentiary standard for the same exhibit and c
     assertion("Treating", item, strength, conclusion, modal);
   const outcomes = [
     [evidence, cited("evidence"), null, "accept"], [evidence, cited("an indication"), null, "accept"],
-    [evidence, cited("proof"), ["none", "no-proof"], "reject"], [cited("proof"), evidence, ["no-proof", "none"], "reject"],
+    [evidence, cited("proof"), ["none", "no-proof", "same-objection"], "reject"], [cited("proof"), evidence, ["no-proof", "none", "same-objection"], "reject"],
     [cited("definitive evidence"), cited("proof"), null, "accept"],
     [evidence, cited("proof", "item C"), null, "accept"], [evidence, cited("proof", "item A", "state C"), null, "accept"],
     [evidence, cited("proof", "item A", "state B", "might"), null, "accept"],
     [evidence + " " + cited("proof"), cited("proof") + " " + evidence, null, "accept"],
-    [evidence, cited("proof"), ["support-only", "support-only"], "accept"],
-    [evidence, cited("proof"), ["unresolved", "unresolved"], "reject"],
+    [evidence, cited("proof"), ["support-only", "support-only", "compensating-change"], "accept"],
+    [evidence, cited("proof"), ["support-only", "support-only", "same-objection"], "reject"],
+    [evidence, cited("proof"), ["proof", "proof", "same-objection"], "accept"],
+    [evidence, cited("proof"), ["none", "none", "same-objection"], "accept"],
+    [evidence, cited("proof"), ["unresolved", "unresolved", "unresolved"], "reject"],
     [evidence.replace("overstate", "establish"), cited("proof").replace("overstate", "establish"), null, "accept"],
     [evidence.replace("overstate", "fit"), cited("proof").replace("overstate", "exceed"), null, "accept"],
   ];

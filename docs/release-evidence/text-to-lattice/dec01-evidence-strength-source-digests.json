@@ -278,7 +278,7 @@
     {
       "path": "scripts/verify-text-to-lattice-release.mjs",
       "beforeSha256": "e171b7997594b9330bd2bf75a4b282b5bdd3512ba226bdf2da5cc722783d848a",
-      "afterSha256": "2a762c59c5b8bf0b1ca15a976b3cd889d6d77d1392634a7768c24031cad77cc1"
+      "afterSha256": "f9f7a357a6d3cb8cfaf02fefa6757726cf90f5dc56d982fde80088aa3fefc579"
     },
     {
       "path": "tests/lattice-documentation.test.mjs",
@@ -388,7 +388,7 @@
     {
       "path": "tests/lattice-api-worker.test.mjs",
       "beforeSha256": "460458b7f94de503c46d150da4712ccaef5ed757578aee2ae7d2dca323c2fb29",
-      "afterSha256": "30b411967dce0537fafc1f20b7ff2a972a09871b3f42c50639ddc58e38960388"
+      "afterSha256": "dcd45fdf7814aadb7a30f3aa8989d8c5153fc1b5123f24e1877993d3e921c8c1"
     },
     {
       "path": "tests/lattice-demo.test.mjs",
@@ -423,7 +423,7 @@
     {
       "path": "workers/text-to-lattice-api/huggingFaceAdapter.js",
       "beforeSha256": "1306ad3d60560cbc9cdb629d1ea3e1ed6abbeb6db7559cda18ccdabe397012a9",
-      "afterSha256": "bdeec922e8df35cee1eb5723d02c809c66bb1be9f330d1f92d1c427bb2a12183"
+      "afterSha256": "a4d64c59cee5b0b2e885ce4caef51e3e5cbff0250f3ecfc0527f75dd5d827b8b"
     },
     {
       "path": "workers/text-to-lattice-api/worker.js",
@@ -448,7 +448,7 @@
     {
       "path": "app/resume/lattice/promptContract.js",
       "beforeSha256": "3f6d97345b7239ab28ab2a9c88d6063bde1fcf8a9689d786e3c58e0a54577525",
-      "afterSha256": "9e4363940b99982b4c7b655d1ae5580068d728e9928c4105f3538c14b9896b6c"
+      "afterSha256": "d923053f008a2db5b3689765edb5d08da3e2bc65e3a115671e06bcf25d223833"
     },
     {
       "path": "app/resume/lattice/regenerationContext.js",
