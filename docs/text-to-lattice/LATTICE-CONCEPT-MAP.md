@@ -431,7 +431,7 @@ Products that apply or interpret Lattice under their own contracts.
 <details id="lat-n-021">
 <summary><strong>LAT-N-021</strong> · Text to Lattice — Probabilistic remote wrapper, distinct authority model</summary>
 
-Text to Lattice infers relationships from visitor prose through a same-origin API. Across the external-processing boundary, Hugging Face routes Qwen generation to DeepInfra and Llama verification to CoreWeave through OpenRouter. The Worker checks the result against the source before releasing it.
+Text to Lattice infers relationships from visitor prose through a same-origin API. Across the external-processing boundary, Hugging Face routes Qwen generation to Parasail and Llama verification to CoreWeave through OpenRouter. The Worker checks the result against the source before releasing it.
 
 - **Group:** Ecosystem
 - **Authority:** Wrapper claim boundary

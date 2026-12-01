@@ -52,9 +52,9 @@ export const HUGGING_FACE_CHAT_COMPLETIONS_URL =
   "https://router.huggingface.co/v1/chat/completions";
 export const HUGGING_FACE_VERIFICATION_CHAT_COMPLETIONS_URL = HUGGING_FACE_CHAT_COMPLETIONS_URL;
 
-const PARASAIL_GENERATOR = "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail";
+const STANDARD_GENERATOR = "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra";
 export const LATTICE_REMOTE_MODELS = Object.freeze({
-  generator: "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
+  generator: "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail",
   verifier: "meta-llama/Llama-3.3-70B-Instruct:coreweave",
 });
 
@@ -3564,7 +3564,7 @@ function parsedProviderContent(body, responseSize, toolName, analysisResponse, a
 
 export async function requestHuggingFaceJson({
   token,
-  useParasailGenerator = false,
+  useParasailGenerator = true,
   role,
   messages,
   schema,
@@ -3684,8 +3684,8 @@ export async function requestHuggingFaceJson({
   // Review stages require their closed single-content strict-schema envelope;
   // legacy helper compatibility never selects an alternate route or model.
   const providerUrl = HUGGING_FACE_CHAT_COMPLETIONS_URL;
-  const providerModel = role === "generator" && useParasailGenerator
-    ? PARASAIL_GENERATOR : LATTICE_REMOTE_MODELS[role];
+  const providerModel = role === "generator" && !useParasailGenerator
+    ? STANDARD_GENERATOR : LATTICE_REMOTE_MODELS[role];
   let acceptStoppedReviewMetadata = allowNullStoppedScalewayReviewMetadata
     ? stoppedScalewayNullReviewMessageAllowed : undefined;
   // CoreWeave #473 matched the existing stopped DeepInfra joint-null rule.
@@ -3891,7 +3891,7 @@ function messagesWithMode(factory, request, requestedMode) {
 
 export function createHuggingFaceLatticeAdapter({
   token,
-  useParasailGenerator = false,
+  useParasailGenerator = true,
   providerCallLimit = LATTICE_PROVIDER_CALL_LIMIT,
   outboundCallLimit = providerCallLimit,
   requestedMode = "auto",

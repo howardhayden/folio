@@ -16,7 +16,7 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
-A fresh 696-word Firefox test on release 934 kept all 24 details but missed three needed edits. The converter now compares a marked sentence with its paragraph and checks the revision before releasing the result. [Original Firefox finding](https://github.com/howardhayden/folio/pull/322#issuecomment-7327082047) · [Correction and live verification](https://github.com/howardhayden/folio/pull/323).
+The editorial fit correction addresses three missed edits in a 696-word Firefox test. The standard Qwen route stopped accepting requests. The approved Parasail backup completed the short diagnostic with the same independent review. [Deployment and Firefox verification](https://github.com/howardhayden/folio/pull/324).
 
 
 
@@ -101,9 +101,9 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `a06811f301c0534e9e877661567d9e4837844cec40fb55a5b04b0225e500e69c`
+**Qualified source-set SHA-256:** `d0c127e211c8c826a8bdc97672aed8d52597d87ec10756f6df51dc67e2953761`
 
-**Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
+**Artifact-set projection SHA-256:** `0e6767c605c1acde72b6b3513dc90e430723d8388b47169015a11e7b64403c00`
 
 | Gate | Status | Marginal value |
 | --- | --- | --- |
@@ -125,11 +125,11 @@ Under the same origin-wide browser Web Lock, a bodyless same-origin `POST /api/l
 These are the register’s current capability values, including the exact request schema, selected model identifiers, server-only `HF_TOKEN` and `VISITOR_COOKIE_SECRET` binding names, `__Secure-hah-lattice-api-visitor` cookie boundary, provider timeouts and output limits. Secret values and cookie values are not evidence fields.
 
 - The qualified service accepts POST requests at `/api/lattice`, with schema version 1 and fields `text`, `requested_mode` and `schema_version`. Available modes are `auto`, `operative` and `experiential`.
-- Both stages use https://router.huggingface.co/v1/chat/completions. The generation model is `Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra`. Review and certification use `meta-llama/Llama-3.3-70B-Instruct:coreweave`. The runtime revision is `provider-managed-not-byte-pinned`.
+- Both stages use https://router.huggingface.co/v1/chat/completions. The selected backup generation model is `Qwen/Qwen3-235B-A22B-Instruct-2507:parasail`. Review and certification use `meta-llama/Llama-3.3-70B-Instruct:coreweave`. The runtime revision is `provider-managed-not-byte-pinned`.
 - For standard jobs the Worker has 15 minutes per request. A qualifying long job with the updated client has 30 minutes on the Worker and 35 minutes in the browser. For standard jobs the browser allows 20 minutes from submission through receipt of the complete result. Stage deadlines are 300,000 ms for analysis, 180,000 ms for verification and 120,000 ms for drafting, repair and certification.
 - Requested output tokens per call are 2,048 for analysis and verification, 800 for drafting and repair, and 520 for certification. At the long-job ceiling, the maximum requested output is 131,072 tokens per admission, 393,216 per cooperating cookie jar per UTC day and 3,932,160 globally per UTC day.
 - Application handling is recorded as “no application storage, raw-content logs, cache, queue, or analytics for source, prompts, candidates, raw provider bodies, or results”.
-- Hugging Face, OpenRouter, DeepInfra and CoreWeave process submitted text after confirmation. DeepInfra describes deletion of ordinary inputs and outputs after inference. Its terms allow temporary in-memory caching, operational metadata, and legal or elected-feature exceptions. With written authorization, DeepInfra may retain data to resolve a support issue. It deletes that data within 30 days after resolving the issue. OpenRouter can retain metadata, categorize prompts and retain content for safety or legal reasons. Its settings for the Hugging Face route are unknown. CoreWeave describes zero retention by default. Tracing settings for this route are unknown.
+- Hugging Face, OpenRouter, Parasail and CoreWeave process submitted text after confirmation. Parasail retains serverless inputs and outputs through response delivery and may keep masked operational metadata. OpenRouter can retain metadata and can retain content for safety or legal reasons. The routed account’s optional CoreWeave tracing setting is unknown.
 
 ### Current-to-captured source comparison
 
@@ -151,7 +151,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `a06811f301c0534e9e877661567d9e4837844cec40fb55a5b04b0225e500e69c`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-editorial-fit-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
+The current fingerprint is `d0c127e211c8c826a8bdc97672aed8d52597d87ec10756f6df51dc67e2953761`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-editorial-fit-backup-source-digests.json) covers all 267 paths. It lists 65 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
@@ -193,3 +193,10 @@ The [previous machine register](https://github.com/howardhayden/folio/blob/b2119
 **Completed application usage reset:** Operation `text-to-lattice-ordinary-usage-2026-11-23-after-740` was applied at `2026-11-23T19:56:38.482Z` to namespace `1427646ecd3a43a6aa4fdf21a419675b`, singleton `text-to-lattice-transformation-budget-v1`. The ordinary count changed from 30 to 0 and qualification excess remained at 0. The separate post-operation readback matched the receipt’s after-state, with both usage keys absent and alarm `null`. The exact aggregate receipt is retained at repository path `docs/release-evidence/text-to-lattice/application-usage-reset-2026-11-23.json` (624 bytes, SHA-256 `038c8986a3eeec5d44f3ad08d1119a9134449e98d6b6ae13351712ead6db2a04`) and in the machine register’s publication decision.
 
 **November 23 production receipt:** Follow [PR #249](https://github.com/howardhayden/folio/pull/249) for the ordinary production run and verification of the public project page, converter, qualification dossier and machine register. The workflow publishes the interactive page only after its ordinary production request succeeds.
+
+<details>
+<summary>Current processing disclosure and dated provider history</summary>
+
+Hugging Face, OpenRouter, Parasail and CoreWeave process submitted text after confirmation. Parasail retains serverless inputs and outputs through response delivery and may keep masked operational metadata. OpenRouter can retain metadata and can retain content for safety or legal reasons. The routed account’s optional CoreWeave tracing setting is unknown. Previous Venice disclosure follows verbatim as dated history. Hugging Face, OpenRouter, Venice and CoreWeave process submitted text after confirmation. Venice and potentially a compute partner handle generation. Venice describes different privacy tiers. The tier and compute partner for this Hugging Face route are unverified. Venice’s terms allow content monitoring under its privacy policy. OpenRouter metadata, prompt categorization and applicable safety or legal retention remain disclosed. Hugging Face route settings are unknown. CoreWeave’s default serverless zero-retention statement does not establish this route’s tracing setting. External-provider retention is not guaranteed by hah.dev. Previous Parasail disclosure follows verbatim as dated history. Hugging Face, OpenRouter, Parasail and CoreWeave process submitted text after confirmation. Parasail’s serverless service retains inputs and outputs through generation and delivery. It may inspect masked usage metadata for service or support. It does not train on visitor content without explicit agreement. OpenRouter metadata, prompt categorization and applicable safety or legal retention remain disclosed. Hugging Face route settings are unknown. CoreWeave’s default serverless zero-retention statement does not establish this route’s tracing setting. External-provider retention is not guaranteed by hah.dev. Previous standard-generation disclosure follows verbatim as dated history. Hugging Face routes both models through OpenRouter. DeepInfra serves Qwen generation and CoreWeave serves Llama verification and certification. OpenRouter metadata, prompt categorization and applicable safety or legal retention remain disclosed; its Hugging Face route settings are unknown. DeepInfra ordinary deletion has temporary caching, support, legal and elected-feature exceptions. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.
+
+</details>
