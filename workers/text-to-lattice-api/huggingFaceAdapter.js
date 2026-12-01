@@ -22,7 +22,7 @@ import {
   VERIFICATION_SCHEMA,
   analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
-  documentCertificationMessages, documentJudgmentComparisons,
+  documentCertificationMessages, documentJudgmentComparisons, documentEvidenceComparisons, LATTICE_INFERENCE_READINGS, LATTICE_OBJECTION_RELATIONS,
   presentationOrderMessages,
   editableFrameRepairMessages,
   singlePassageDraftMessages,
@@ -1213,7 +1213,10 @@ function expandFrameRepair(result, frames, previous) {
         && !(leftJoin && breaksLatticeSentenceJoin(leftJoin, leftJoin.before, candidate.text))
         && !(rightJoin && breaksLatticeSentenceJoin(rightJoin, candidate.text, rightJoin.after))
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
-        const cost = boundaryChoiceCost?.(id, candidate.text) ?? 0;
+        // A threshold change is a draft preference only. The complete
+        // contextual comparison belongs to the independently fitted certificate.
+        const cost = (boundaryChoiceCost?.(id, candidate.text) ?? 0) * 2
+          + Number(documentEvidenceComparisons(source.text, candidate.text).length > 0);
         if (rememberAlternatives) eligible.push(candidate);
         if (cost < bestCost) { replacements.set(id, candidate); bestCost = cost; }
       }
@@ -2301,7 +2304,9 @@ function fitCertificationRequest(request) {
   }
   const judgments = documentJudgmentComparisons(request);
   const citations = judgments.filter(comparison => comparison.localFamily === null);
+  const inferences = documentEvidenceComparisons(request.source, request.candidate);
   const maximalWire = JSON.stringify({
+    ...(inferences.length ? { e: inferences.map(() => ["support-only", "support-only", "compensating-change"]) } : {}),
     ...(citations.length ? { j: citations.map(() => "changed-or-missing") } : {}),
     c: certificateId,
     o: obligationIds,
@@ -2315,14 +2320,16 @@ function fitCertificationRequest(request) {
   if (maximalWire.length > LATTICE_CERTIFICATION_WIRE_CHARACTER_LIMIT) {
     throw new TypeError("The Lattice provider received oversized certification identifiers.");
   }
-  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations });
+  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations, inferences });
 }
 
 function certificationWireSchemaForFit(fit) {
   return Object.freeze({
     ...CERTIFICATION_WIRE_SCHEMA,
-    required: fit.citations.length ? ["j", ...CERTIFICATION_WIRE_SCHEMA.required] : CERTIFICATION_WIRE_SCHEMA.required,
+    required: [...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), ...CERTIFICATION_WIRE_SCHEMA.required],
     properties: Object.freeze({
+      ...(fit.inferences.length ? { e: { type: "array", minItems: fit.inferences.length, maxItems: fit.inferences.length,
+        items: { type: "array", minItems: 3, maxItems: 3, items: { type: "string", enum: [...new Set([...LATTICE_INFERENCE_READINGS, ...LATTICE_OBJECTION_RELATIONS])] } } } } : {}),
       ...(fit.citations.length ? { j: {
         type: "array", minItems: fit.citations.length, maxItems: fit.citations.length,
         items: { type: "string", enum: [...fit.citations[0].candidateWords.keys(), "unlisted-equivalent", "changed-or-missing"] },
@@ -2885,8 +2892,13 @@ function decodeVerificationWire(value, fit) {
 
 function decodeCertificationWire(value, fit) {
   if (!fit) return rejectedPrivateWire("other", "C00");
-  const fields = fit.citations.length ? ["j", "c", "o", "d", "k", "i"] : ["c", "o", "d", "k", "i"];
+  const fields = [...(fit.inferences.length ? ["e"] : []), ...(fit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i"];
   if (!exactKeys(value, fields)) return rejectedPrivateWire(rejectedFieldSetCategory(value), rejectedFieldSetRule(value, "C01"));
+  if (fit.inferences.length && (!Array.isArray(value.e) || value.e.length !== fit.inferences.length
+    || value.e.some(row => !Array.isArray(row) || row.length !== 3 || !LATTICE_INFERENCE_READINGS.includes(row[0])
+      || !LATTICE_INFERENCE_READINGS.includes(row[1]) || !LATTICE_OBJECTION_RELATIONS.includes(row[2])))) {
+    return rejectedPrivateWire("value-type", "C08");
+  }
   if (fit.citations.length && (!Array.isArray(value.j) || value.j.length !== fit.citations.length
     || value.j.some(word => !fit.citations[0].candidateWords.has(word)
       && word !== "unlisted-equivalent" && word !== "changed-or-missing"))) return rejectedPrivateWire("value-type", "C08");
@@ -2917,14 +2929,21 @@ function decodeCertificationWire(value, fit) {
   }
   // A mismatch can disqualify a positive certificate. It cannot repair an
   // inconsistent certificate or promote a negative verdict.
+  // The same objection to a different threshold changes what the writer
+  // rejects unless the record settles both levels alike. An intermediate
+  // degree of support is precisely where evidence and proof diverge.
+  const changedInference = fit.inferences.length > 0 && value.e.some(([before, after, relation]) =>
+    before !== after || before === "unresolved" || relation === "unresolved"
+    || (relation === "same-objection" && before !== "none" && before !== "proof"));
   const lostJudgment = decision === "accept" && value.k.every(Boolean) && issues.length === 0
-    && (fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
+    && (changedInference || fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
       || fit.citations.some(({ family, candidateWords }, index) => {
         const cited = value.j[index];
         return cited === "changed-or-missing" || (cited !== "unlisted-equivalent" && candidateWords.get(cited) !== family);
       }));
-  if (lostJudgment) issues.push({ id: "evaluative-scope", check: "semanticFidelity",
-    message: "The independent comparison did not confirm the original evaluative predicate in the revised claim." });
+  if (lostJudgment) issues.push({ id: changedInference ? "evidentiary-strength" : "evaluative-scope", check: "semanticFidelity",
+    message: changedInference ? "The independent comparison did not confirm the same evidentiary commitment in context."
+      : "The independent comparison did not confirm the original evaluative predicate in the revised claim." });
   return {
     certificateId: value.c,
     obligationIds: [...value.o],
@@ -3923,6 +3942,7 @@ export function createHuggingFaceLatticeAdapter({
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
         responseGuide: orderPlan ? "Return one paragraphs array of arrays of sentence IDs, or an empty array to retain the source order."
+          : certificationFit?.inferences.length ? "Return the fitted certificate. Complete e by classifying the inference in each complete document before your overall verdict. Include j and better when required by the schema."
           : certificationFit?.citations.length ? "Return the fitted certificate. First cite the candidate's actual wording in j, then record every ordinary check and issue. Include better only for the presentation-order check."
           : orderReview ? "Return the complete c/o/d/k/i certificate and the required boolean better. Judge material improvement separately from fidelity."
           : assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : scalarSchema ? ASSESSMENT_SCALAR_GUIDE : ASSESSMENT_NODES_GUIDE)
@@ -4031,7 +4051,7 @@ export function createHuggingFaceLatticeAdapter({
       }
       result = decodeVerificationWire(result, verificationFit);
     } else if (orderReview) {
-      if (!exactKeys(result, [...(certificationFit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i", "better"]) || typeof result.better !== "boolean") return {};
+      if (!exactKeys(result, [...(certificationFit.inferences.length ? ["e"] : []), ...(certificationFit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i", "better"]) || typeof result.better !== "boolean") return {};
       const { better, ...wire } = result;
       return { ...decodeCertificationWire(wire, certificationFit), clearerForPurpose: better };
     } else if (stageName === "certification") {

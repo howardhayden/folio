@@ -2655,6 +2655,43 @@ test("a document certificate binds a rewritten judgment to its cited predicate",
   assert.equal(reject.checks.semanticFidelity, false);
 });
 
+test("certification compares the evidentiary standard for the same exhibit and conditional conclusion", async () => {
+  const assertion = (verb, exhibit, threshold, conclusion, modal) =>
+    [verb, exhibit, verb === "Calling" ? "" : "as", threshold, "of", conclusion, modal, "overstate the finding."].filter(Boolean).join(" ");
+  const evidence = assertion("Calling", "item A", "evidence", "state B", "would");
+  const cited = (strength, item = "item A", conclusion = "state B", modal = "would") =>
+    assertion("Treating", item, strength, conclusion, modal);
+  const outcomes = [
+    [evidence, cited("evidence"), null, "accept"], [evidence, cited("an indication"), null, "accept"],
+    [evidence, cited("proof"), ["none", "no-proof", "same-objection"], "reject"], [cited("proof"), evidence, ["no-proof", "none", "same-objection"], "reject"],
+    [cited("definitive evidence"), cited("proof"), null, "accept"],
+    [evidence, cited("proof", "item C"), null, "accept"], [evidence, cited("proof", "item A", "state C"), null, "accept"],
+    [evidence, cited("proof", "item A", "state B", "might"), null, "accept"],
+    [evidence + " " + cited("proof"), cited("proof") + " " + evidence, null, "accept"],
+    [evidence, cited("proof"), ["support-only", "support-only", "compensating-change"], "accept"],
+    [evidence, cited("proof"), ["support-only", "support-only", "same-objection"], "reject"],
+    [evidence, cited("proof"), ["proof", "proof", "same-objection"], "accept"],
+    [evidence, cited("proof"), ["none", "none", "same-objection"], "accept"],
+    [evidence, cited("proof"), ["unresolved", "unresolved", "unresolved"], "reject"],
+    [evidence.replace("overstate", "establish"), cited("proof").replace("overstate", "establish"), null, "accept"],
+    [evidence.replace("overstate", "fit"), cited("proof").replace("overstate", "exceed"), null, "accept"],
+  ];
+  for (const [source, candidate, readings, expected] of outcomes) {
+    const request = { certificateId: "certificate:threshold", obligationIds: ["document:whole"], source, candidate };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const fitted = body.tools?.[0]?.function.parameters ?? body.response_format?.json_schema.schema;
+      assert.equal(fitted.required.includes("e"), Boolean(readings));
+      return successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
+        ...(readings ? { e: [readings] } : {}) });
+    } });
+    const result = await adapter.certify(request);
+    assert.equal(result.decision, expected);
+    assert.equal(result.checks.semanticFidelity, expected === "accept");
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
   const base = minimalVerificationRequest();
   const names = ["operative", "experiential", "interpretive", "mixed", "accessibility"];
