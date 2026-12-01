@@ -405,6 +405,12 @@ test("a positive source assessment still sends a buried decision through draftin
   const decision = "Our recommendation, which could be reconsidered if the pump failed, was to drain the basin.";
   const clearer = "We recommended draining the basin. A pump failure could prompt reconsideration.";
   const source = "The valve is closed.\n\n" + decision;
+  const unit = { id: "decision", startUtf16: 0, endUtf16: decision.length, wordCount: 16, text: decision };
+  assert.equal(splitLatticePassage(unit, { start: 0, end: decision.length }), null);
+  const combined = decision + " The gauge is stationary.";
+  const children = splitLatticePassage({ ...unit, text: combined, endUtf16: combined.length, wordCount: 20 }, { start: 0, end: decision.length });
+  assert.equal(children[0].text, decision);
+  assert.equal(children[1].text, "The gauge is stationary.");
   for (const certify of [true, false]) {
     let drafted = false;
     let checked = false;

@@ -747,7 +747,7 @@ export function batchLatticePassages(passages, {
   return Object.freeze(batches);
 }
 
-export function splitLatticePassage(passage) {
+export function splitLatticePassage(passage, keepTogether = null) {
   if (passage?.protected === true || !Number.isSafeInteger(passage?.wordCount) || passage.wordCount < 2) {
     return null;
   }
@@ -775,6 +775,8 @@ export function splitLatticePassage(passage) {
     const safeBoundary = safeGraphemeBoundary(passage.text, boundary);
     const candidateLeftEnd = trimTrailingWhitespaceGraphemes(passage.text, 0, safeBoundary);
     const candidateRightStart = trimLeadingWhitespaceGraphemes(passage.text, safeBoundary, passage.text.length);
+    // Keep the entire editorial comparison in a single child's source range.
+    if (keepTogether && keepTogether.start < candidateRightStart && keepTogether.end > candidateLeftEnd) continue;
     if (parentLiterals.some(({ startUtf16, endUtf16 }) => (
       startUtf16 < candidateRightStart && endUtf16 > candidateLeftEnd
     ))) continue;

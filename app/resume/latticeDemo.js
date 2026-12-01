@@ -4093,7 +4093,7 @@ export async function executeLatticePlan(preflight, options) {
       }
       if (retryableAnalysisFailure(error)) {
         const sourcePassage = batch.passages[0];
-        const children = splitLatticePassage(sourcePassage);
+        const children = splitLatticePassage(sourcePassage, editorialTargets.get(sourcePassage.id));
         const withinPassageLimit = children && passages.length + 1 <= LATTICE_PASSAGE_LIMIT;
         const withinBatchLimit = analyses.length + pendingBatches.length + 2 <= LATTICE_EXECUTION_BATCH_LIMIT;
         if (withinPassageLimit && withinBatchLimit) {
