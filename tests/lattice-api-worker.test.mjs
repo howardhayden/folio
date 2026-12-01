@@ -14,6 +14,7 @@ import {
 } from "../app/resume/lattice/remoteProtocol.js";
 import {
   DOCUMENT_CERTIFICATION_SCHEMA,
+  editorialEditWindow,
   LATTICE_ANALYSIS_DIAGNOSTIC_CONTEXT,
   LATTICE_CONFORMANCE_CRITERIA,
   LATTICE_FITTED_ANALYSIS_CONTEXT,
@@ -2707,6 +2708,12 @@ test("document certification preserves confidence and the action under judgment"
     [dismissal, dismissal.replace("disregard", "dismiss"), null],
     [treatment, dismissal.replace("the technician", "the estimate"), null],
     [treatment + " " + dismissal, dismissal, null],
+    ["The winter batch was a salt solution. The summer batch suggested that it could only be a salt solution.",
+      "For the winter batch, it could only be a salt solution. The summer sample merely pointed to a salt solution.", null],
+    ["Deriding the technician assigned to Monday was wrong. It was right to dismiss the technician assigned to Friday.",
+      "It was wrong to mock the technician assigned to Monday. Dismissing the technician assigned to Friday was right.", null],
+    ["The distant lamp flickered, where it could only be a fixed signal.",
+      "The nearest buoy lit up, suggesting it could only be a fixed signal.", null],
     [direct, tentative.replace("negative integers", "imaginary numbers"), null],
   ];
   for (const [source, candidate, witness] of cases) {
@@ -2721,6 +2728,8 @@ test("document certification preserves confidence and the action under judgment"
 });
 
 test("a long prose edit can leave a governing clause in its original context", async () => {
+  const several = "It was wrong to mock the keeper and the clerk who archived the forms, but it was also wrong to dismiss the musician who played the overture.";
+  assert.equal(editorialEditWindow(several), null);
   for (const row of [
     ["The two roots sit below the axis", ", where they can only be negative integers.", "", "sit below", "lie beneath"],
     ["performed the calibration", ".", "It was inappropriate to deride the technician who ", "performed", "carried out"],

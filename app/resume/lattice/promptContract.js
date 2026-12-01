@@ -1637,15 +1637,19 @@ function editorialCommitments(text) {
       if (!qualified && (ATTRIBUTED_OR_CONDITIONAL.test(lead) || !/(?:^|[,;:]\s*(?:(?:where|when|in which|so|and)\s+)?)\s*$/iu.test(lead))) continue;
       const content = match[2].trim().toLowerCase().replace(/\s+/gu, " ");
       if (!content || /\b(?:if|unless|or|whether)\b/iu.test(content)) continue;
+      const premise = qualified ? lead.slice(0, qualified.index)
+        : lead.replace(/[,;:]\s*(?:(?:where|when|in which|so|and)\s+)?$/iu, "");
       entries.push({ key: "conclusion:" + match[1].toLowerCase() + " " + content,
-        value: qualified ? "suggested" : "asserted", kind: "inferential-confidence" });
+        reference: content, context: premise, value: qualified ? "suggested" : "asserted", kind: "inferential-confidence" });
     }
     for (const match of sentence.matchAll(JUDGED_ACTION)) {
       const after = sentence.slice(match.index + match[0].length);
       const target = after.split(/[,;:]|\s+(?:who|whom|whose|which|that|because|for|when|although|while|by)\b/iu, 1)[0].trim();
       if (!/^(?:(?:the|a|an|this|that|our|their|my|his|her)\s+(?:[\p{L}'’-]+\s+){0,3}[\p{L}'’-]+|him|her|them|us|me|you)$/iu.test(target)
         || /\b(?:and|or|instead|rather)\b/iu.test(target)) continue;
-      entries.push({ key: "treatment:" + target.toLowerCase().replace(/\s+/gu, " "),
+      const reference = target.toLowerCase().replace(/\s+/gu, " ");
+      const qualifier = after.slice(target.length).match(/^\s+((?:who|whom|whose|which|that)\b[^,;:]*)/iu)?.[1] ?? "";
+      entries.push({ key: "treatment:" + reference, reference, context: qualifier,
         value: DERISION.test(match[1]) ? "derision" : "dismissal", kind: "evaluated-treatment" });
     }
   }
@@ -1657,11 +1661,14 @@ function editorialCommitments(text) {
 export function editorialEditWindow(sentence) {
   const commitments = editorialCommitments(sentence);
   if (commitments.length !== 1) return null;
+  const actions = [...sentence.matchAll(JUDGED_ACTION)];
+  // A second, unbound claim may be inside the putatively editable clause.
+  if (actions.length + [...sentence.matchAll(EXCLUSIVE_CONCLUSION)].length !== 1) return null;
   if (commitments[0].kind === "inferential-confidence") {
     const relative = /,\s*(?:where|when|in which)\s+(?:it|this|that|they|he|she)\s+(?:could|can)\s+only\b/iu.exec(sentence);
     if (relative && countLatticeWords(sentence.slice(0, relative.index)) >= 4) return [0, relative.index];
   } else {
-    const action = [...sentence.matchAll(JUDGED_ACTION)][0];
+    const action = actions[0];
     const end = sentence.length - (sentence.match(/[.!?]+$/u)?.[0].length ?? 0);
     const offset = action.index + action[0].length;
     const relative = /^[^,;:.!?]{1,64}?\s+(?:who|which)\s+/iu.exec(sentence.slice(offset));
@@ -1673,15 +1680,37 @@ export function editorialEditWindow(sentence) {
   return null;
 }
 
+function commitmentWords(text) {
+  return text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+}
+
+function sameCommitmentContext(before, after) {
+  const left = commitmentWords(before.context), right = commitmentWords(after.context);
+  if (!left.length || !right.length) {
+    return before.kind === "evaluated-treatment" && !left.length && !right.length
+      && commitmentWords(before.reference).length > 1;
+  }
+  if (left.join(" ") === right.join(" ")) return true;
+  // Preserve both ends of the local reference when intervening diction changes.
+  // In particular, a pronoun alone cannot identify the holder of an inference.
+  return left.length >= 5 && right.length >= 5 && left[0] === right[0] && left[1] === right[1]
+    && left.at(-2) === right.at(-2) && left.at(-1) === right.at(-1);
+}
+
 export function changedEditorialCommitment(source, candidate) {
   if (typeof source !== "string" || typeof candidate !== "string" || source === candidate) return null;
   const before = editorialCommitments(source);
   if (!before.length) return null;
   const after = editorialCommitments(candidate);
+  if (!after.length) return null;
+  const documents = [source, candidate].map(text => " " + commitmentWords(text).join(" ") + " ");
   for (const entry of before) {
-    if (before.filter(other => other.key === entry.key).length !== 1) continue;
-    const matched = after.filter(other => other.key === entry.key);
-    if (matched.length === 1 && entry.value !== matched[0].value) return entry.kind;
+    const other = after.find(row => row.key === entry.key);
+    if (!other || entry.value === other.value || !sameCommitmentContext(entry, other)) continue;
+    // An alternative syntax can refer to the same exhibit or person without
+    // matching the pattern above. Count references in the complete texts.
+    const needle = " " + commitmentWords(entry.reference).join(" ") + " ";
+    if (documents.every(text => text.indexOf(needle) >= 0 && text.indexOf(needle) === text.lastIndexOf(needle))) return entry.kind;
   }
   return null;
 }
