@@ -557,7 +557,7 @@ test("the release register enforces its exact current phase and preserves histor
         contactsProvider: false,
       },
       contentRequest: {
-        processingNotice: {header: "X-Lattice-Processing-Notice", value: "qwen-deepinfra-coreweave-v1", earlierBackupValue: "qwen-parasail-coreweave-v1", absent: "standard generator only", unknown: "reject before admission"},
+        processingNotice: {header: "X-Lattice-Processing-Notice", value: "qwen-parasail-coreweave-v1", earlierStandardValue: "qwen-deepinfra-coreweave-v1", currentReviewPasses: "3;v=2", absent: "standard generator only", unknown: "reject before admission"},
         route: "/api/lattice",
         method: "POST",
         accept: "application/json",
@@ -617,8 +617,8 @@ test("the release register enforces its exact current phase and preserves histor
   assert.equal(capability.provider.endpoint, "https://router.huggingface.co/v1/chat/completions");
   assert.equal(capability.provider.verificationEndpoint, "https://router.huggingface.co/v1/chat/completions");
   assert.equal(capability.provider.verificationRequestModel, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
-  assert.equal(capability.provider.generatorModel, "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra");
-  assert.equal(capability.provider.earlierDisclosureGenerator, "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail");
+  assert.equal(capability.provider.generatorModel, "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail");
+  assert.equal(capability.provider.earlierDisclosureGenerator, "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra");
   assert.equal(capability.provider.verifierModel, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
   assert.equal(capability.provider.certificationEndpoint, "https://router.huggingface.co/v1/chat/completions");
   assert.equal(capability.provider.certificationRequestModel, "meta-llama/Llama-3.3-70B-Instruct:coreweave");
@@ -1085,7 +1085,7 @@ test("one-release source carry independently binds the unchanged original proof 
 test("one-release source carry pins the approved editorial page even when changed bytes are repinned", async () => {
   const pagePath = "app/projects/lattice/text-to-lattice/page.tsx";
   const beforeSha256 = "1c64e9eb0fad6de81fecd8702d4adc2a6167fbd68a98246d9b385f58002518c8";
-  const afterSha256 = "514d83852ce23b99961457fb33ee63d518383aab24c6ce495228aa37023a1b34";
+  const afterSha256 = "7b2194299f583f973dd79a02101e5a8ad02da829b5dc75b11f3a5ca7d8760c24";
   const accepted = await sourceCarryFixture();
   const acceptedProof = JSON.parse(accepted.proofBytes);
   const pageException = acceptedProof.exceptions.find(({ path }) => path === pagePath);

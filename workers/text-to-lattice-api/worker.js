@@ -25,10 +25,11 @@ import {
   LATTICE_EDGE_EXTERNAL_CALL_LIMIT,
   LATTICE_LONG_WAIT_PREFERENCE,
   LATTICE_API_SCHEMA_VERSION,
-  LATTICE_PARASAIL_PROCESSING_NOTICE,
+  LATTICE_STANDARD_PROCESSING_NOTICE,
   LATTICE_PROCESSING_NOTICE,
   LATTICE_PROCESSING_NOTICE_HEADER,
   LATTICE_REVIEW_PASSES_HEADER,
+  LATTICE_REVIEW_PASSES_VALUE,
   LATTICE_LEGACY_LONG_JOB_CALL_LIMIT,
   LATTICE_VISITOR_SESSION_ACCEPT,
   isLatticeApiRequest,
@@ -94,7 +95,7 @@ async function isFixedReleaseSmoke(request, payload) {
   if (payload.requested_mode !== "operative" || payload.text.length !== 83
     || request.headers.get("accept") !== "application/json"
     || request.headers.get(LATTICE_PROCESSING_NOTICE_HEADER) !== LATTICE_PROCESSING_NOTICE
-    || request.headers.get(LATTICE_REVIEW_PASSES_HEADER) !== "3"
+    || request.headers.get(LATTICE_REVIEW_PASSES_HEADER) !== LATTICE_REVIEW_PASSES_VALUE
     || request.headers.get(LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_HEADER) !== LATTICE_QUALIFICATION_DIAGNOSTIC_REQUEST_VALUE) return false;
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload.text)));
   return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("") === RELEASE_SMOKE_SHA256;
@@ -900,7 +901,7 @@ export function createLatticeApiWorker({
       }
       const processingNotice = request.headers.get(LATTICE_PROCESSING_NOTICE_HEADER);
       if (processingNotice !== null && processingNotice !== LATTICE_PROCESSING_NOTICE
-        && processingNotice !== LATTICE_PARASAIL_PROCESSING_NOTICE) {
+        && processingNotice !== LATTICE_STANDARD_PROCESSING_NOTICE) {
         return errorResponse(400, "invalid_request");
       }
       const isVisitorSessionSetup = request.headers.get("accept") === LATTICE_VISITOR_SESSION_ACCEPT;
@@ -1040,8 +1041,9 @@ export function createLatticeApiWorker({
           throw apiError(400, "invalid_request");
         }
         const payload = validateEnvelope(body);
-        const extendedReview = processingNotice === LATTICE_PROCESSING_NOTICE
-          && request.headers.get(LATTICE_REVIEW_PASSES_HEADER) === "3";
+        const reviewPasses = request.headers.get(LATTICE_REVIEW_PASSES_HEADER);
+        const extendedReview = (processingNotice === LATTICE_PROCESSING_NOTICE && reviewPasses === LATTICE_REVIEW_PASSES_VALUE)
+          || (processingNotice === LATTICE_STANDARD_PROCESSING_NOTICE && reviewPasses === "3");
         const planningOptions = {
           providerCallLimit: LATTICE_PROVIDER_CALL_LIMIT,
           longJobCallLimit: extendedReview ? LATTICE_LONG_JOB_POLICY.providerCallLimit : LATTICE_LEGACY_LONG_JOB_CALL_LIMIT,
@@ -1116,7 +1118,7 @@ export function createLatticeApiWorker({
           const adapterOptions = {
             token: env.HF_TOKEN,
             // Keep an already-open tab on the route disclosed when it loaded.
-            useParasailGenerator: processingNotice === LATTICE_PARASAIL_PROCESSING_NOTICE,
+            useParasailGenerator: processingNotice === LATTICE_PROCESSING_NOTICE,
             providerCallLimit,
             outboundCallLimit: Math.min(providerCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT),
             requestedMode: payload.requested_mode,

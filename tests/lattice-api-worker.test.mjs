@@ -247,8 +247,8 @@ function apiRequest(body = validPayload, {
   method = "POST",
   origin = LATTICE_API_ORIGIN,
   accept = "application/json",
-  processingNotice = "qwen-deepinfra-coreweave-v1",
-  reviewPasses = "3",
+  processingNotice = "qwen-parasail-coreweave-v1",
+  reviewPasses = "3;v=2",
   contentType = "application/json",
   headers = {},
   visitorCookie = TEST_VISITOR_COOKIE_VALUE,
@@ -3519,6 +3519,9 @@ test("long review capacity negotiates independently of the processing notice", a
     ["qwen-deepinfra-coreweave-v1", null, 48],
     ["qwen-deepinfra-coreweave-v1", "unrecognized", 48],
     ["qwen-parasail-coreweave-v1", "3", 48],
+    ["qwen-parasail-coreweave-v1", "3;v=2", 64],
+    ["qwen-parasail-coreweave-v1", null, 48],
+    ["qwen-deepinfra-coreweave-v1", "3;v=2", 48],
     [null, "3", 48],
   ]) {
     let selected;
@@ -3545,8 +3548,8 @@ test("paragraph layout cannot demote dense near-limit prose to the standard revi
       if (words === 698 && gap === "\n\n") {
         assert.throws(() => preflightLatticeInput(text, { providerCallLimit: 32 }), /more work groups/u);
       }
-      for (const reviewPasses of [null, "3"]) {
-        const expected = words < 500 ? 32 : reviewPasses === "3" ? 64 : 48;
+      for (const reviewPasses of [null, "3;v=2"]) {
+        const expected = words < 500 ? 32 : reviewPasses === "3;v=2" ? 64 : 48;
         let selection;
         const worker = createLatticeApiWorker({
           preflightLatticeInputImpl(value, options) {
@@ -4688,7 +4691,7 @@ test("compact repair grounds serialized feedback IDs in host source without chan
       assert.deepEqual(inertModelPayload(body), compact, "the actual hosted repair adapter uses the corrected projection");
       assert.match(body.messages[0].content, /not verbatim output requirements/u);
       assert.equal(body.max_tokens, 800);
-      assert.equal(body.model, "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra");
+      assert.equal(body.model, "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail");
       assert.deepEqual(body.response_format, { type: "json_object" });
     }
   }
@@ -4761,7 +4764,7 @@ test("compact rewrite checklist follows serialized passage IDs and ignores suppl
       new Set([base.batch.passages[0].id, base.batch.passages[2].id]));
     assert.match(body.messages[0].content, /complete zero-based checklist of source groups whose current plan requires rewrite/u);
     assert.match(body.messages[0].content, /never add or remove meaning to force a difference/u);
-    assert.equal(body.model, "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra");
+    assert.equal(body.model, "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail");
     assert.equal(body.max_tokens, 800);
     assert.deepEqual(body.response_format, { type: "json_object" });
   }
@@ -5327,7 +5330,7 @@ test("the adapter uses strict JSON Schema analysis and certification", async () 
   ]);
   assert.equal(
     LATTICE_REMOTE_MODELS.generator,
-    "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
+    "Qwen/Qwen3-235B-A22B-Instruct-2507:parasail",
   );
   assert.equal(
     LATTICE_REMOTE_MODELS.verifier,
@@ -13873,6 +13876,7 @@ test("a disclosed generator is fixed for a whole request, including provider fai
   for (const [notice, selected] of [
     [null, "deepinfra"],
     ["qwen-deepinfra-coreweave-v1", "deepinfra"],
+    ["qwen-parasail-coreweave-v2", null],
     ["qwen-parasail-coreweave-v1", "parasail"],
     ["unrecognized-notice", null],
   ]) {
