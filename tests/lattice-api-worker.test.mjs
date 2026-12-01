@@ -7471,6 +7471,11 @@ test("a topic verb keeps a grammatical complement after rewriting", () => {
   assert.equal(broken("The crew included a pump.", "A pump was included."), false);
   assert.equal(broken("The kit included a gauge.", "In the kit was included a gauge."), false);
   assert.equal(broken("The council represented a trade.", "On the council was represented a trade."), false);
+  assert.equal(broken("The memo concerned this morning. The clerk worried at dawn.", "The memo concerned this morning. The clerk was concerned this morning."), false);
+  assert.equal(broken("The memo concerned that day. The clerk worried then.", "The memo concerned that day. The clerk was concerned that day."), false);
+  assert.equal(broken("The list included this morning. My entry arrived early.", "The list included this morning. My entry was included this morning."), false);
+  assert.equal(broken("The rota involved a lot. The coach helped frequently.", "The rota involved a lot. The coach was involved a lot."), false);
+  assert.equal(broken("The notes addressed a lot. Staff discussed the issue often.", "The notes addressed a lot. The issue was addressed a lot."), false);
   assert.equal(broken("The owner offered the apprentice a bench.", "The apprentice was offered a bench."), false);
   const fragment = "The card was concerned a delivery.";
   assert.equal(broken(source + " " + fragment, "Notes follow. " + fragment), false);

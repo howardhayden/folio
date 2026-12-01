@@ -213,6 +213,9 @@ function losesIdentifyingPredicate(source, candidate) {
 // of a statement. Compare a writer's new auxiliary with the original
 // verb and object. An adjective followed by a finite content clause is valid.
 const TOPIC_OBJECT = /\b(concerned|involved|included|featured|comprised|encompassed|represented|described|mentioned|addressed)[ \t]+((?:an?|the|this|that|these|those|our|their|its|her|his)[ \t]+[\p{L}'’-]+)\b/giu;
+// A time, frequency or degree can follow an adjective or passive as an
+// adjunct. Its occurrence as a topic elsewhere does not make it an object here.
+const NOMINAL_ADJUNCT = / (?:[a-z]*days?|mornings?|afternoons?|evenings?|nights?|noons?|midnights?|seconds?|minutes?|hours?|weeks?|weekends?|fortnights?|months?|quarters?|years?|decades?|centur(?:y|ies)|springs?|summers?|autumns?|falls?|winters?|seasons?|times?|turns?|occasions?|instants?|moments?|whiles?|once|lot|bit|little|tad|touch|deal|fraction|amount|extent|most|least|more|less|way)$/u;
 const FORM_OF_BE = /\b(?:am|is|are|was|were|be|been|being)(?:[ \t]+(?:not|never|[\p{L}]+ly)){0,2}[ \t]+$/iu;
 const ENDS_WITH_NOUN_OR_RELATIVE = /^(?:[ \t]+(?:that|which|whom)[ \t]+(?:I|you|we|they|he|she|it|no[ \t]+one|nobody|someone|(?:an?|the|our|their|her|his)[ \t]+[\p{L}'’-]+)[ \t]+(?:(?:had|has|have)[ \t]+)?(?:not[ \t]+|previously[ \t]+|already[ \t]+)?(?:[\p{L}]+(?:ed|en)|made|built|seen|read|sent|found|kept|held|cut|lost|shown))?[ \t]*[.!?]?[”’"')]*$/iu;
 
@@ -236,6 +239,7 @@ function breaksTopicComplement(source, candidate) {
       const sentence = segment.trim();
       for (const match of sentence.matchAll(TOPIC_OBJECT)) {
         const phrase = match[0].toLowerCase().replace(/[ \t]+/gu, " ");
+        if (NOMINAL_ADJUNCT.test(phrase)) continue;
         const prefix = sentence.slice(0, match.index);
         const auxiliary = FORM_OF_BE.exec(prefix);
         if (!auxiliary) {
