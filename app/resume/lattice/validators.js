@@ -531,6 +531,63 @@ function questionTerminalRecords(value) {
   return records;
 }
 
+const REPORTED_COMMITMENT = /\b(?:had|have|has)[ \t]+(?:(?:already|previously|formally|just|also)[ \t]+)*(?:promised|pledged|committed|agreed|undertaken|vowed)\b/iu;
+const REPORTED_ACTION = /\b[\p{L}'’-]+[ \t]+had[ \t]+(?:(?:already|previously|just|also|personally)[ \t]+)*(?:[\p{L}]+(?:ed|en)|built|made|done|bought|brought|sent|set|put|cut|run|read|held|written)\b/iu;
+const REPORTED_CAPABILITY = /\b(?:could|(?:was|were)[ \t]+able[ \t]+to)[ \t]+[a-z]+\b/iu;
+const EXPLICIT_DIRECTION = /\b(?:please|must|shall|should|(?:is|are|was|were)[ \t]+(?:required|instructed|directed|ordered|asked|authorized|authorised|permitted|allowed)[ \t]+to|(?:have|has|had|need|needs)[ \t]+to|(?:you|we)[ \t]+(?:ought[ \t]+to|may))\b/iu;
+const COMMITMENT_COMMAND = /(?:^|[.;!?:]\s*)[“"]?(?:(?:please|now|then|next|first|finally)[ \t]+)?(?:commit|pledge|agree|promise|undertake|vow)[ \t]+to[ \t]+[a-z]/imu;
+const AUTHORITY_COMMAND = /(?:^|[.;!?:]\s*)[“"]?(?:(?:please|now|then|next|first|finally)[ \t]+)?(?:authori[sz]e|permit|allow|direct|instruct|order|assign|ask|tell)[ \t]+(?:[\p{L}'’-]+[ \t]+){1,6}to[ \t]+[a-z]/imu;
+
+export function reportedCapabilityEditWindow(sentence) {
+  if (!REPORTED_ACTION.test(sentence) || EXPLICIT_DIRECTION.test(sentence)) return null;
+  const join = /,[ \t]+(?:and|but|while|whereas)[ \t]+(?:[\p{L}'’-]+[ \t]+){1,6}(?:could|(?:was|were)[ \t]+able[ \t]+to)[ \t]+/iu.exec(sentence);
+  if (!join || !REPORTED_ACTION.test(sentence.slice(0, join.index)) || !sentence.endsWith(".")) return null;
+  const start = join.index + join[0].length;
+  const end = sentence.length - 1;
+  return countLatticeWords(sentence.slice(start, end)) >= 3 ? [start, end] : null;
+}
+
+// A technical register can still report past events. Do not turn an
+// established commitment or a demonstrated capability into a new directive.
+function turnsReportIntoCommand(source, candidate) {
+  if (source === candidate || !(COMMITMENT_COMMAND.test(candidate) || AUTHORITY_COMMAND.test(candidate))) return false;
+  // A character's quoted instruction belongs to that speaker. Evaluate only
+  // the narrator's own wording here; the independent review still sees both.
+  const quotation = /“[^”\n]*”|"[^"\n]*"|«[^»\n]*»|‘[^’\n]*(?:’(?=\p{L})[^’\n]*)*’|(?<![\p{L}\p{N}])'[^'\n]*(?:'(?=\p{L})[^'\n]*)*'(?![\p{L}\p{N}])/gu;
+  source = source.replace(quotation, " ");
+  candidate = candidate.replace(quotation, " ");
+  const records = source.split(/[\r\n\u2028\u2029]+/u).map(s => s.trim()).filter(Boolean);
+  for (const target of candidate.split(/[\r\n\u2028\u2029]+/u)) {
+    const commitment = COMMITMENT_COMMAND.test(target);
+    const authority = AUTHORITY_COMMAND.test(target);
+    if (!commitment && !authority) continue;
+    let report = records[0] ?? "";
+    if (records.length > 1) {
+      // Paragraphs can legitimately move. Require an unambiguous source
+      // counterpart before drawing a document-level conclusion.
+      const words = new Set(target.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+      let best = 2;
+      report = "";
+      for (const record of records) {
+        const sourceWords = new Set(record.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+        let shared = 0;
+        for (const word of sourceWords) if (words.has(word)) shared++;
+        if (shared === best) report = "";
+        if (shared > best) { best = shared; report = record; }
+      }
+    }
+    if (!report || EXPLICIT_DIRECTION.test(report)) continue;
+    // A retained historical statement cannot establish that a separate
+    // instruction replaced it. Match only changed clauses in a mixed passage.
+    const clauses = text => text.toLowerCase().split(/[.;!?]+/u).map(part => part.trim().replace(/\s+/gu, " ")).filter(Boolean);
+    const retained = new Set(clauses(target));
+    const changedReport = clauses(report).filter(part => !retained.has(part)).join(". ");
+    if (commitment && !COMMITMENT_COMMAND.test(report) && REPORTED_COMMITMENT.test(changedReport)) return true;
+    if (authority && !AUTHORITY_COMMAND.test(report) && REPORTED_ACTION.test(changedReport) && REPORTED_CAPABILITY.test(changedReport)) return true;
+  }
+  return false;
+}
+
 function sameQuestionStructure(source, candidate) {
   return sameMultiset(questionTerminalRecords(source), questionTerminalRecords(candidate));
 }
@@ -1156,6 +1213,8 @@ export function deterministicPassageReview(sourcePassage, plan, candidate, obser
   if (!sameQuestionStructure(sourcePassage.text, candidate.text)
     || hasRelocatedUniqueQuestionAnchor(sourcePassage.text, candidate.text)) {
     findings.push(finding("candidate-speech-act", passageId, "The candidate changed a source question into a different speech act, or introduced one."));
+  } else if (turnsReportIntoCommand(sourcePassage.text, candidate.text)) {
+    findings.push(finding("candidate-speech-act", passageId, "Keep the reported commitment, credited actor and ability. The source describes what happened without directing the reader to act."));
   }
   if (introducesBrokenClause(sourcePassage.text, candidate.text)) {
     findings.push(finding("candidate-clause-syntax", passageId, "The rewrite introduced a broken clause or doubled article. Recast the complete sentence with its surrounding text."));
@@ -1278,6 +1337,8 @@ export function deterministicDocumentReview(source, candidate, sentenceJoins = [
   }
   if (!sameQuestionStructure(source, candidate) || hasRelocatedUniqueQuestionAnchor(source, candidate)) {
     findings.push(finding("document-speech-act", "", "The assembled candidate changed a source question into a different speech act, or introduced one."));
+  } else if (turnsReportIntoCommand(source, candidate)) {
+    findings.push(finding("document-speech-act", "", "Keep the reported commitment, credited actor and ability. The source describes what happened without directing the reader to act."));
   }
   for (const join of sentenceJoins) {
     const left = candidateById.get(join.left), right = candidateById.get(join.right);
