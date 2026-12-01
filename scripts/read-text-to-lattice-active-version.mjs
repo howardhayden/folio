@@ -217,7 +217,8 @@ async function changeMaintenanceTraffic(target, incumbent, candidate) {
   await transitionMaintenanceTraffic(target, incumbent, candidate, {
     inspect: () => readDeployment({ wranglerPath, configPath }, 8000),
     deploy(split) {
-      const result = spawnSync(resolve(wranglerPath), ["versions", "deploy", ...split, "--yes", "--config", configPath],
+      const result = spawnSync(resolve(wranglerPath), ["versions", "deploy", ...split, "--yes", "--config", configPath,
+        "--durable-objects-code-update-mode", "immediate"],
         { timeout: 120_000, stdio: "inherit" });
       if (result.error || result.status !== 0) fail("traffic change was not confirmed");
     },
