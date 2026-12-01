@@ -16,6 +16,8 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
+For ordinary prose, Text to Lattice can now bring related ideas together across paragraphs. It uses a different reading order only when an independent comparison finds a material benefit and preserves the original meaning. When order carries chronology, voice, a prerequisite or an exception, that relationship takes priority. [Document organization policy](https://github.com/howardhayden/folio/blob/main/docs/lattice-resume-demo-requirements.md#automatic-organization-by-document-purpose).
+
 Independent review of the 692-, 698- and 699-word translations scored them 40/40, 39.5/40, 40/40, respectively. All eight paragraphs and each ending were checked. No broken sentence, repeated proposition or consequential change in meaning was found. Minor changes in scope or specificity remain a reason to read the output alongside the original. [Production Firefox results](https://github.com/howardhayden/folio/pull/308#issuecomment-7277586351).
 
 The long-passage reviewer now compares local wording changes with the complete sentences. An isolated reproduction returned a translation that left a pronoun ambiguous and lost a physical detail. The writer now favors explicit participants, and the reviewer checks whether the rewrite preserves the relationship the source actually states. [Live Firefox follow-up](https://github.com/howardhayden/folio/pull/301).
@@ -87,7 +89,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `6b4afbae63682d185ffe968311e998e0044c00306e05fa7518c6d60b0de5cd97`
+**Qualified source-set SHA-256:** `3b32cc822f5db22b0f88d064938f990e1f6076692f764e575570b31bff4937a0`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -137,7 +139,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `6b4afbae63682d185ffe968311e998e0044c00306e05fa7518c6d60b0de5cd97`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov30-scope-review-source-digests.json) covers all 267 paths. It lists 58 differences and contains file names and hashes.
+The current fingerprint is `3b32cc822f5db22b0f88d064938f990e1f6076692f764e575570b31bff4937a0`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov30-purpose-order-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

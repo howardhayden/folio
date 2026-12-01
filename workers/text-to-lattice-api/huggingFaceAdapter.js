@@ -23,6 +23,7 @@ import {
   analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
   documentCertificationMessages,
+  presentationOrderMessages,
   editableFrameRepairMessages,
   singlePassageDraftMessages,
   repairMessages,
@@ -32,6 +33,7 @@ import {
 import {
   isLatticeWholePhraseRange,
   latticeSentenceEndsAtAbbreviation,
+  LATTICE_PASSAGE_LIMIT,
   LITERAL_BATCH_SPAN_LIMIT,
   MODEL_SOURCE_SPAN_LIMIT,
   PASSAGE_CHARACTER_LIMIT,
@@ -2267,6 +2269,13 @@ function fitReviewPair(first, second) {
   return { groups, schema: closedWireObject(Object.fromEntries(groups.map(g => [g.request.batch.id, g.schema]))) };
 }
 
+function presentationPlanSchema(count) {
+  if (!Number.isSafeInteger(count) || count < 2 || count > LATTICE_PASSAGE_LIMIT) throw new TypeError("Invalid presentation unit count.");
+  return closedWireObject({ paragraphs: { type: "array", minItems: 0, maxItems: count, items: {
+    type: "array", minItems: 1, maxItems: count, items: { type: "integer", minimum: 1, maximum: count },
+  } } });
+}
+
 function fitCertificationRequest(request) {
   const certificateId = request?.certificateId;
   const obligationIds = request?.obligationIds;
@@ -3777,6 +3786,8 @@ export function createHuggingFaceLatticeAdapter({
     budget.used += 1;
     const callOrdinal = budget.used;
     const stage = STAGES[stageName];
+    const orderPlan = stageName === "candidate" && request.scope === "presentation-order";
+    const orderReview = stageName === "certification" && request.scope === "presentation-order";
     const reviewPair = stageName === "verification" ? pair : null;
     const positionAnchors = stageName === "analysis" && isLatticeLongJobCallLimit(providerCallLimit);
     const assessSource = positionAnchors && assessesSource(request);
@@ -3807,7 +3818,7 @@ export function createHuggingFaceLatticeAdapter({
         }
       }
       if (assessmentPart?.nodes) analysisFit = fitPriorRelationCounts(analysisFit, assessmentPart.nodes.counts);
-      if (isLatticeLongJobCallLimit(providerCallLimit)
+      if (!orderPlan && isLatticeLongJobCallLimit(providerCallLimit)
         && (stageName === "candidate" || stageName === "repair")) draftClaims = longDraftClaims(request.analysis);
       if (draftClaims && !outputPassage) repairFrames = pair?.frames
         ?? fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, sourceAssessments);
@@ -3826,7 +3837,10 @@ export function createHuggingFaceLatticeAdapter({
         recoverySchema = assessmentRecoverySchema(analysisSchema, analysisFit);
         if (assessmentPart.scalar) scalarSchema = scalarAssessmentSchema(recoverySchema, analysisFit);
       }
-      const fittedSchema = assessmentPart
+      const certificationSchema = certificationFit ? certificationWireSchemaForFit(certificationFit) : null;
+      const fittedSchema = orderPlan ? presentationPlanSchema(request.sentences.length)
+        : orderReview ? closedWireObject({ ...certificationSchema.properties, better: { type: "boolean" } })
+        : assessmentPart
         ? assessmentPart.nodes ? closedWireObject({ l: analysisSchema.properties.l })
           : scalarSchema ?? recoverySchema
         : outputPassage
@@ -3837,13 +3851,13 @@ export function createHuggingFaceLatticeAdapter({
         : verificationFit
         ? reviewPair?.schema ?? verificationWireSchemaForFit(verificationFit, evidenceFirst)
         : certificationFit
-        ? certificationWireSchemaForFit(certificationFit)
+        ? certificationSchema
         : repairFrames ? frameRepairSchema(repairFrames) : stage.schema;
       const verificationLayout = verificationFit ? reviewPair?.groups[0].layout ?? verificationWireLayoutForSchema(
         fittedSchema, verificationFit,
         isLatticeLongJobCallLimit(providerCallLimit) ? request.analysis : null,
       ) : null;
-      const messageFactory = assessmentPart
+      const messageFactory = orderPlan ? presentationOrderMessages : assessmentPart
         ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms, analysisFit, scalarSchema ? recoverySchema : null)
         : outputPassage
         ? current => singlePassageDraftMessages(current, outputPassage)
@@ -3866,18 +3880,20 @@ export function createHuggingFaceLatticeAdapter({
         useParasailGenerator,
         messages: messagesWithMode(messageFactory, fittedRequest, requestedMode),
         schema: fittedSchema,
-        schemaName: assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : scalarSchema ? "lattice_assessment_citations_v1" : "lattice_assessment_nodes_v2")
+        schemaName: orderPlan ? "lattice_presentation_order_v1" : assessmentPart ? (assessmentPart.nodes ? "lattice_assessment_links_v1" : scalarSchema ? "lattice_assessment_citations_v1" : "lattice_assessment_nodes_v2")
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
           : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
-        responseGuide: assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : scalarSchema ? ASSESSMENT_SCALAR_GUIDE : ASSESSMENT_NODES_GUIDE)
+        responseGuide: orderPlan ? "Return one paragraphs array of arrays of sentence IDs, or an empty array to retain the source order."
+          : orderReview ? "Return the complete c/o/d/k/i certificate and the required boolean better. Judge material improvement separately from fidelity."
+          : assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : scalarSchema ? ASSESSMENT_SCALAR_GUIDE : ASSESSMENT_NODES_GUIDE)
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
           : reviewPair ? PAIRED_VERIFICATION_GUIDE : assessSource ? SOURCE_ASSESSMENT_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
           : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
           : evidenceFirst ? VERIFICATION_ALIGNMENT_GUIDE : stage.responseGuide,
         schemaDescription: assessmentPart ? (assessmentPart.nodes ? "Return the supported links for these fixed meanings." : "Return the document kind and assessed passage meanings.") : stage.schemaDescription,
-        responseFormat: outputPassage || repairFrames ? "json_schema" : stage.responseFormat,
+        responseFormat: orderPlan || outputPassage || repairFrames ? "json_schema" : stage.responseFormat,
         toolName: stage.toolName,
         toolChoice: stage.toolChoice,
         allowStoppedToolContent: stage.allowStoppedToolContent,
@@ -3909,7 +3925,8 @@ export function createHuggingFaceLatticeAdapter({
         presencePenalty: stage.presencePenalty,
         signal: fittedRequest.signal,
         fetchImpl,
-        callTimeoutMs: callTimeoutMs === undefined ? stage.callTimeoutMs : callTimeoutMs,
+        callTimeoutMs: Math.min(callTimeoutMs ?? stage.callTimeoutMs,
+          orderPlan || orderReview ? request.optionalTimeoutMs ?? Infinity : Infinity),
         maximumRequestBytes,
         maximumResponseBytes,
       }, stage);
@@ -3975,6 +3992,10 @@ export function createHuggingFaceLatticeAdapter({
         return reviewPair.groups.map(({ request: group, fit }) => decodeVerificationWire(result[group.batch.id], fit));
       }
       result = decodeVerificationWire(result, verificationFit);
+    } else if (orderReview) {
+      if (!exactKeys(result, ["c", "o", "d", "k", "i", "better"]) || typeof result.better !== "boolean") return {};
+      const { better, ...wire } = result;
+      return { ...decodeCertificationWire(wire, certificationFit), clearerForPurpose: better };
     } else if (stageName === "certification") {
       result = decodeCertificationWire(result, certificationFit);
     } else if (outputPassage) {
@@ -4100,6 +4121,7 @@ export function createHuggingFaceLatticeAdapter({
     generatePair: (first, second) => completePair("candidate", (a, b) => fitDraftPair(a, b, sourceAssessments), first, second),
     verify: (request) => complete("verification", request),
     verifyPair: (first, second) => completePair("verification", fitReviewPair, first, second),
+    planDocumentOrder: request => complete("candidate", { ...request, scope: "presentation-order" }),
     certify: (request) => complete("certification", request),
     repair: (request) => draft("repair", request),
   });

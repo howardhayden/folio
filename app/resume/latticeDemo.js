@@ -39,6 +39,8 @@ import {
   BATCH_PASSAGE_LIMIT,
   BATCH_WORD_TARGET,
   latticeSentenceContinuations,
+  latticePresentationLayout,
+  renderLatticePresentation,
   contextPassagesForBatch,
   graphemeExcerpt,
   LATTICE_EXECUTION_BATCH_LIMIT,
@@ -3799,6 +3801,59 @@ function resultFromState({
   });
 }
 
+async function chooseDocumentOrder(baseline, state, options) {
+  const { adapter, signal, onProgress } = options;
+  if (!["translated", "conformant-for-context"].includes(baseline.status)
+    || state.analyses.some(entry => ["poetic", "dialogue"].includes(entry.analysis.documentKind))) return baseline;
+  const remainingTime = () => options.remainingRequestMs ? Math.floor(options.remainingRequestMs()) - 2_000 : Infinity;
+  try {
+    throwIfAborted(signal);
+    if (typeof adapter.planDocumentOrder !== "function" || typeof adapter.certify !== "function"
+      || !(adapter.completionCapacity?.()?.remaining >= 2)) return baseline;
+    const original = latticePresentationLayout(state.source);
+    const draft = latticePresentationLayout(baseline.text);
+    if (!original || !draft || original.groups.length !== draft.groups.length
+      || original.groups.some((group, index) => group.length !== draft.groups[index].length)
+      || renderLatticePresentation(original, original.groups) !== state.source
+      || renderLatticePresentation(draft, draft.groups) !== baseline.text) return baseline;
+    const planTime = remainingTime();
+    if (!(planTime > 0)) return baseline;
+    progress(onProgress, "planning-certification", 0, 1, "document");
+    const plan = await adapter.planDocumentOrder({
+      source: state.source, groups: draft.groups, sentences: draft.sentences,
+      requestedMode: options.requestedMode ?? "auto", signal, optionalTimeoutMs: planTime,
+    });
+    throwIfAborted(signal);
+    if (!record(plan) || Object.keys(plan).length !== 1 || !Object.hasOwn(plan, "paragraphs")) return baseline;
+    const text = renderLatticePresentation(draft, plan.paragraphs);
+    if (text === null || !materiallyDifferent(baseline.text, text) || !materiallyDifferent(state.source, text)) return baseline;
+    const reorderedSource = renderLatticePresentation(original, plan.paragraphs);
+    if (reorderedSource === null || deterministicDocumentReview(reorderedSource, text).length) return baseline;
+    const reviewTime = remainingTime();
+    if (!(reviewTime > 0) || !(adapter.completionCapacity()?.remaining >= 1)) return baseline;
+    const request = {
+      scope: "presentation-order", certificateId: "certificate:presentation-order",
+      obligationIds: ["document:whole", "order:improves-purpose"], source: state.source,
+      sourceOrderDraft: baseline.text, candidate: text, requestedMode: options.requestedMode ?? "auto",
+      signal, optionalTimeoutMs: reviewTime,
+    };
+    progress(onProgress, "certifying-document", 0, 1, "document");
+    const reply = await adapter.certify(request);
+    throwIfAborted(signal);
+    if (!record(reply)) return baseline;
+    const { clearerForPurpose, ...certificate } = reply;
+    if (clearerForPurpose !== true || !normalizeDocumentCertification(certificate, request).accepted) return baseline;
+    // Passage counts describe wording changes in source units. The additional
+    // document certificate covers the change of placement in this exact text.
+    return Object.freeze({ ...baseline, status: "translated", text });
+  } catch {
+    // The source-order document already cleared its own checks. Cancellation
+    // still belongs to the original request, including qualification expiry.
+    throwIfAborted(signal);
+    return baseline;
+  }
+}
+
 function adapterContract(adapter) {
   protocol(record(adapter), "Text to Lattice requires a model adapter.");
   for (const stage of ["analyze", "generate", "verify", "repair"]) {
@@ -3890,7 +3945,9 @@ export async function executeLatticePlan(preflight, options) {
     structuralSelectionReached: false, structuralReasons: new Set(),
     reanalysisOverrides: new WeakMap(), regenerationOverrides: new WeakMap(),
   };
-  const terminalResult = (state) => resultFromState({ ...state, onCandidateWithheldDiagnostic, pipelineObservation });
+  const terminalResult = state => chooseDocumentOrder(
+    resultFromState({ ...state, onCandidateWithheldDiagnostic, pipelineObservation }), state, options,
+  );
   const clarificationAnswers = clarificationAnswersPayload(options.clarificationAnswers);
   if (!allowClarification && clarificationAnswers.length > 0) {
     throw new TypeError("Text to Lattice cannot accept clarification answers when clarification is disabled.");

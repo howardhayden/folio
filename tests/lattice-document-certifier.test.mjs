@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { latticePresentationLayout, renderLatticePresentation } from "../app/resume/lattice/segments.js";
 import { runTextToLattice } from "../app/resume/latticeDemo.js";
 import {
   documentCertificationMessages,
@@ -885,4 +886,69 @@ test("a stale incoming link after committed re-atomization blocks flat certifica
   assert.equal(result.text, null);
   assert.equal(adapter.calls.certify, 0);
   assertCandidateWithheld(result);
+});
+
+test("complete ideas can move across source paragraphs only on a better independently certified reading order", async () => {
+  const source = "Readers check amber. Readers check bronze.\n\nReaders check cedar. Readers check denim.";
+  const baseline = source.replaceAll("check", "inspect");
+  const organized = "Readers inspect bronze. Readers inspect denim.\n\nReaders inspect amber. Readers inspect cedar.";
+  const order = [[2, 4], [1, 3]];
+  async function run({ plan = { paragraphs: order }, better = true, fails = {}, remaining = 6, remainingTime = 40000, cancel = false } = {}) {
+    const controller = new AbortController();
+    const events = [];
+    const adapter = adapterFor({
+      completionCapacity: () => ({ remaining, used: 8, limit: remaining + 8 }),
+      generate(request) {
+        const result = rawCandidate(request);
+        result.passages.forEach((p, i) => { p.text = request.batch.passages[i].text.replace("check", "inspect"); });
+        return result;
+      },
+      certify(request) {
+        if (request.scope !== "presentation-order") return rawCertification(request);
+        events.push("review");
+        assert.equal(request.source, source);
+        assert.equal(request.sourceOrderDraft, baseline);
+        assert.equal(request.candidate, organized);
+        assert.equal(request.optionalTimeoutMs, remainingTime - 2000);
+        return { ...rawCertification(request, { checks: fails }), clearerForPurpose: better };
+      },
+    });
+    adapter.planDocumentOrder = async request => {
+      events.push("plan");
+      assert.deepEqual(request.groups, [[1, 2], [3, 4]]);
+      if (cancel) controller.abort(new Error("reader cancelled"));
+      if (plan instanceof Error) throw plan;
+      return plan;
+    };
+    const result = await runTextToLattice(source, { adapter, signal: controller.signal, remainingRequestMs: () => remainingTime });
+    return [result.text, events];
+  }
+  assert.deepEqual(await run(), [organized, ["plan", "review"]]);
+  for (const options of [{ better: false }, { fails: { boundaryFidelity: false } }, { fails: { chronology: false } }]) {
+    assert.deepEqual(await run(options), [baseline, ["plan", "review"]]);
+  }
+  for (const plan of [{ paragraphs: [] }, { paragraphs: [[1, 2], [3, 4]] }, { paragraphs: [[1, 1, 3, 4]] },
+    { paragraphs: [[1, 2]] }, { paragraphs: [[2, 1, 3, 9]] }, { paragraphs: order, text: "unexpected" }, Error("provider unavailable")]) {
+    assert.deepEqual(await run({ plan }), [baseline, ["plan"]]);
+  }
+  assert.deepEqual(await run({ remainingTime: 1400 }), [baseline, []]);
+  await assert.rejects(run({ cancel: true }), { name: "AbortError" });
+});
+
+test("order planning preserves complete sentences and the exact spacing of eligible prose", () => {
+  const text = "A long clause " + "continues ".repeat(49) + "here. Another sentence follows.\r\n\r\nThis sentence closes.";
+  const layout = latticePresentationLayout(text);
+  assert.equal(layout.sentences.length, 3);
+  assert.equal(renderLatticePresentation(layout, layout.groups), text);
+  assert.ok(renderLatticePresentation(layout, [[2], [1, 3]]).includes(layout.sentences[0]));
+  for (const groups of [[[1], []], [[1, "2", 3]], [[0, 2, 3]], [[1, 2], [3, 3]], [[1, 2, 3, 4]]]) {
+    assert.equal(renderLatticePresentation(layout, groups), null);
+  }
+  const quoted = 'At the desk, “See you later!” Dr. Silva said. They left.';
+  const quotedLayout = latticePresentationLayout(quoted + "\n\nA new morning began.");
+  assert.deepEqual(quotedLayout.sentences, [quoted, "A new morning began."]);
+  for (const fixed of ["Notes\nCheck the form.", "1. Read it.\n2. File it.", "## Open.\n\nShut.", "– Open.\n– Shut.", "▪ Open.\n▪ Shut.",
+    "Read \u2066this\u2069. File it.", "Read \x60name.x\x60. File it.", "A stanza\nends here."]) {
+    assert.equal(latticePresentationLayout(fixed), null);
+  }
 });

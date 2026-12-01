@@ -153,9 +153,9 @@ export const latticeReadingGuide = {
     },
     {
       id: "service-path", subject: "text-to-lattice-api", title: "Separate drafting from acceptance",
-      observation: "Qwen analyzes the source and proposes wording. Server code checks protected details such as quantities, URLs and quoted dialogue. Llama compares the passage and candidate for changes in meaning. When the document needs certification, the service checks the assembled text as a whole.",
+      observation: "Qwen analyzes the source and proposes wording. Server code checks protected details such as quantities, URLs and quoted dialogue. Llama compares the passage and candidate for changes in meaning. For ordinary prose, the service can also regroup complete sentences across paragraphs. Llama compares the proposed reading order with the original and the checked draft. The reader sees the new order only when it preserves meaning and better serves the document’s purpose.",
       kind: "implementation",
-      sources: [{ label: "Final result and response-size checks", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1115-L1128" }, { label: "Checks on protected details", url: serviceSource + "app/resume/lattice/validators.js#L661-L845" }, { label: "Document certification decision", url: serviceSource + "app/resume/latticeDemo.js#L2454-L2482" }, { label: "Service blueprint, review and classification", url: documentationRoot + "text-to-lattice-service-blueprint.html#bp-07" }],
+      sources: [{ label: "Document organization and its independent check", url: "https://github.com/howardhayden/folio/blob/main/docs/lattice-resume-demo-requirements.md#automatic-organization-by-document-purpose" }, { label: "Final result and response-size checks", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1115-L1128" }, { label: "Checks on protected details", url: serviceSource + "app/resume/lattice/validators.js#L661-L845" }, { label: "Document certification decision", url: serviceSource + "app/resume/latticeDemo.js#L2454-L2482" }, { label: "Service blueprint, review and classification", url: documentationRoot + "text-to-lattice-service-blueprint.html#bp-07" }],
     },
     {
       id: "repair-and-outcomes", subject: "text-to-lattice-api", title: "A copied draft and an accepted original have different outcomes",

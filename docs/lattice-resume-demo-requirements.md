@@ -1,3 +1,9 @@
+## Automatic organization by document purpose
+
+The owner selected automatic document-level organization on November 30, 2026. After the source-order draft qualifies, the generator may propose a reading order for complete units of ordinary prose. The host can regroup them across paragraphs. It preserves every unit exactly once and keeps protected layouts intact. The result requires an independent comparison of the full original, the qualified draft and the proposed arrangement. A change of purpose, chronological meaning, attribution, suspense, a prerequisite or an exception disqualifies the move. The reviewer must also affirm that the new order materially serves the document better.
+
+A tie, unsuitable structure, insufficient time or call capacity, or failed optional check returns the already-qualified draft. Existing passage metrics count changes to wording. Changes to document order are certified separately. The planner and the comparison use at most two remaining provider calls and the same recipients and processing terms.
+
 ## G06 standard generation on November 23, 2026
 
 The service check in run 652 received upstream HTTP 400 on the first Qwen analysis call. Neither browser submitted text. Restoration 653 verified the held API at 00:12:42 UTC and the held page at 00:13:49 UTC. Hugging Face subsequently listed DeepInfra as the sole route for the exact Qwen model. The source selects this previously approved standard generator and retains CoreWeave for review and certification. Parasail and Venice remain manual backup choices. [Run 652](https://github.com/howardhayden/folio/actions/runs/45086793680) · [Restoration 653](https://github.com/howardhayden/folio/actions/runs/45087358424)
