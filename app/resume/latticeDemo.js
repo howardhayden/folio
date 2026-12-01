@@ -82,6 +82,7 @@ import {
 import {
   deterministicBatchReview,
   deterministicPassageReview,
+  latticeEditorialTargets,
   containsLatticeBoundaryWord,
   latticeBoundaryChoiceCost,
   relocatedLatticeBoundaryWords,
@@ -531,7 +532,7 @@ async function normalizeAnalysis(
   revisionId,
   sourceFingerprint,
   committedProvenance = [],
-  { allowClarification = true, analysisAtomLimit = LATTICE_BATCH_ATOM_LIMIT, signal, observeRetentionDowngrade = false, initialAnalysis = false } = {},
+  { allowClarification = true, analysisAtomLimit = LATTICE_BATCH_ATOM_LIMIT, signal, observeRetentionDowngrade = false, initialAnalysis = false, editorialTargets } = {},
 ) {
   protocol(typeof revisionId === "string" && ANALYSIS_REVISION_ID_PATTERN.test(revisionId),
     "The host supplied an invalid atomization revision.");
@@ -716,6 +717,7 @@ async function normalizeAnalysis(
         evidence: resolved.evidence,
       });
     });
+    const editorialTarget = editorialTargets?.get(source.id);
     let disposition = rawPassage.disposition;
     let passageRetentionDowngraded = false;
     let retainedCriteria = conformanceCriteria;
@@ -730,7 +732,7 @@ async function normalizeAnalysis(
         && requiredCriteria.every((criterion) => assertedCriteria.has(criterion));
       const assertedEvidence = new Set(conformanceAssertions.flatMap(({ evidenceSpanIds }) => evidenceSpanIds));
       const completeAssertionEvidence = hasCompleteSpanCoverage([...assertedEvidence], spansByPassage.get(source.id));
-      if (!completeCriteria || conformanceCriteria.length !== requiredCriteria.length || !completeEvidence
+      if (editorialTarget || !completeCriteria || conformanceCriteria.length !== requiredCriteria.length || !completeEvidence
         || !completeAssertions || !completeAssertionEvidence) {
         disposition = "rewrite";
         retentionDowngraded = true;
@@ -748,6 +750,7 @@ async function normalizeAnalysis(
       discourseFunction: stringValue(rawPassage.discourseFunction, `Discourse function in ${source.id}`, { maximum: 300 }),
       layer: rawPassage.layer,
       disposition,
+      ...(editorialTarget ? { editorialTarget } : {}),
       rationale: stringValue(rawPassage.rationale, `Layer rationale in ${source.id}`, { maximum: 600 }),
       atoms: Object.freeze(atoms),
       ambiguityAtomIds,
@@ -3967,6 +3970,7 @@ export async function executeLatticePlan(preflight, options) {
     && requestedMode === "auto" && passages.length > 1
     && wordCount < LATTICE_LONG_JOB_POLICY.minimumWords;
   let sentenceJoins = extended ? latticeSentenceContinuations(source, passages) : [];
+  let editorialTargets = latticeEditorialTargets(source, passages);
   const pendingBatches = [...batches];
   const adaptivelySplitAnalysisBatches = new WeakSet();
   const analysisAtomPlans = new WeakMap();
@@ -4061,7 +4065,7 @@ export async function executeLatticePlan(preflight, options) {
           sourceFingerprint,
           clarificationDocumentProvenance,
           { allowClarification, analysisAtomLimit: analysisAtomPlan.analysisAtomLimit, signal, initialAnalysis: true,
-            observeRetentionDowngrade: pipelineObservation !== null },
+            observeRetentionDowngrade: pipelineObservation !== null, editorialTargets },
         ),
         signal,
       });
@@ -4089,7 +4093,7 @@ export async function executeLatticePlan(preflight, options) {
       }
       if (retryableAnalysisFailure(error)) {
         const sourcePassage = batch.passages[0];
-        const children = splitLatticePassage(sourcePassage);
+        const children = splitLatticePassage(sourcePassage, editorialTargets.get(sourcePassage.id));
         const withinPassageLimit = children && passages.length + 1 <= LATTICE_PASSAGE_LIMIT;
         const withinBatchLimit = analyses.length + pendingBatches.length + 2 <= LATTICE_EXECUTION_BATCH_LIMIT;
         if (withinPassageLimit && withinBatchLimit) {
@@ -4114,6 +4118,7 @@ export async function executeLatticePlan(preflight, options) {
               analysisAtomPlan.analysisAtomLimit,
             );
           }
+          editorialTargets = latticeEditorialTargets(source, passages);
           if (extended) sentenceJoins = latticeSentenceContinuations(source, passages);
           analysisAtomPlans.set(left, leftPlan);
           analysisAtomPlans.set(right, rightPlan);
@@ -4645,7 +4650,7 @@ export async function executeLatticePlan(preflight, options) {
             analysisRevisionId,
             sourceFingerprint,
             clarificationDocumentProvenance,
-            { allowClarification: false, analysisAtomLimit: entry.analysisAtomLimit, signal },
+            { allowClarification: false, analysisAtomLimit: entry.analysisAtomLimit, signal, editorialTargets },
           ),
           signal,
         });
