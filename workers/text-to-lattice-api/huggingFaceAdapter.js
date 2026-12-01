@@ -22,7 +22,7 @@ import {
   VERIFICATION_SCHEMA,
   analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
-  documentCertificationMessages, documentJudgmentComparisons, documentEvidenceComparisons, LATTICE_INFERENCE_READINGS, LATTICE_OBJECTION_RELATIONS,
+  documentCertificationMessages, documentJudgmentComparisons, documentEvidenceComparisons, changedEditorialCommitment, editorialEditWindow, LATTICE_INFERENCE_READINGS, LATTICE_OBJECTION_RELATIONS,
   presentationOrderMessages,
   editableFrameRepairMessages,
   singlePassageDraftMessages,
@@ -889,9 +889,15 @@ function writableSentenceSlot(text, citedSpans = []) {
     const score = citedSpans.reduce((sum, span) => sum
       + Math.max(0, Math.min(span.end, end) - Math.max(span.start, start)) / (span.end - span.start), 0);
     if ((citedSpans.length && !score) || score < bestScore
-      || (score === bestScore && selected && selected.editable.length >= editable.length)) continue;
+      || (score === bestScore && selected && selected.sentenceLength >= editable.length)) continue;
     bestScore = score;
-    selected = { before: text.slice(0, start), editable, after: text.slice(start + editable.length) };
+    const window = editorialEditWindow(editable);
+    const keepClause = window && (!citedSpans.length || citedSpans.some(span =>
+      span.start < start + window[1] && span.end > start + window[0]));
+    const left = keepClause ? start + window[0] : start;
+    const right = keepClause ? start + window[1] : end;
+    selected = { before: text.slice(0, left), editable: text.slice(left, right), after: text.slice(right),
+      claimClause: Boolean(keepClause), sentenceLength: editable.length };
   }
   return selected;
 }
@@ -957,12 +963,13 @@ function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessment
     const sourceAssessment = initial && !retained && plain ? sourceAssessments?.get(source) : null;
     const citedSpans = sourceAssessment && sourceAssessment.revision === request.analysis.revisionId
       ? sourceAssessment.spans : [];
-    const sentence = includeWholeDrafts && initial && !retained && plain && phraseDraft
+    const writable = includeWholeDrafts && initial && !retained && plain && phraseDraft
       ? writableSentenceSlot(source.text, citedSpans) : null;
-    if (sentence) slot = sentence;
+    if (writable) slot = writable;
+    const sentence = writable && !writable.claimClause;
     const compactCopyEdit = copyRepair && plain && countLatticeWords(source.text) <= 32;
-    const compactEdit = !sentence && !completeRepair && includeWholeDrafts && ids.length >= 3 && (initial || reviewed || compactCopyEdit) && !retained
-      && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot));
+    const compactEdit = writable?.claimClause || (!sentence && !completeRepair && includeWholeDrafts && ids.length >= 3
+      && (initial || reviewed || compactCopyEdit) && !retained && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot)));
     const proseEdit = !completeRepair && includeWholeDrafts && !retained && !slot && plain && !compactEdit
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
         || (missing?.length && plan.atoms.some(atom => missing.includes(atom.id))));
@@ -1215,7 +1222,8 @@ function expandFrameRepair(result, frames, previous) {
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
         // A threshold change is a draft preference only. The complete
         // contextual comparison belongs to the independently fitted certificate.
-        const cost = (boundaryChoiceCost?.(id, candidate.text) ?? 0) * 2
+        const cost = (boundaryChoiceCost?.(id, candidate.text) ?? 0) * 4
+          + (changedEditorialCommitment(source.text, candidate.text) ? 2 : 0)
           + Number(documentEvidenceComparisons(source.text, candidate.text).length > 0);
         if (rememberAlternatives) eligible.push(candidate);
         if (cost < bestCost) { replacements.set(id, candidate); bestCost = cost; }
@@ -2320,7 +2328,8 @@ function fitCertificationRequest(request) {
   if (maximalWire.length > LATTICE_CERTIFICATION_WIRE_CHARACTER_LIMIT) {
     throw new TypeError("The Lattice provider received oversized certification identifiers.");
   }
-  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations, inferences });
+  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations, inferences,
+    changedCommitment: changedEditorialCommitment(request.source, request.candidate) });
 }
 
 function certificationWireSchemaForFit(fit) {
@@ -2936,13 +2945,15 @@ function decodeCertificationWire(value, fit) {
     before !== after || before === "unresolved" || relation === "unresolved"
     || (relation === "same-objection" && before !== "none" && before !== "proof"));
   const lostJudgment = decision === "accept" && value.k.every(Boolean) && issues.length === 0
-    && (changedInference || fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
+    && (fit.changedCommitment || changedInference || fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
       || fit.citations.some(({ family, candidateWords }, index) => {
         const cited = value.j[index];
         return cited === "changed-or-missing" || (cited !== "unlisted-equivalent" && candidateWords.get(cited) !== family);
       }));
-  if (lostJudgment) issues.push({ id: changedInference ? "evidentiary-strength" : "evaluative-scope", check: "semanticFidelity",
-    message: changedInference ? "The independent comparison did not confirm the same evidentiary commitment in context."
+  if (lostJudgment) issues.push({ id: fit.changedCommitment ?? (changedInference ? "evidentiary-strength" : "evaluative-scope"), check: "semanticFidelity",
+    message: fit.changedCommitment === "inferential-confidence" ? "The revision changes how firmly the author commits to the same conclusion."
+      : fit.changedCommitment === "evaluated-treatment" ? "The revision changes the conduct being judged toward the same person or subject."
+      : changedInference ? "The independent comparison did not confirm the same evidentiary commitment in context."
       : "The independent comparison did not confirm the original evaluative predicate in the revised claim." });
   return {
     certificateId: value.c,

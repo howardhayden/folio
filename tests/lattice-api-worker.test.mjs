@@ -2692,6 +2692,62 @@ test("certification compares the evidentiary standard for the same exhibit and c
   }
 });
 
+test("document certification preserves confidence and the action under judgment", async () => {
+  const direct = "The two roots sit below the axis, where they can only be negative integers.";
+  const tentative = "The two roots sit below the axis, suggesting they can only be negative integers.";
+  const treatment = "It was inappropriate to deride the technician who performed the calibration.";
+  const dismissal = treatment.replace("deride", "disregard");
+  const cases = [
+    [direct, tentative, "inferential-confidence"],
+    [tentative, direct, "inferential-confidence"],
+    [direct, direct.replace("sit below", "lie beneath"), null],
+    [tentative, tentative.replace("sit below", "lie beneath"), null],
+    [treatment, dismissal, "evaluated-treatment"],
+    [treatment, treatment.replace("deride", "mock"), null],
+    [dismissal, dismissal.replace("disregard", "dismiss"), null],
+    [treatment, dismissal.replace("the technician", "the estimate"), null],
+    [treatment + " " + dismissal, dismissal, null],
+    [direct, tentative.replace("negative integers", "imaginary numbers"), null],
+  ];
+  for (const [source, candidate, witness] of cases) {
+    const request = { certificateId: "certificate:commitment", obligationIds: ["document:whole"], source, candidate };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async () =>
+      successfulProviderResponse(acceptingCertificationWire(request.certificateId, request.obligationIds)) });
+    const result = await adapter.certify(request);
+    assert.equal(result.checks.semanticFidelity, witness === null);
+    assert.deepEqual(result.issues.map(issue => issue.id), witness ? [witness] : []);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a long prose edit can leave a governing clause in its original context", async () => {
+  for (const row of [
+    ["The two roots sit below the axis", ", where they can only be negative integers.", "", "sit below", "lie beneath"],
+    ["performed the calibration", ".", "It was inappropriate to deride the technician who ", "performed", "carried out"],
+  ]) {
+    const [editable, after, before, from, to] = row;
+    const text = before + editable + after;
+    const base = minimalVerificationRequest(text);
+    const source = { ...base.batch.passages[0], text };
+    const batch = { ...base.batch, passages: [source] };
+    const atom = base.analysis.passages[0].atoms[0];
+    const plan = { ...base.analysis.passages[0], atoms: [atom, { ...atom, id: "a2" }] };
+    const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch),
+      analysis: { ...base.analysis, passages: [plan] }, candidate: undefined };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const payload = inertModelPayload(JSON.parse(init.body));
+      assert.deepEqual(payload.compactEdits, [source.id]);
+      assert.deepEqual(payload.frames[0].slice(2, 5), [before, editable, after]);
+      return successfulProviderResponse({ [source.id]: { from, options: [
+        { wording: to, coverage: "11" }, { wording: from, coverage: "11" },
+      ] } });
+    } });
+    const draft = await adapter.generate(request);
+    assert.equal(draft.passages[0].text, before + editable.replace(from, to) + after);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
   const base = minimalVerificationRequest();
   const names = ["operative", "experiential", "interpretive", "mixed", "accessibility"];
