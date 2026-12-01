@@ -3015,6 +3015,7 @@ function decodeCertificationWire(value, fit) {
       }));
   if (lostJudgment) issues.push({ id: changedCommitment ?? (changedInference ? "evidentiary-strength" : "evaluative-scope"), check: "semanticFidelity",
     message: changedCommitment === "inferential-confidence" ? "The revision changes how firmly the author commits to the same conclusion."
+      : changedCommitment === "placement-method" ? "Use the source's physical action. The revision adds a means of securing the object that the source does not establish for this event."
       : changedCommitment === "evaluated-treatment" ? "The revision changes the conduct being judged toward the same person or subject."
       : changedInference ? "The independent comparison did not confirm the same evidentiary commitment in context."
       : "The independent comparison did not confirm the original evaluative predicate in the revised claim." });

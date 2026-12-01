@@ -2796,6 +2796,59 @@ test("document certification preserves confidence and the action under judgment"
   }
 });
 
+test("a specified securing method needs support for the same placement", async () => {
+  const source = "The courier could put the voucher in the pouch.";
+  const sealed = "The courier could seal the voucher in the pouch.";
+  const procedure = "For this transfer the pouch is routinely resealed after the voucher goes inside.";
+  const rows = [
+    [source, sealed, "same-frame", false],
+    [source, sealed, "unresolved", false],
+    ["The cook could move it onto the shelf. The decision left them to guess its purpose.",
+      "The cook could fasten it on the shelf. The decision left them to guess its purpose.", "same-frame", false],
+    [source, sealed.replace("seal", "place"), null, true],
+    [source, sealed.replace("pouch", "folder"), null, true],
+    [sealed, sealed.replace("could", "could also"), null, true],
+    [source + " " + procedure, sealed + " " + procedure, "preserved-S1", true],
+    ["They could place the sign on the mast. For that placement they could rivet the sign to the mast.",
+      "They could fasten the sign on the mast with rivets.", "preserved-S1", true],
+    ["The rigger would place the sensor on the beam. For it to stay there, she would drive copper nails through both feet.",
+      "The rigger would fasten the sensor on the beam by driving copper nails through both feet.", "preserved-S1", true],
+    [source + " The voucher and pouch could be heat-bonded during the transfer.",
+      sealed + " The voucher and pouch could be heat-bonded during the transfer.", "preserved-S1", true],
+    [source + " The driver sealed a damaged tire.", sealed + " The driver sealed a damaged tire.", "same-frame", false],
+    [source + " No one sealed this pouch.", sealed + " No one sealed this pouch.", "same-frame", false],
+    [source + " The pouch might instead be sealed.", sealed + " The pouch might instead be sealed.", "same-frame", false],
+    [source + " The evening closing time changed.", sealed + " The evening closing time changed.", "same-frame", false],
+    [source + " The courier could move a second voucher in the drawer.",
+      "The courier could move a second voucher in the drawer. " + sealed, "same-frame", false],
+  ];
+  for (const [original, revision, frame, passes] of rows) {
+    const request = { certificateId: "certificate:operation", obligationIds: ["document:whole"], source: original, candidate: revision };
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const schema = body.tools?.[0]?.function.parameters ?? body.response_format?.json_schema.schema;
+      assert.equal(schema.required.includes("r"), frame !== null);
+      if (frame) {
+        const choices = schema.properties.r.items.enum;
+        assert.ok(choices.includes(frame));
+        assert.ok(choices.every(choice => ["same-frame", "unresolved"].includes(choice) || /^preserved-S\d+$/u.test(choice)));
+        if (original === source || original.includes("closing time") || original.startsWith("The cook")) assert.deepEqual(choices, ["same-frame", "unresolved"]);
+      }
+      return successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
+        ...(frame ? { r: [frame] } : {}) });
+    } });
+    const result = await adapter.certify(request);
+    assert.equal(result.decision, passes ? "accept" : "reject");
+    assert.equal(result.checks.semanticFidelity, passes);
+    assert.deepEqual(result.issues.map(issue => issue.id), passes ? [] : ["placement-method"]);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+  const hypothetical = "It would be easy to count the tokens and put them in the tray.";
+  const window = editorialEditWindow(hypothetical);
+  assert.equal(hypothetical.slice(...window), "It would be easy");
+  assert.equal(editorialEditWindow("It would be easy to count the tokens."), null);
+});
+
 test("a contextual commitment comparison requires one closed answer per proposed match", async () => {
   const source = "It was unreasonable to deride the coach who filmed the practice.";
   const candidate = "It was inappropriate to dismiss the coach who recorded the practice.";

@@ -16,7 +16,8 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
-The 696-word Firefox rewrite on release 914 preserved all 40 content criteria and passed all five checks for repetition and physical detail. Review found a separate grammar error where two noun phrases ran together. This release checks the attachment in the complete sentence. [Previous live review](https://github.com/howardhayden/folio/pull/315#issuecomment-7316805098) · [Current release and Firefox result](https://github.com/howardhayden/folio/pull/316).
+The 696-word rewrite on release 918 passed all 45 content and repetition checks in regular Firefox. The grammar error was gone. Independent review found one added physical procedure. This release requires source evidence for that change. [Previous live review](https://github.com/howardhayden/folio/pull/316#issuecomment-7318413566) · [Current release and Firefox result](https://github.com/howardhayden/folio/pull/317).
+
 
 
 For short automatic multipart requests, the reviewer must account for each meaning unit, including a sentence reviewed on its own. The service preserves exact wording when every passage in a group qualifies for retention. When a requested rewrite still copies the source, it targets the copied sentences and submits the revised group for fresh review. It reuses the existing meaning graph only when the reviewer accounted for every unit and copied wording is the sole defect. The planner identifies the document type by name and groups the actions and deadlines in practical notices before unrelated background. A live Firefox check previously demonstrated cross-paragraph ordering and also exposed the earlier withholding behavior. [Production observations](https://github.com/howardhayden/folio/pull/310#issuecomment-7299312953).
@@ -94,7 +95,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `ba72d5e914c6ae288c928a0296e73369ce1e94337e86757c442f4375264a673c`
+**Qualified source-set SHA-256:** `e694f3336e2e8b66f69871c7eb9f8537d0b614896abfd364e4e37496894d6ff9`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -144,7 +145,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `ba72d5e914c6ae288c928a0296e73369ce1e94337e86757c442f4375264a673c`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-relative-modifiers-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
+The current fingerprint is `e694f3336e2e8b66f69871c7eb9f8537d0b614896abfd364e4e37496894d6ff9`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-placement-method-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
