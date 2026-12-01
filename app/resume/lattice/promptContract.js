@@ -1629,7 +1629,8 @@ const EXCLUSIVE_CONCLUSION = /\b(it|this|that|they|he|she)\s+(?:could|can)\s+onl
 
 function editorialCommitments(text) {
   const entries = [];
-  for (const [sentence] of text.matchAll(/[^.!?。！？\n]+/gu)) {
+  for (const segment of text.matchAll(/[^.!?。！？\n]+/gu)) {
+    const sentence = segment[0];
     for (const match of sentence.matchAll(EXCLUSIVE_CONCLUSION)) {
       const lead = sentence.slice(0, match.index);
       const qualified = QUALIFIED_LEAD.exec(lead);
@@ -1637,10 +1638,10 @@ function editorialCommitments(text) {
       if (!qualified && (ATTRIBUTED_OR_CONDITIONAL.test(lead) || !/(?:^|[,;:]\s*(?:(?:where|when|in which|so|and)\s+)?)\s*$/iu.test(lead))) continue;
       const content = match[2].trim().toLowerCase().replace(/\s+/gu, " ");
       if (!content || /\b(?:if|unless|or|whether)\b/iu.test(content)) continue;
-      const premise = qualified ? lead.slice(0, qualified.index)
-        : lead.replace(/[,;:]\s*(?:(?:where|when|in which|so|and)\s+)?$/iu, "");
-      entries.push({ key: "conclusion:" + match[1].toLowerCase() + " " + content,
-        reference: content, context: premise, value: qualified ? "suggested" : "asserted", kind: "inferential-confidence" });
+      const cue = qualified ?? /\b(?:where|when|in which|so|and)\s+$/iu.exec(lead);
+      entries.push({ key: "conclusion:" + match[1].toLowerCase() + " " + content, reference: content,
+        start: segment.index + (cue?.index ?? match.index), end: segment.index + match.index,
+        sentence: sentence.trim(), value: qualified ? "suggested" : "asserted", kind: "inferential-confidence" });
     }
     for (const match of sentence.matchAll(JUDGED_ACTION)) {
       const after = sentence.slice(match.index + match[0].length);
@@ -1648,9 +1649,9 @@ function editorialCommitments(text) {
       if (!/^(?:(?:the|a|an|this|that|our|their|my|his|her)\s+(?:[\p{L}'’-]+\s+){0,3}[\p{L}'’-]+|him|her|them|us|me|you)$/iu.test(target)
         || /\b(?:and|or|instead|rather)\b/iu.test(target)) continue;
       const reference = target.toLowerCase().replace(/\s+/gu, " ");
-      const qualifier = after.slice(target.length).match(/^\s+((?:who|whom|whose|which|that)\b[^,;:]*)/iu)?.[1] ?? "";
-      entries.push({ key: "treatment:" + reference, reference, context: qualifier,
-        value: DERISION.test(match[1]) ? "derision" : "dismissal", kind: "evaluated-treatment" });
+      const end = segment.index + match.index + match[0].trimEnd().length;
+      entries.push({ key: "treatment:" + reference, reference, start: end - match[1].length, end,
+        sentence: sentence.trim(), value: DERISION.test(match[1]) ? "derision" : "dismissal", kind: "evaluated-treatment" });
     }
   }
   return entries;
@@ -1684,35 +1685,75 @@ function commitmentWords(text) {
   return text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 }
 
-function sameCommitmentContext(before, after) {
-  const left = commitmentWords(before.context), right = commitmentWords(after.context);
-  if (!left.length || !right.length) {
-    return before.kind === "evaluated-treatment" && !left.length && !right.length
-      && commitmentWords(before.reference).length > 1;
+// A contextual exception must point to another statement in the document.
+// The matched clause cannot serve as evidence for its own exemption.
+const CONFIDENCE_CONTEXT = /\b(?:certain(?:ly|ty)?|uncertain(?:ty)?|conclusiv\w*|confirm\w*|prov(?:e[sd]?|en|ing)|establish\w*|demonstrat\w*|doubt\w*|suggest\w*|suspect\w*|tentative\w*|possib\w*|seem\w*|apparently|perhaps|only|must|merely)\b/iu;
+const TREATMENT_CONTEXT = /\b(?:ridicul\w*|mock\w*|deri[ds]\w*|scorn\w*|taunt\w*|belittl\w*|scoff\w*|laugh\w*|make fun of|dismiss\w*|disregard\w*|brush\w* aside|writ\w* off|ignor\w*|fair|unfair|justif\w*|unjustif\w*)\b/iu;
+
+function commitmentContext(text, entry, commitments, soughtReading) {
+  const cue = entry.kind === "inferential-confidence" ? CONFIDENCE_CONTEXT : TREATMENT_CONTEXT;
+  const rows = [];
+  const clauses = [...text.matchAll(/[^,;:.!?。！？\n]+/gu)];
+  const focus = clauses.findIndex(clause => clause.index <= entry.start && entry.start < clause.index + clause[0].length);
+  for (const [index, clause] of clauses.entries()) {
+    if (index === focus) continue;
+    const words = clause[0].trim();
+    if (words.length > 250 || countLatticeWords(words) < 3) continue;
+    const namedCue = cue.test(words);
+    const separator = text.slice(clause.index + clause[0].length, clauses[index + 1]?.index);
+    // The immediate premise of a comma-linked inference belongs to the
+    // highlighted claim. A separate statement can supply other wording.
+    if (index === focus - 1 && /^,\s*$/u.test(separator) && !namedCue) continue;
+    const explicit = commitments.find(row => row.kind === entry.kind
+      && row.start >= clause.index && row.start < clause.index + clause[0].length);
+    if (explicit && explicit.value !== soughtReading) continue;
+    rows.push({ words, namedCue, distance: Math.abs(clause.index - entry.start) });
   }
-  if (left.join(" ") === right.join(" ")) return true;
-  // Preserve both ends of the local reference when intervening diction changes.
-  // In particular, a pronoun alone cannot identify the holder of an inference.
-  return left.length >= 5 && right.length >= 5 && left[0] === right[0] && left[1] === right[1]
-    && left.at(-2) === right.at(-2) && left.at(-1) === right.at(-1);
+  // Rank corroborating language, but also admit nearby statements worded
+  // differently. Limit supplementary citations, never the check itself.
+  return rows.sort((a, b) => Number(b.namedCue) - Number(a.namedCue) || a.distance - b.distance)
+    .slice(0, 3).map(row => row.words);
 }
 
-export function changedEditorialCommitment(source, candidate) {
-  if (typeof source !== "string" || typeof candidate !== "string" || source === candidate) return null;
+function commitmentChoices(sourceContext, candidateContext) {
+  const options = ["same-frame", "unresolved"];
+  sourceContext.forEach((_, s) => {
+    options.push(`preserved-S${s + 1}`);
+    candidateContext.forEach((_, c) => options.push(`different-S${s + 1}-C${c + 1}`));
+  });
+  candidateContext.forEach((_, c) => options.push(`preserved-C${c + 1}`));
+  return options;
+}
+
+export function documentCommitmentComparisons(source, candidate) {
+  if (typeof source !== "string" || typeof candidate !== "string" || source === candidate) return [];
   const before = editorialCommitments(source);
-  if (!before.length) return null;
+  if (!before.length) return [];
   const after = editorialCommitments(candidate);
-  if (!after.length) return null;
+  if (!after.length) return [];
   const documents = [source, candidate].map(text => " " + commitmentWords(text).join(" ") + " ");
+  const comparisons = [];
   for (const entry of before) {
     const other = after.find(row => row.key === entry.key);
-    if (!other || entry.value === other.value || !sameCommitmentContext(entry, other)) continue;
-    // An alternative syntax can refer to the same exhibit or person without
-    // matching the pattern above. Count references in the complete texts.
+    if (!other || entry.value === other.value) continue;
+    // A different syntax can name the same subject without matching the
+    // earlier grammar. Offer only references unique in both complete texts.
     const needle = " " + commitmentWords(entry.reference).join(" ") + " ";
-    if (documents.every(text => text.indexOf(needle) >= 0 && text.indexOf(needle) === text.lastIndexOf(needle))) return entry.kind;
+    if (!documents.every(text => text.indexOf(needle) >= 0 && text.indexOf(needle) === text.lastIndexOf(needle))) continue;
+    // Only the cue itself may differ for a local decision. Pronouns and
+    // overlapping phrases cannot establish identity across larger edits.
+    const isolated = source.slice(0, entry.start) === candidate.slice(0, other.start)
+      && source.slice(entry.end) === candidate.slice(other.end);
+    if (isolated || (entry.sentence.length <= 320 && other.sentence.length <= 320)) {
+      const sourceContext = isolated ? [] : commitmentContext(source, entry, before, other.value);
+      const candidateContext = isolated ? [] : commitmentContext(candidate, other, after, entry.value);
+      comparisons.push({ kind: entry.kind, isolated, reference: entry.reference, sourceContext, candidateContext,
+        choices: commitmentChoices(sourceContext, candidateContext),
+        sourceReading: entry.value, sourceSentence: entry.sentence, candidateReading: other.value, candidateSentence: other.sentence });
+      if (comparisons.length === 2) break;
+    }
   }
-  return null;
+  return comparisons;
 }
 
 export function documentJudgmentComparisons(request) {
@@ -1758,6 +1799,13 @@ export function documentCertificationMessages(request, { responseDialect = "host
   const comparisons = compactWire ? documentJudgmentComparisons(request) : [];
   const inferences = compactWire ? documentEvidenceComparisons(request.source, request.candidate) : [];
   const inferencePayload = inferences.length ? { inferenceComparisons: inferences } : {};
+  const frames = compactWire ? documentCommitmentComparisons(request.source, request.candidate).filter(row => !row.isolated) : [];
+  const framePayload = frames.length ? { commitmentFrames: frames.map(row => ({
+    comparison: row.kind, subject: row.reference, original: [row.sourceReading, row.sourceSentence],
+    revision: [row.candidateReading, row.candidateSentence], sourceContext: row.sourceContext,
+    candidateContext: row.candidateContext, answers: row.choices,
+  })) } : {};
+  const frameGuide = frames.length ? " For each commitmentFrames row return one of its listed answers in r. Check the two passages in the complete documents. Shared words alone do not establish identity. Choose same-frame when the changed cue concerns the same actual claim, actor and target. Wrapping an exclusive conclusion in a suggestion changes its force. Deriding and dismissing someone are distinct actions. A different-Sn-Cm answer must identify both actual counterpart statements: sourceContext[n-1] must cover the highlighted revision and candidateContext[m-1] the highlighted original, about their respective distinct referents. A preserved-Sn or preserved-Cm answer must cite the separate statement that explicitly offsets the changed cue for this same claim in sourceContext or candidateContext (numbered from 1). Another person's claim or a repeated conclusion does not compensate. Use unresolved if neither a specific match nor a justified exception can be established. Keep all independent checks." : "";
   const inferenceGuide = inferences.length ? " For each inferenceComparisons row, e gives three entries in order: what the SOURCE commits to, what the CANDIDATE commits to, and how the consequences of the two conditionals compare. The row identifies the exhibit, conclusion and each conditional's threshold and consequence. Use both complete documents; the threshold word alone never settles the reading. Select none if even using this item as supporting evidence is rejected; no-proof if proof is rejected but weaker support is left open; support-only if weaker support is affirmed and proof ruled out; support if support is affirmed and conclusiveness left open; proof if the complete context establishes the item proves the conclusion; open if neither is settled; unresolved for a missing, ambiguous or unmatchable counterpart. Ask whether the item could count as weak evidence without proving anything: rejecting even that possibility differs from rejecting proof alone. A reversed consequent can restate the same evidentiary limit. Preserve an explicit conclusive premise elsewhere in the document. Judge the named conclusion alone. Evidence for a different fact in the same record cannot count toward it. For the third entry, mentally replace each threshold term with the same placeholder. Select same-objection when the consequent still describes the same drawback, including a paraphrase; select compensating-change only when a substantive change in the consequence or condition offsets the threshold difference and expresses the same precise argumentative limit. A new synonym in the consequence is not compensation. Otherwise select unresolved. Read each side independently before recording the verdict." : "";
   const judgments = comparisons.filter(comparison => comparison.localFamily === null);
   // A verbatim, isolated predicate comparison is already bound at the host.
@@ -1773,13 +1821,13 @@ export function documentCertificationMessages(request, { responseDialect = "host
   const protectedWindow = windowed && typeof request.protectedExactSource === "string";
   const protectedAttestedWindow = protectedWindow && request.hostAttestedOnly === true;
   const resultLead = (compactWire
-    ? `Supply one document-certification result using only the private ${inferences.length ? "e/" : ""}${judgments.length ? "j/" : ""}${request.scope === "presentation-order" ? "c/o/d/k/i/better" : "c/o/d/k/i"} wire layout through the required response channel. Never return or copy a schema definition. Echo the certificate ID in c and every obligation ID exactly once in supplied order in o. d and the failed checks in i use zero-based indices. k is the fixed-length boolean array [${LATTICE_DOCUMENT_CERTIFICATION_CHECKS.join(",")}]. Use one minified result with no prose.${request.protocolFeedback ? " This is the one bounded correction attempt; replace the entire invalid wire result and follow every fitted index, array, and enum constraint." : ""}`
-    : "Return the document-certification schema, echoing certificateId and every obligationId exactly once.") + JUDGMENT_FIDELITY_CHECK + (wording.wordingChange ? " WordingChange shows the exact changed region with its neighbors. Check it within both complete documents." : "") + judgmentGuide + inferenceGuide;
+    ? `Supply one document-certification result using only the private ${frames.length ? "r/" : ""}${inferences.length ? "e/" : ""}${judgments.length ? "j/" : ""}${request.scope === "presentation-order" ? "c/o/d/k/i/better" : "c/o/d/k/i"} wire layout through the required response channel. Never return or copy a schema definition. Echo the certificate ID in c and every obligation ID exactly once in supplied order in o. d and the failed checks in i use zero-based indices. k is the fixed-length boolean array [${LATTICE_DOCUMENT_CERTIFICATION_CHECKS.join(",")}]. Use one minified result with no prose.${request.protocolFeedback ? " This is the one bounded correction attempt; replace the entire invalid wire result and follow every fitted index, array, and enum constraint." : ""}`
+    : "Return the document-certification schema, echoing certificateId and every obligationId exactly once.") + JUDGMENT_FIDELITY_CHECK + (wording.wordingChange ? " WordingChange shows the exact changed region with its neighbors. Check it within both complete documents." : "") + judgmentGuide + inferenceGuide + frameGuide;
   if (request.scope === "presentation-order") {
     return messages("Independently judge the organization and meaning of the complete proposed document.",
       { certificateId: request.certificateId, obligationIds: request.obligationIds, source: request.source,
         sourceOrderDraft: request.sourceOrderDraft, candidate: request.candidate, requestedMode: request.requestedMode,
-        ...wording, ...comparisonPayload, ...inferencePayload },
+        ...wording, ...comparisonPayload, ...inferencePayload, ...framePayload },
       resultLead + " Also return a boolean better. Infer the author's purpose and intended reading experience independently from the original. Compare the candidate with both the original and sourceOrderDraft. Set better true only for a specific, material improvement in how a reader can follow or use this document, attributable to the new order itself. Reject ties, arbitrary reshuffles and changes to purpose, safety, prerequisites, chronology, intended reveal, attribution, anaphora, rhetorical force or conditional scope. In this check, boundaryFidelity means each new paragraph preserves the intended grouping, qualifications and relationships. Check registerConformance and grammar across every new join. A move that only makes an alternative reading plausible fails ambiguityPreservation. All standard checks and the improvement decision must pass independently.",
       [], PRESENTATION_CONTRACT);
   }
@@ -1812,7 +1860,7 @@ export function documentCertificationMessages(request, { responseDialect = "host
       } : {
         source: request.source,
         candidate: request.candidate,
-        ...wording, ...comparisonPayload, ...inferencePayload,
+        ...wording, ...comparisonPayload, ...inferencePayload, ...framePayload,
       }),
       ...(windowed && request.sourceBoundary ? { sourceBoundary: sourceBoundaryForModel(request.sourceBoundary) } : {}),
       ...(request.context ? { context: contextForModel(request.context) } : {}),

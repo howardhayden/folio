@@ -2712,18 +2712,43 @@ test("document certification preserves confidence and the action under judgment"
       "For the winter batch, it could only be a salt solution. The summer sample merely pointed to a salt solution.", null],
     ["Deriding the technician assigned to Monday was wrong. It was right to dismiss the technician assigned to Friday.",
       "It was wrong to mock the technician assigned to Monday. Dismissing the technician assigned to Friday was right.", null],
-    ["The distant lamp flickered, where it could only be a fixed signal.",
-      "The nearest buoy lit up, suggesting it could only be a fixed signal.", null],
+    [direct, tentative.replace("sit below", "lie beneath"), "inferential-confidence", "same-frame"],
+    [direct, tentative.replace("sit below", "lie beneath"), "inferential-confidence", "unresolved"],
+    [direct + " The audit confirmed the date. Staff confirmed its author. Analysts proved its age. Testing established its color.",
+      tentative.replace("sit below", "lie beneath") + " The audit confirmed the date. Staff confirmed its author. Analysts proved its age. Testing established its color.",
+      "inferential-confidence", "same-frame"],
+    [treatment, dismissal.replace("inappropriate", "unreasonable"), "evaluated-treatment", "same-frame"],
+    [treatment, dismissal.replace("inappropriate", "unreasonable") + " The objection was expressly to mocking him.", null, "preserved-C1"],
+    [direct.replace(".", "; the result is beyond dispute."), tentative.replace("sit below", "lie beneath").replace(".", "; the result is beyond dispute."), null, "preserved-C1"],
+    ["The distant lamp flickered, where it could only be a fixed signal. The buoy lit up, suggesting it could only be a beacon.",
+      "The distant lamp flickered, where it could only be a beacon. The buoy lit up, suggesting it could only be a fixed signal.", null, "different-S1-C1"],
     [direct, tentative.replace("negative integers", "imaginary numbers"), null],
   ];
-  for (const [source, candidate, witness] of cases) {
+  for (const [source, candidate, witness, frame] of cases) {
     const request = { certificateId: "certificate:commitment", obligationIds: ["document:whole"], source, candidate };
-    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async () =>
-      successfulProviderResponse(acceptingCertificationWire(request.certificateId, request.obligationIds)) });
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const schema = body.tools?.[0]?.function.parameters ?? body.response_format?.json_schema.schema;
+      assert.equal(schema.required.includes("r"), Boolean(frame));
+      return successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
+        ...(frame ? { r: Array(schema.properties.r.maxItems).fill(frame) } : {}) });
+    } });
     const result = await adapter.certify(request);
     assert.equal(result.checks.semanticFidelity, witness === null);
     assert.deepEqual(result.issues.map(issue => issue.id), witness ? [witness] : []);
     assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
+test("a contextual commitment comparison requires one closed answer per proposed match", async () => {
+  const source = "It was unreasonable to deride the coach who filmed the practice.";
+  const candidate = "It was inappropriate to dismiss the coach who recorded the practice.";
+  const request = { certificateId: "certificate:frame", obligationIds: ["document:whole"], source, candidate };
+  for (const frame of [undefined, [], ["ordinary"], ["preserved-C1"], ["different-S1-C1"], ["same-frame", "unresolved"]]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async () =>
+      successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
+        ...(frame === undefined ? {} : { r: frame }) }) });
+    assert.equal((await adapter.certify(request)).decision, undefined);
   }
 });
 
