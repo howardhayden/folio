@@ -1076,6 +1076,7 @@ const DETERMINISTIC_FINDING_RULES = Object.freeze({
   "deterministic-formal-identifier-boundary": "D46",
   "candidate-clause-syntax": "D47",
   "candidate-duplicated-clause": "D48",
+  "candidate-editorial-fit": "D49",
 });
 
 function finding(id, passageId, message, atomIds = []) {
@@ -1186,6 +1187,90 @@ function sameIdSet(expected, actual) {
   return expected.every((id) => actualSet.has(id));
 }
 
+// Ordinary prose can preserve the facts while still burying the work a reader
+// must do. Use complete, source-owned sentences, wherever they occur.
+const editorialSentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("und", { granularity: "sentence" }) : null;
+const RECAP = /^(?:(?:the (?:fact|point|observation) that )?(.+?) (?:is worth repeating|bears repeating|deserves repeating|merits restating)(?: (?:here|again))?|(?:to repeat|to reiterate|to put it another way), (.+?)),? (?:because|since) (.+)[.!]$/iu;
+const DEFERRED_DUTY = /^(?:as (?:for|to)|with (?:respect|regard) to|regarding) (?:the )?(?:task|duty|job|responsibility|work) of (.+?), (?:this|that|it|the (?:task|duty|job)) (?:falls to|rests with|belongs to|is (?:assigned to|the responsibility of)) (.+?)(?:,? (?:and|but) |, )(.+\b(?:only (?:after|when|once|if)|not until|provided that)\b.+)[.!]$/iu;
+const INTERRUPTED_DECISION = /^([^,;:!?]{3,100}\b(?:decision|choice|recommendation|conclusion|proposal|policy|plan)), ((?:(?:for|in|under|to) which|which) [^,;:!?]+\b(?:in the event (?:of|that)|provided that|unless|if|should)\b[^,;:!?]+), ((?:is|are|was|were|remains?|remained|would be) .+)[.!]$/iu;
+const INTERRUPTED_FOCUS = /^(what [^,;:!?]{6,95}), ((?:when|if|provided that|whenever) [^,;:!?]{12,120}), (?:is|are|was|were) (.{4,80})[.!]$/iu;
+const RECAP_FUNCTION_WORDS = new Set("a an the as at by for from in into of on or to with who that which what where this there their then they them those these shall must should would could have has had been being were was does did only fact point goes went going given handed sent".split(" "));
+const recapTerms = text => [...new Set((text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter(word => !RECAP_FUNCTION_WORDS.has(word)))];
+
+function editorialStructure(sentence, prior) {
+  const recap = RECAP.exec(sentence);
+  if (recap) {
+    const claim = recap[1] ?? recap[2];
+    const terms = recapTerms(claim);
+    // Lexical overlap locates a comparison, never authority to erase a fact.
+    // Preserve a different condition, actor or explicit second warning.
+    if (terms.length < 2 || /\b(?:again at|each time|every time|second|third|next stage|next step|each crossing|verbatim|aloud|refrain|warning|emergency)\b/iu.test(sentence)) return null;
+    const antecedent = prior.findLast(line => {
+      const words = new Set(recapTerms(line));
+      if (!terms.every(word => words.has(word))) return false;
+      const normalized = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      if ((" " + normalized(line) + " ").includes(" " + normalized(claim) + " ")) return true;
+      // An inverse transfer can express the same proposition. Require the
+      // earlier transfer to identify the same recipient, in the recipient role.
+      const transfer = /^(?:(?:the|an?) )?(?:\p{L}+ ){0,3}?(\p{L}+) (?:is what )?(?:goes|went|is (?:sent|given|handed)) to (?:the |a |an )?(\p{L}+)\b/iu.exec(claim);
+      if (!transfer) return false;
+      const [, object, recipient] = transfer.map(word => word.toLowerCase());
+      const verb = /\b(?:give|gave|given|hand|handed|send|sent)\b/iu.exec(line);
+      if (!verb) return false;
+      const afterVerb = normalized(line.slice(verb.index + verb[0].length));
+      // The transferred object has to occur in the earlier action's
+      // complement. A courier delivering an item is not the item delivered.
+      if (!(" " + afterVerb + " ").includes(" " + object + " ")) return false;
+      return (" " + afterVerb + " ").includes(" to the " + recipient + " ")
+        || new RegExp("^(?:the |a |an )?" + recipient + "\\b", "u").test(afterVerb)
+        || new RegExp("\\b" + recipient + "\\b[^,;]{0,50}\\b(?:is|was|will be) (?:to be )?$", "iu").test(line.slice(0, verb.index));
+    });
+    return antecedent ? { kind: "restatement", antecedent, parts: [claim, recap[3]] } : null;
+  }
+  const duty = DEFERRED_DUTY.exec(sentence);
+  if (duty) return { kind: "responsibility", parts: duty.slice(1) };
+  const decision = INTERRUPTED_DECISION.exec(sentence);
+  if (decision) return { kind: "qualified-decision", parts: [decision[1] + " " + decision[3] + ".", decision[2]] };
+  const focus = INTERRUPTED_FOCUS.exec(sentence);
+  return focus && /\b(?:is|was|are|were) to be \p{L}+/iu.test(focus[1]) && focus[2].length >= 35
+    ? { kind: "delayed-focus", parts: focus.slice(1) } : null;
+}
+
+export function latticeEditorialTargets(source, passages) {
+  const targets = new Map();
+  if (!editorialSentences) return targets;
+  for (const paragraph of source.matchAll(/[^\r\n\u2028\u2029]+/gu)) {
+    const prior = [];
+    for (const row of editorialSentences.segment(paragraph[0])) {
+      const sentence = row.segment.trim();
+      const start = paragraph.index + row.index + row.segment.length - row.segment.trimStart().length;
+      const end = start + sentence.length;
+      const unit = passages.find(p => !p.protected && !p.directionFrames?.length && p.startUtf16 <= start && p.endUtf16 >= end);
+      // Quotes, literal-bearing work units and fragments retain their dedicated contracts.
+      if (unit && sentence.length <= 240 && !/["“”«»‘]|(?:^|\s)'[^']+'/u.test(sentence)
+        && !latticeProtectedLiteralMatches(unit.text).length && !targets.has(unit.id)) {
+        const shape = editorialStructure(sentence, prior);
+        if (shape) {
+          // Keep the local comparison bounded even in one very long paragraph.
+          const paragraphContext = paragraph[0].length <= 1100 ? paragraph[0] : [...prior.slice(-2), sentence].join(" ").slice(-1100);
+          targets.set(unit.id, Object.freeze({ ...shape, parts: Object.freeze(shape.parts), sentence, paragraph: paragraphContext,
+            start: start - unit.startUtf16, end: end - unit.startUtf16 }));
+        }
+      }
+      prior.push(sentence);
+    }
+  }
+  return targets;
+}
+
+function unresolvedEditorialFit(source, candidate, target) {
+  if (!target || source.slice(target.start, target.end) !== target.sentence) return false;
+  if (candidate.includes(target.sentence)) return true;
+  const prior = target.antecedent ? [target.antecedent] : [];
+  return Array.from(editorialSentences.segment(candidate), row => row.segment.trim()).some(line =>
+    editorialStructure(line, prior)?.kind === target.kind);
+}
+
 export function deterministicPassageReview(sourcePassage, plan, candidate, observeD14Comparison = false) {
   const findings = [];
   const passageId = sourcePassage.id;
@@ -1267,6 +1352,10 @@ export function deterministicPassageReview(sourcePassage, plan, candidate, obser
         // Optional qualification observation cannot affect acceptance.
       }
     }
+  }
+  if (plan.disposition === "rewrite" && materiallyDifferent(sourcePassage.text, candidate.text)
+    && unresolvedEditorialFit(sourcePassage.text, candidate.text, plan.editorialTarget)) {
+    findings.push(finding("candidate-editorial-fit", passageId, "Recast the marked source construction in its paragraph. A change elsewhere leaves the original clarity problem in place."));
   }
   if (plan.disposition === "retain-if-conformant" && candidate.text !== sourcePassage.text) {
     findings.push(finding("candidate-retained-changed", passageId, "A passage asserted to be positively conformant was changed."));

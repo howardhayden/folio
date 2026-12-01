@@ -31,7 +31,7 @@ import { isClosedPriorVerificationRejection, getLatticeAnalysisRetentionDowngrad
 import { getLatticeAnalysisPassageRetentionDowngrade } from "../app/resume/lattice/analysisProvenance.js";
 import { hasInvalidLatticeBidiIsolates } from "../app/resume/lattice/inputPolicy.js";
 import { rememberLatticeVerificationMissingUnitError, withLatticeVerificationCorrection } from "../app/resume/lattice/verificationCorrection.js";
-import { deterministicBatchReview, deterministicDocumentReview, deterministicPassageReview, latticeBoundaryChoiceCost } from "../app/resume/lattice/validators.js";
+import { deterministicBatchReview, deterministicDocumentReview, deterministicPassageReview, latticeBoundaryChoiceCost, latticeEditorialTargets } from "../app/resume/lattice/validators.js";
 import {
   LATTICE_REJECTION_CATEGORIES,
   rejectedErrorDiagnostic,
@@ -2906,6 +2906,68 @@ test("a contextual commitment comparison requires one closed answer per proposed
         ...(frame === undefined ? {} : { r: frame }) }) });
     assert.equal((await adapter.certify(request)).decision, undefined);
   }
+});
+
+test("a paragraph comparison reaches the writer without expanding the editable sentence", async () => {
+  const prior = "Give the pilot the map.";
+  const sentence = "The fact that the map goes to the pilot bears repeating because both drawers are numbered.";
+  const after = " Return all pins.";
+  const all = prior + " " + sentence + after;
+  const base = minimalVerificationRequest(sentence + after);
+  const source = { ...base.batch.passages[0], text: sentence + after, startUtf16: prior.length + 1, endUtf16: all.length };
+  const targets = latticeEditorialTargets(all, [source]);
+  const target = targets.get(source.id);
+  assert.equal(target.kind, "restatement");
+  assert.equal(target.antecedent, prior);
+  const plan = { ...base.analysis.passages[0], editorialTarget: target };
+  const batch = { ...base.batch, passages: [source] };
+  const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch), analysis: { ...base.analysis, passages: [plan] }, candidate: undefined };
+  const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+    const message = JSON.parse(init.body);
+    const payload = inertModelPayload(message);
+    assert.equal(payload.paragraphEdits[0].sourceParagraph, all);
+    assert.deepEqual(payload.frames[0].slice(2, 5), ["", sentence, after]);
+    return successfulProviderResponse({ [source.id]: [{ wording: "Both drawers are numbered, so this distinction matters.", coverage: "1" }] });
+  } });
+  assert.equal((await adapter.generate(request)).passages[0].text, "Both drawers are numbered, so this distinction matters." + after);
+  const bad = { ...base.candidate.passages[0], text: sentence + " Count all pins." };
+  assert.ok(deterministicPassageReview(source, plan, bad).some(f => f.id === "candidate-editorial-fit"));
+  for (const text of [
+    prior + " The fact that the map goes to the mechanic bears repeating because both drawers are numbered.",
+    prior + " A second map goes to the pilot only during inspection.",
+    prior + " “" + sentence + "”",
+    prior + "\n\n" + sentence,
+    prior + " The emergency warning bears repeating because both drawers are numbered.",
+  ]) {
+    assert.equal(latticeEditorialTargets(text, [{ id: "unit", text, startUtf16: 0, endUtf16: text.length }]).size, 0);
+  }
+  for (const purposeful of [
+    "A courier handed the badge to the pilot. The fact that the courier goes to the pilot bears repeating because arrivals use another door.",
+    "What the audience wanted, when the lights went out, was silence.",
+    "At each crossing, count the bells. To repeat, count the bells because the second crossing has no guard.",
+  ]) {
+    assert.equal(latticeEditorialTargets(purposeful, [{ ...source, text: purposeful, startUtf16: 0, endUtf16: purposeful.length }]).size, 0);
+  }
+  const cert = { certificateId: "certificate:edit", obligationIds: ["document:whole"], source: all,
+    candidate: prior + " Both drawers are numbered." + after, analysis: request.analysis };
+  const accepted = acceptingCertificationWire(cert.certificateId, cert.obligationIds);
+  async function certify(verdict) {
+    const reviewer = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const payload = inertModelPayload(body);
+      assert.equal(payload.paragraphEdits[0].edits[0].id, source.id);
+      assert.equal(payload.candidate, cert.candidate);
+      const schema = body.tools?.[0]?.function.parameters ?? body.response_format.json_schema.schema;
+      assert.ok(schema.required.includes("f"));
+      return successfulProviderResponse({ ...accepted, ...(verdict ? { f: [verdict] } : {}) });
+    } });
+    return reviewer.certify(cert);
+  }
+  assert.equal((await certify("clear-and-faithful")).decision, "accept");
+  assert.equal((await certify("still-obscure")).checks.registerConformance, false);
+  assert.equal((await certify("changed-meaning")).checks.semanticFidelity, false);
+  assert.deepEqual(await certify(null), {});
+
 });
 
 test("a long prose edit can leave a governing clause in its original context", async () => {

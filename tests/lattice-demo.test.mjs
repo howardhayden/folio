@@ -401,6 +401,48 @@ function scriptedAdapter(behavior = {}) {
   };
 }
 
+test("a positive source assessment still sends a buried decision through drafting and independent certification", async () => {
+  const decision = "Our recommendation, which could be reconsidered if the pump failed, was to drain the basin.";
+  const clearer = "We recommended draining the basin. A pump failure could prompt reconsideration.";
+  const source = "The valve is closed.\n\n" + decision;
+  for (const certify of [true, false]) {
+    let drafted = false;
+    let checked = false;
+    const adapter = scriptedAdapter({
+      analysisOptions: { disposition: "retain-if-conformant", layer: "operative" },
+      generate(request) {
+        const raw = rawCandidate(request);
+        for (const [index, plan] of request.analysis.passages.entries()) {
+          if (!plan.editorialTarget) continue;
+          assert.equal(plan.disposition, "rewrite");
+          assert.equal(plan.editorialTarget.kind, "qualified-decision");
+          assert.equal(plan.conformanceAssertions.length, 0);
+          assert.equal(plan.editorialTarget.paragraph, decision);
+          raw.passages[index].text = clearer;
+          drafted = true;
+        }
+        return raw;
+      },
+      certify(request) {
+        assert.ok(request.analysis.passages.some(plan => plan.editorialTarget?.kind === "qualified-decision"));
+        checked = true;
+        return { certificateId: request.certificateId, obligationIds: request.obligationIds,
+          checks: Object.fromEntries(LATTICE_DOCUMENT_CERTIFICATION_CHECKS.map(k => [k, k !== "semanticFidelity" || certify])),
+          decision: certify ? "accept" : "reject", issues: certify ? [] : [{ id: "meaning", check: "semanticFidelity", message: "Meaning changed." }] };
+      },
+    });
+    const result = await runTextToLattice(source, { adapter, allowClarification: false, requestedMode: "auto", providerCallLimit: 32 });
+    assert.ok(drafted && checked);
+    if (certify) {
+      assert.equal(result.text, "The valve is closed.\n\n" + clearer);
+      assert.equal(result.revisedPassageCount, 1);
+      assert.equal(result.retainedPassageCount, 1);
+    } else {
+      assert.equal(result.text, null);
+    }
+  }
+});
+
 test("editable phrase boundaries protect graphemes, contractions and whole words", () => {
   const phrase = "A e\u0301 isn't 👩‍💻 B";
   for (const part of ["A", "e\u0301", "isn't", "👩‍💻", "e\u0301 isn't", "B"]) {
