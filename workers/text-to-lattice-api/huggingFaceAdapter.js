@@ -22,7 +22,7 @@ import {
   VERIFICATION_SCHEMA,
   analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
-  documentCertificationMessages, documentJudgmentComparisons,
+  documentCertificationMessages, documentJudgmentComparisons, changesLatticeEvidenceStrength,
   presentationOrderMessages,
   editableFrameRepairMessages,
   singlePassageDraftMessages,
@@ -1210,6 +1210,7 @@ function expandFrameRepair(result, frames, previous) {
       if (rejectedWording !== undefined && !materiallyDifferent(rejectedWording, candidate.text)) continue;
       first ??= candidate;
       if ((bestCost > 0 || rememberAlternatives) && deterministicPassageReview(source, plan, candidate).length === 0
+        && !changesLatticeEvidenceStrength(source.text, candidate.text)
         && !(leftJoin && breaksLatticeSentenceJoin(leftJoin, leftJoin.before, candidate.text))
         && !(rightJoin && breaksLatticeSentenceJoin(rightJoin, candidate.text, rightJoin.after))
         && !foreignWords.some(word => containsLatticeBoundaryWord(candidate.text, word))) {
@@ -2315,7 +2316,8 @@ function fitCertificationRequest(request) {
   if (maximalWire.length > LATTICE_CERTIFICATION_WIRE_CHARACTER_LIMIT) {
     throw new TypeError("The Lattice provider received oversized certification identifiers.");
   }
-  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations });
+  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations,
+    changedEvidenceStrength: changesLatticeEvidenceStrength(request.source, request.candidate) });
 }
 
 function certificationWireSchemaForFit(fit) {
@@ -2918,13 +2920,14 @@ function decodeCertificationWire(value, fit) {
   // A mismatch can disqualify a positive certificate. It cannot repair an
   // inconsistent certificate or promote a negative verdict.
   const lostJudgment = decision === "accept" && value.k.every(Boolean) && issues.length === 0
-    && (fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
+    && (fit.changedEvidenceStrength || fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
       || fit.citations.some(({ family, candidateWords }, index) => {
         const cited = value.j[index];
         return cited === "changed-or-missing" || (cited !== "unlisted-equivalent" && candidateWords.get(cited) !== family);
       }));
-  if (lostJudgment) issues.push({ id: "evaluative-scope", check: "semanticFidelity",
-    message: "The independent comparison did not confirm the original evaluative predicate in the revised claim." });
+  if (lostJudgment) issues.push({ id: fit.changedEvidenceStrength ? "evidentiary-strength" : "evaluative-scope", check: "semanticFidelity",
+    message: fit.changedEvidenceStrength ? "The revised assertion names a different evidentiary standard for the same inference."
+      : "The independent comparison did not confirm the original evaluative predicate in the revised claim." });
   return {
     certificateId: value.c,
     obligationIds: [...value.o],
