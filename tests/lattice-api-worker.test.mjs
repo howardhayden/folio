@@ -2927,9 +2927,18 @@ test("a paragraph comparison reaches the writer without expanding the editable s
     const payload = inertModelPayload(message);
     assert.equal(payload.paragraphEdits[0].sourceParagraph, all);
     assert.deepEqual(payload.frames[0].slice(2, 5), ["", sentence, after]);
-    return successfulProviderResponse({ [source.id]: [{ wording: "Both drawers are numbered, so this distinction matters.", coverage: "1" }] });
+    const schema = message.tools?.[0]?.function.parameters ?? message.response_format.json_schema.schema;
+    assert.deepEqual(schema.properties[source.id].items.properties.wording.enum, ["use-source-reason", "keep-original"]);
+    assert.equal(payload.paragraphEdits[0].edits[0].standaloneReason, "Both drawers are numbered.");
+    return successfulProviderResponse({ [source.id]: [{ wording: "use-source-reason", coverage: "1" }] });
   } });
-  assert.equal((await adapter.generate(request)).passages[0].text, "Both drawers are numbered, so this distinction matters." + after);
+  const revised = (await adapter.generate(request)).passages[0];
+  assert.equal(revised.text, "Both drawers are numbered." + after);
+  assert.ok(!deterministicPassageReview(source, plan, revised).some(f => f.id === "candidate-editorial-fit"));
+  const disguised = { ...revised, text: "Both drawers carry numbers, so the map assignment to the pilot deserves another mention." + after };
+  assert.ok(deterministicPassageReview(source, plan, disguised).some(f => f.id === "candidate-editorial-fit"));
+  const fragment = all.replace("both drawers are numbered", "of the numbered drawers");
+  assert.equal(latticeEditorialTargets(fragment, [{ ...source, startUtf16: 0, endUtf16: fragment.length }]).get(source.id).standaloneReason, undefined);
   const bad = { ...base.candidate.passages[0], text: sentence + " Count all pins." };
   assert.ok(deterministicPassageReview(source, plan, bad).some(f => f.id === "candidate-editorial-fit"));
   for (const text of [
@@ -2940,6 +2949,11 @@ test("a paragraph comparison reaches the writer without expanding the editable s
     prior + " The emergency warning bears repeating because both drawers are numbered.",
   ]) {
     assert.equal(latticeEditorialTargets(text, [{ id: "unit", text, startUtf16: 0, endUtf16: text.length }]).size, 0);
+  }
+  for (const uncertain of ["Suppose the pilot is handed the map.", "Do not give the pilot the map.", "Give the pilot the map?"]) {
+    const document = uncertain + " " + sentence;
+    const marked = latticeEditorialTargets(document, [{ ...source, startUtf16: 0, endUtf16: document.length }]).get(source.id);
+    assert.equal(marked?.standaloneReason, undefined);
   }
   for (const purposeful of [
     "A courier handed the badge to the pilot. The fact that the courier goes to the pilot bears repeating because arrivals use another door.",

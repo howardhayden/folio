@@ -1205,10 +1205,10 @@ function editorialStructure(sentence, prior) {
     // Lexical overlap locates a comparison, never authority to erase a fact.
     // Preserve a different condition, actor or explicit second warning.
     if (terms.length < 2 || /\b(?:again at|each time|every time|second|third|next stage|next step|each crossing|verbatim|aloud|refrain|warning|emergency)\b/iu.test(sentence)) return null;
+    const normalized = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const antecedent = prior.findLast(line => {
       const words = new Set(recapTerms(line));
       if (!terms.every(word => words.has(word))) return false;
-      const normalized = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       if ((" " + normalized(line) + " ").includes(" " + normalized(claim) + " ")) return true;
       // An inverse transfer can express the same proposition. Require the
       // earlier transfer to identify the same recipient, in the recipient role.
@@ -1225,7 +1225,18 @@ function editorialStructure(sentence, prior) {
         || new RegExp("^(?:the |a |an )?" + recipient + "\\b", "u").test(afterVerb)
         || new RegExp("\\b" + recipient + "\\b[^,;]{0,50}\\b(?:is|was|will be) (?:to be )?$", "iu").test(line.slice(0, verb.index));
     });
-    return antecedent ? { kind: "restatement", antecedent, parts: [claim, recap[3]] } : null;
+    if (!antecedent) return null;
+    const reason = recap[3];
+    // A reason beginning "of ..." or depending on another clause cannot stand
+    // as a sentence. Offer the exact source clause only when it has its own
+    // subject and finite verb and the earlier assertion can carry the claim.
+    const standalone = /^(?:(?:the|a|an|both|each|these|those|their|our|this|that) (?:[\p{L}’'-]+ ){1,4}|(?:they|we|he|she|it) )(?:is|are|was|were|has|have|had|can|could|must|may|might|will|would|should|does|do|did|[\p{L}]{2,}(?:s|ed))\b/iu;
+    const affirmative = normalized(antecedent) === normalized(claim)
+      || /^(?:give|hand|send)\s|^what\s[^,;!?]{4,100}\b(?:is|was) to be (?:given|handed|sent)\b/iu.test(antecedent);
+    const standaloneReason = affirmative && sentence.endsWith(".") && antecedent.endsWith(".") && standalone.test(reason)
+      && !/["“”«»‘]|\b(?:not|never|if|unless|except|instead|without|might|could|perhaps|suppose|supposedly)\b/iu.test(claim + " " + antecedent)
+      ? reason[0].toUpperCase() + reason.slice(1) + "." : null;
+    return { kind: "restatement", antecedent, parts: [claim, reason], ...(standaloneReason ? { standaloneReason } : {}) };
   }
   const duty = DEFERRED_DUTY.exec(sentence);
   if (duty) return { kind: "responsibility", parts: duty.slice(1) };
@@ -1265,6 +1276,10 @@ export function latticeEditorialTargets(source, passages) {
 
 function unresolvedEditorialFit(source, candidate, target) {
   if (!target || source.slice(target.start, target.end) !== target.sentence) return false;
+  if (target.standaloneReason) {
+    const consolidated = source.slice(0, target.start) + target.standaloneReason + source.slice(target.end);
+    return candidate !== consolidated;
+  }
   if (candidate.includes(target.sentence)) return true;
   const prior = target.antecedent ? [target.antecedent] : [];
   return Array.from(editorialSentences.segment(candidate), row => row.segment.trim()).some(line =>
