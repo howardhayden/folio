@@ -3455,6 +3455,10 @@ test("modifiers stay attached to a single direct object when a qualifying clause
     "The technician inspects the bracket that engineering has yet to certify.",
     "The technician inspects the bracket a specialist not yet licensed can certify.",
     "The technician inspects the bracket a specialist never certified.",
+    "The technician inspects the bracket a specialist has not yet certified.",
+    "The technician inspects the bracket a specialist had not yet certified.",
+    "The technician inspects the bracket a specialist recalls being assigned.",
+    "The technician inspects the bracket a specialist expects to be issued.",
   ]) assert.deepEqual(check(source, valid), [false, false]);
   assert.deepEqual(check("She gave the foreman for whom she worked a pass.", "She gave the foreman a pass not yet signed."), [false, false]);
   assert.deepEqual(check(source + " The manual quotes: “" + broken + "”",
