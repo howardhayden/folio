@@ -2494,6 +2494,62 @@ test("a long prose draft changes a complete sentence and preserves both of its n
   }
 });
 
+test("local prose alternatives change their own phrase and leave neighboring assertions in place", async () => {
+  const prefix = "The grid froze. The display stayed lit. ";
+  const own = "The operator examined the two input fuses.";
+  const original = prefix + own;
+  const base = minimalVerificationRequest(original);
+  const plan = base.analysis.passages[0];
+  const batch = { ...base.batch, passages: [{ ...base.batch.passages[0], text: original }] };
+  const request = { ...base, batch, sourceSpans: latticeSourceSpansForBatch(batch), candidate: undefined, context: { preceding: null, following: null },
+    analysis: { ...base.analysis, passages: [{ ...plan, atoms: [...plan.atoms, { ...plan.atoms[0], id: "a2" }] }] } };
+  for (const bad of [
+    "checked after the grid froze and left the display lit",
+    "checked, anticipating the fuse report",
+    "inspected.",
+    "雲海星光春風森林河流山峰天空海洋花園城市",
+  ]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const data = inertModelPayload(JSON.parse(init.body));
+      assert.deepEqual(data.localEdits, [plan.passageId]);
+      assert.deepEqual(data.frames[0].slice(2, 5), [prefix, own, ""]);
+      return successfulProviderResponse({ [plan.passageId]: { from: "examined", options: [
+        { wording: bad, coverage: "11" }, { wording: "inspected", coverage: "11" },
+      ] } });
+    } });
+    const result = await adapter.generate(request);
+    assert.equal(result.passages[0].text, prefix + own.replace("examined", "inspected"));
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+  const insertion = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async () =>
+    successfulProviderResponse({ [plan.passageId]: { from: "two input fuses", options: [
+      { wording: "two input-side fuses", coverage: "11" }, { wording: "two fuses on the input side", coverage: "11" },
+    ] } }) });
+  const recast = await insertion.generate(request);
+  assert.equal(recast.passages[0].text, original.replace("input fuses", "input-side fuses"));
+});
+
+test("both initial and repaired prose keep the stated physical process in source custody", async () => {
+  const free = "The steel clip secured the guide in position";
+  const fixed = ", but a ring had been ground off before assembly.";
+  const base = minimalVerificationRequest(free + fixed);
+  const plan = base.analysis.passages[0];
+  const request = { ...base, context: { preceding: null, following: null },
+    analysis: { ...base.analysis, passages: [{ ...plan, atoms: [...plan.atoms, { ...plan.atoms[0], id: "a2" }] }] } };
+  for (const method of ["generate", "repair"]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", providerCallLimit: 64, fetchImpl: async (_url, init) => {
+      const data = inertModelPayload(JSON.parse(init.body));
+      assert.deepEqual(data.frames[0].slice(2, 5), ["", free, fixed]);
+      return successfulProviderResponse({ [plan.passageId]: { from: "secured", options: Array.from(
+        { length: data.frames[0].at(-1) }, () => ({ wording: "held", coverage: "11" })) } });
+    } });
+    const result = await adapter[method]({ ...request, ...(method === "generate" ? { candidate: undefined }
+      : { verification: { available: true, decision: "repair", gates: {}, issues: [], passages: [] } }) });
+    assert.equal(result.passages[0].text, free.replace("secured", "held") + fixed);
+    assert.equal(adapter.completionCapacity().used, 1);
+  }
+});
+
 test("an initial writer edits the sentence cited by its own source assessment", async () => {
   const first = "The bell in the yard rang twice.";
   const last = "A steady breeze from the west had already cleared the smoke above the railings.";

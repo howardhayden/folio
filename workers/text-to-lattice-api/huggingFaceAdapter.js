@@ -869,6 +869,25 @@ function writableQuoteSlot(source, group) {
 }
 
 const proseSentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("und", { granularity: "sentence" }) : null;
+const proseWords = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("und", { granularity: "word" }) : null;
+
+// A passive action with a particle can specify how a physical change was
+// made. When another clause is available, edit it and keep that observation.
+function independentMethodWindow(sentence) {
+  const method = /\b(?:been|being|was|were|is|are|got)\s+(?:[\p{L}]+ly\s+)?(?:[\p{L}]+ed|cut|torn|sawn|ground|split|broken|swept|struck)\s+(?:out|off|away|apart|through)\b/iu.exec(sentence);
+  if (!method) return null;
+  const join = /,\s+(?:and|but|while|whereas)\s+/iu.exec(sentence);
+  if (!join) return null;
+  const finalMark = sentence.match(/[.!?]+$/u)?.[0].length ?? 0;
+  const start = method.index < join.index ? join.index + join[0].length : 0;
+  const end = method.index < join.index ? sentence.length - finalMark : join.index;
+  const otherClause = sentence.slice(start, end);
+  if (countLatticeWords(otherClause) < 4) return null;
+  // A final verb and directional phrase can be reworded while the subject's
+  // description (including its material or markings) stays in the source.
+  const relation = /\b[\p{L}'’-]+\s+(?:towards?|into|onto|across|along|beside|beneath)\s+[^,;:.!?]+$/iu.exec(otherClause);
+  return [start + (relation?.index ?? 0), end];
+}
 
 // When prose has a complete sentence to edit, keep both joins outside it.
 // A partial first or last sentence can belong to an adjoining work unit.
@@ -891,7 +910,7 @@ function writableSentenceSlot(text, citedSpans = []) {
     if ((citedSpans.length && !score) || score < bestScore
       || (score === bestScore && selected && selected.sentenceLength >= editable.length)) continue;
     bestScore = score;
-    const window = editorialEditWindow(editable);
+    const window = editorialEditWindow(editable) ?? independentMethodWindow(editable);
     const keepClause = window && (!citedSpans.length || citedSpans.some(span =>
       span.start < start + window[1] && span.end > start + window[0]));
     const left = keepClause ? start + window[0] : start;
@@ -958,17 +977,22 @@ function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessment
     // An independent review can locate an error anywhere in the unit. When
     // repairing continuous prose, replace that bounded unit once: inserting
     // a second rendering inside its rejected sentence can repeat a proposition.
-    const completeRepair = includeWholeDrafts && (reviewed || copyRepair) && !retained && plain
+    const repairingProse = includeWholeDrafts && (reviewed || copyRepair) && !retained && plain
       && countLatticeWords(source.text) >= 6 && /[.!?…]$/u.test(source.text);
     const sourceAssessment = initial && !retained && plain ? sourceAssessments?.get(source) : null;
     const citedSpans = sourceAssessment && sourceAssessment.revision === request.analysis.revisionId
       ? sourceAssessment.spans : [];
-    const writable = includeWholeDrafts && initial && !retained && plain && phraseDraft
+    const writable = includeWholeDrafts && !retained && plain && ((initial && phraseDraft) || repairingProse)
       ? writableSentenceSlot(source.text, citedSpans) : null;
-    if (writable) slot = writable;
-    const sentence = writable && !writable.claimClause;
+    // In continuous prose, the neighbors already have writers. A bounded
+    // substitution revises the selected sentence from its original wording,
+    // also on repair. Never splice into a previously rejected candidate.
+    const localEdit = Boolean(writable && request.context && (writable.before.trim() || writable.after.trim()));
+    const completeRepair = repairingProse && !localEdit;
+    if (writable && !completeRepair) slot = writable;
+    const sentence = writable && !completeRepair && !localEdit && !writable.claimClause;
     const compactCopyEdit = copyRepair && plain && countLatticeWords(source.text) <= 32;
-    const compactEdit = writable?.claimClause || (!sentence && !completeRepair && includeWholeDrafts && ids.length >= 3
+    const compactEdit = localEdit || (!completeRepair && writable?.claimClause) || (!sentence && !completeRepair && includeWholeDrafts && ids.length >= 3
       && (initial || reviewed || compactCopyEdit) && !retained && !request.protocolFeedback && !request.singleGroupWording && (plain || Boolean(slot)));
     const proseEdit = !completeRepair && includeWholeDrafts && !retained && !slot && plain && !compactEdit
       && ((initial && plan.atoms.length > 1) || copyRepair || review?.registerFit === false || unaccountedUnits.length > 0
@@ -977,7 +1001,7 @@ function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessment
     const leftJoin = request.sentenceContinuations?.find(join => join.right === id);
     const rightJoin = request.sentenceContinuations?.find(join => join.left === id);
     frames.push({ id, source, plan, slot, sentence: Boolean(sentence), citedSpans, leftJoin, rightJoin,
-      completeRepair, compactEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
+      completeRepair, compactEdit, localEdit, proseEdit, rejectedWording, unaccountedUnits, foreignWords, boundaryChoiceCost: includeWholeDrafts ? request.boundaryChoiceCost : null,
       rememberAlternatives: includeWholeDrafts ? request.rememberDraftAlternatives : undefined,
       clauseEdit: Boolean(includeWholeDrafts && slot && !sentence && !compactEdit),
       reviewed: Boolean(reviewed), retained: Boolean(retained) });
@@ -1069,7 +1093,37 @@ function replaceDraftPhrase(original, from, to, maximum) {
   return wording.length <= maximum && isLatticeWholePhraseRange(wording, at, at + to.length) ? wording : null;
 }
 
-function compactEditChoices(value, original, width, maximum, choiceCount) {
+// Measure the words actually changed. Some writers quote the entire sentence
+// around an otherwise small substitution. Identical surroundings cost nothing.
+function isLocalProseEdit(from, to) {
+  const segments = text => Array.from(proseWords.segment(text.trim()), part => part.segment);
+  const before = segments(from);
+  const after = segments(to);
+  let start = 0;
+  let oldEnd = before.length;
+  let newEnd = after.length;
+  while (start < oldEnd && start < newEnd && before[start] === after[start]) start++;
+  while (oldEnd > start && newEnd > start && before[oldEnd - 1] === after[newEnd - 1]) {
+    oldEnd--;
+    newEnd--;
+  }
+  const oldSize = countLatticeWords(before.slice(start, oldEnd).join(""));
+  const newSize = countLatticeWords(after.slice(start, newEnd).join(""));
+  if (oldSize + newSize === 0 || oldSize > 8 || newSize > 10 || newSize > oldSize + 2
+    || (newSize === 0 && oldSize > 2)) return false;
+  // The local format cannot add a sentence or a clause delimiter. In
+  // particular a phrase before a fixed comma cannot grow a terminal mark.
+  const delimiters = value => value.match(/[.!?;:,。！？]/gu) ?? [];
+  const original = delimiters(from);
+  for (const mark of delimiters(to)) {
+    const found = original.indexOf(mark);
+    if (found < 0) return false;
+    original.splice(0, found + 1);
+  }
+  return true;
+}
+
+function compactEditChoices(value, original, width, maximum, choiceCount, localEdit) {
   const phrase = s => typeof s === "string" && s.trim().length > 0 && s.length <= 240
     && !containsUnpairedSurrogate(s) && !/[\r\n\u2028\u2029]/u.test(s);
   if (!exactKeys(value, ["from", "options"]) || !phrase(value.from) || !Array.isArray(value.options) || value.options.length !== choiceCount) return null;
@@ -1081,6 +1135,7 @@ function compactEditChoices(value, original, width, maximum, choiceCount) {
   for (const option of value.options) {
     if (!exactKeys(option, ["wording", "coverage"]) || !phrase(option.wording) || typeof option.coverage !== "string"
       || option.coverage.length !== width || /[^01]/u.test(option.coverage)) return null;
+    if (localEdit && !isLocalProseEdit(value.from, option.wording)) continue;
     const wording = replaceDraftPhrase(original, value.from, option.wording, maximum);
     if (!wording) continue;
     // On otherwise equal choices, keep a stated subject visible to the reader.
@@ -1147,7 +1202,7 @@ function expandFrameRepair(result, frames, previous) {
   if (!exactKeys(result, frames.map(frame => frame.id))) return {};
   const replacements = new Map();
   const availableAlternatives = [];
-  for (const { id, source, plan, slot, sentence, leftJoin, rightJoin, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, rejectedWording, retained, boundaryDraft } of frames) {
+  for (const { id, source, plan, slot, sentence, leftJoin, rightJoin, choiceCount, foreignWords, boundaryChoiceCost, rememberAlternatives, clauseEdit, proseEdit, compactEdit, localEdit, rejectedWording, retained, boundaryDraft } of frames) {
     const value = result[id];
     if (boundaryDraft) {
       const { ranges } = boundaryDraft;
@@ -1194,7 +1249,7 @@ function expandFrameRepair(result, frames, previous) {
       replacements.set(id, { passageId: id, layer: plan.layer, text: source.text, preservedAtomIds: claims.map(atom => atom.id) });
       continue;
     }
-    const choices = compactEdit ? compactEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, slot ? 240 : 2800, choiceCount) : clauseEdit || proseEdit
+    const choices = compactEdit ? compactEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, slot ? 240 : 2800, choiceCount, localEdit) : clauseEdit || proseEdit
       ? wordingEditChoices(value, slot?.editable ?? source.text, plan.atoms.length, proseEdit ? "passage" : "clause", proseEdit ? 2800 : 240)
       : value;
     if (!Array.isArray(choices) || (!compactEdit && !clauseEdit && !proseEdit && choices.length !== choiceCount)) return {};
@@ -1207,7 +1262,7 @@ function expandFrameRepair(result, frames, previous) {
         || (slot && /[\r\n\u2028\u2029]/u.test(choice.wording))
         || typeof choice.coverage !== "string" || choice.coverage.length !== plan.atoms.length
         || /[^01]/u.test(choice.coverage)) return {};
-      if (sentence && (!/^\p{Lu}/u.test(choice.wording.trim()) || !/[.!?]$/u.test(choice.wording.trim())
+      if ((sentence || (localEdit && !slot.claimClause)) && (!/^\p{Lu}/u.test(choice.wording.trim()) || !/[.!?]$/u.test(choice.wording.trim())
         || [...proseSentences.segment(choice.wording.trim())].slice(0, -1)
           .some(part => !latticeSentenceEndsAtAbbreviation(part.segment.trim()))
         || repeatsFixedEditContext(choice.wording, slot.editable, slot.before, slot.after))) continue;
