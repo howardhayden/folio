@@ -3931,6 +3931,7 @@ export function createHuggingFaceLatticeAdapter({
     let certificationFit = null;
     let draftClaims = null;
     let repairFrames = null;
+    let boundedSingle = false;
     let result;
     try {
       analysisFit = stageName === "analysis" ? fitAnalysisRequest(request) : null;
@@ -3950,8 +3951,22 @@ export function createHuggingFaceLatticeAdapter({
         && (stageName === "candidate" || stageName === "repair")) draftClaims = longDraftClaims(request.analysis);
       const standardCopyRepair = providerCallLimit === LATTICE_PROVIDER_CALL_LIMIT
         && request.repairFromSource === true && isCopyRepair(request, stageName);
-      if ((draftClaims || standardCopyRepair) && !outputPassage) repairFrames = pair?.frames
-        ?? fitDraftFrames(request, stageName, standardCopyRepair || providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, sourceAssessments);
+      if ((draftClaims || standardCopyRepair) && !outputPassage) {
+        repairFrames = pair?.frames ?? fitDraftFrames(request, stageName,
+          standardCopyRepair || providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, sourceAssessments);
+      } else if (outputPassage && providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
+        && request.finalDraftPassageIds?.includes(outputPassage.passageId) && !request.localizedMeaningIds?.length
+        && !request.documentBoundaryRepairPassageIds?.length && !request.correctCopiedLongDraft) {
+        // A separate draft still owns just its editable clause when the
+        // source already supplies the rest. The group and its evidence stay
+        // intact, and the writer makes its claims about the assembled passage.
+        const frame = fitDraftFrames(request, stageName, true, sourceAssessments)
+          ?.find(row => row.id === outputPassage.passageId && row.slot?.claimClause && !row.retained);
+        if (frame) {
+          repairFrames = [frame];
+          boundedSingle = true;
+        }
+      }
       verificationFit = stageName === "verification" ? reviewPair?.groups[0].fit
         ?? fitVerificationRequest(request, standardDocument || providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit,
           standardDocument) : null;
@@ -3974,7 +3989,7 @@ export function createHuggingFaceLatticeAdapter({
         : assessmentPart
         ? assessmentPart.nodes ? closedWireObject({ l: analysisSchema.properties.l })
           : scalarSchema ?? recoverySchema
-        : outputPassage
+        : outputPassage && !boundedSingle
         ? closedWireObject({ wording: { type: "string", minLength: 1, maxLength: 2_800 },
           coverage: analysisWireBitMaskSchema(outputPassage.atoms.length) })
         : analysisFit
@@ -3990,7 +4005,7 @@ export function createHuggingFaceLatticeAdapter({
       ) : null;
       const messageFactory = orderPlan ? presentationOrderMessages : assessmentPart
         ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms, analysisFit, scalarSchema ? recoverySchema : null)
-        : outputPassage
+        : outputPassage && !boundedSingle
         ? current => singlePassageDraftMessages(current, outputPassage)
         : reviewPair
         ? current => verificationMessages(current, { responseDialect: "compact-wire-v2", wireLayout: verificationLayout,
@@ -3999,7 +4014,7 @@ export function createHuggingFaceLatticeAdapter({
         ? (current) => verificationWireMessages(current, verificationLayout, verificationCorrection, missingPositions,
           providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit)
         : pair ? (current) => editableFrameRepairMessages(pair.left, current, { frames: pair.right, request: pair.second })
-        : repairFrames ? (current) => editableFrameRepairMessages(repairFrames, current)
+        : repairFrames ? (current) => editableFrameRepairMessages(repairFrames, current, null, boundedSingle ? outputPassage : null)
         : draftClaims ? (current) => (stageName === "candidate" ? candidateMessages : repairMessages)(
           current, { analysisPlanDialect: "compact-wire-v2", draftAtomKeys: draftClaims.keys },
         )
@@ -4015,7 +4030,7 @@ export function createHuggingFaceLatticeAdapter({
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_SCHEMA_NAME : NAMED_ACCOUNTING_SCHEMA_NAME)
           : reviewPair ? PAIRED_VERIFICATION_SCHEMA_NAME
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
-          : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
+          : outputPassage && !boundedSingle ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
         responseGuide: orderPlan ? "Return one paragraphs array of arrays of sentence IDs, or an empty array to retain the source order."
           : certificationFit?.frames.length ? "Return the fitted certificate. In r identify whether each proposed match concerns the same claim. Use both complete documents. Include every other required field."
           : certificationFit?.inferences.length ? "Return the fitted certificate. Complete e by classifying the inference in each complete document before your overall verdict. Include j and better when required by the schema."
@@ -4132,6 +4147,8 @@ export function createHuggingFaceLatticeAdapter({
       return { ...decodeCertificationWire(wire, certificationFit), clearerForPurpose: better };
     } else if (stageName === "certification") {
       result = decodeCertificationWire(result, certificationFit);
+    } else if (boundedSingle) {
+      return expandFrameRepair(result, repairFrames).passages?.[0] ?? null;
     } else if (outputPassage) {
       if (!exactKeys(result, ["wording", "coverage"]) || typeof result.wording !== "string"
         || !result.wording.trim() || result.wording.length > 2_800) return null;
