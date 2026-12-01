@@ -16,6 +16,8 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
+A prior live Firefox review found that one rewrite broadened a judgment while preserving its condition. The writer now preserves the kind and strength of the judgment. The final reviewer checks which reaction the revised words actually express in context. A change in that judgment blocks the result. [Prior Firefox findings](https://github.com/howardhayden/folio/pull/311#issuecomment-7300703813).
+
 For short automatic multipart requests, the reviewer must account for each meaning unit, including a sentence reviewed on its own. The service preserves exact wording when every passage in a group qualifies for retention. When a requested rewrite still copies the source, it targets the copied sentences and submits the revised group for fresh review. It reuses the existing meaning graph only when the reviewer accounted for every unit and copied wording is the sole defect. The planner identifies the document type by name and groups the actions and deadlines in practical notices before unrelated background. A live Firefox check previously demonstrated cross-paragraph ordering and also exposed the earlier withholding behavior. [Production observations](https://github.com/howardhayden/folio/pull/310#issuecomment-7299312953).
 
 For ordinary prose, Text to Lattice can now bring related ideas together across paragraphs. It uses a different reading order only when an independent comparison finds a material benefit and preserves the original meaning. When order carries chronology, voice, a prerequisite or an exception, that relationship takes priority. [Document organization policy](https://github.com/howardhayden/folio/blob/main/docs/lattice-resume-demo-requirements.md#automatic-organization-by-document-purpose).
@@ -91,7 +93,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `303ad14d176cdb7316ba2efffdef3d86acaaaed225c1ef24e746d5a788968814`
+**Qualified source-set SHA-256:** `5bb1fcaabc82f42e44ad33926f5d7332972559c113d16352210f4f1fbf764a95`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -141,7 +143,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `303ad14d176cdb7316ba2efffdef3d86acaaaed225c1ef24e746d5a788968814`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/nov30-notice-repair-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
+The current fingerprint is `5bb1fcaabc82f42e44ad33926f5d7332972559c113d16352210f4f1fbf764a95`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-judgment-scope-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

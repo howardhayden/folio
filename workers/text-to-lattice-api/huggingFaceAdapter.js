@@ -22,7 +22,7 @@ import {
   VERIFICATION_SCHEMA,
   analysisMessages, assessmentRecoveryMessages,
   candidateMessages,
-  documentCertificationMessages,
+  documentCertificationMessages, documentJudgmentComparisons,
   presentationOrderMessages,
   editableFrameRepairMessages,
   singlePassageDraftMessages,
@@ -2299,7 +2299,10 @@ function fitCertificationRequest(request) {
     || new Set(obligationIds).size !== obligationIds.length) {
     throw new TypeError("The Lattice provider received an invalid certification obligation.");
   }
+  const judgments = documentJudgmentComparisons(request);
+  const citations = judgments.filter(comparison => comparison.localFamily === null);
   const maximalWire = JSON.stringify({
+    ...(citations.length ? { j: citations.map(() => "changed-or-missing") } : {}),
     c: certificateId,
     o: obligationIds,
     d: CERTIFICATION_DECISIONS.length - 1,
@@ -2312,13 +2315,18 @@ function fitCertificationRequest(request) {
   if (maximalWire.length > LATTICE_CERTIFICATION_WIRE_CHARACTER_LIMIT) {
     throw new TypeError("The Lattice provider received oversized certification identifiers.");
   }
-  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]) });
+  return Object.freeze({ certificateId, obligationIds: Object.freeze([...obligationIds]), judgments, citations });
 }
 
 function certificationWireSchemaForFit(fit) {
   return Object.freeze({
     ...CERTIFICATION_WIRE_SCHEMA,
+    required: fit.citations.length ? ["j", ...CERTIFICATION_WIRE_SCHEMA.required] : CERTIFICATION_WIRE_SCHEMA.required,
     properties: Object.freeze({
+      ...(fit.citations.length ? { j: {
+        type: "array", minItems: fit.citations.length, maxItems: fit.citations.length,
+        items: { type: "string", enum: [...fit.citations[0].candidateWords.keys(), "unlisted-equivalent", "changed-or-missing"] },
+      } } : {}),
       ...CERTIFICATION_WIRE_SCHEMA.properties,
       c: Object.freeze({
         ...CERTIFICATION_WIRE_SCHEMA.properties.c,
@@ -2877,7 +2885,11 @@ function decodeVerificationWire(value, fit) {
 
 function decodeCertificationWire(value, fit) {
   if (!fit) return rejectedPrivateWire("other", "C00");
-  if (!exactKeys(value, ["c", "o", "d", "k", "i"])) return rejectedPrivateWire(rejectedFieldSetCategory(value), rejectedFieldSetRule(value, "C01"));
+  const fields = fit.citations.length ? ["j", "c", "o", "d", "k", "i"] : ["c", "o", "d", "k", "i"];
+  if (!exactKeys(value, fields)) return rejectedPrivateWire(rejectedFieldSetCategory(value), rejectedFieldSetRule(value, "C01"));
+  if (fit.citations.length && (!Array.isArray(value.j) || value.j.length !== fit.citations.length
+    || value.j.some(word => !fit.citations[0].candidateWords.has(word)
+      && word !== "unlisted-equivalent" && word !== "changed-or-missing"))) return rejectedPrivateWire("value-type", "C08");
   if (value.c !== fit.certificateId) return rejectedPrivateWire("reference", "C02");
   if (!Array.isArray(value.o)) return rejectedPrivateWire("value-type", "C03");
   if (value.o.length !== fit.obligationIds.length) return rejectedPrivateWire("coverage", "C04");
@@ -2903,12 +2915,22 @@ function decodeCertificationWire(value, fit) {
       message: "The independent document check did not clear a required condition.",
     });
   }
+  // A mismatch can disqualify a positive certificate. It cannot repair an
+  // inconsistent certificate or promote a negative verdict.
+  const lostJudgment = decision === "accept" && value.k.every(Boolean) && issues.length === 0
+    && (fit.judgments.some(({ family, localFamily }) => localFamily !== null && localFamily !== family)
+      || fit.citations.some(({ family, candidateWords }, index) => {
+        const cited = value.j[index];
+        return cited === "changed-or-missing" || (cited !== "unlisted-equivalent" && candidateWords.get(cited) !== family);
+      }));
+  if (lostJudgment) issues.push({ id: "evaluative-scope", check: "semanticFidelity",
+    message: "The independent comparison did not confirm the original evaluative predicate in the revised claim." });
   return {
     certificateId: value.c,
     obligationIds: [...value.o],
-    decision,
+    decision: lostJudgment ? "reject" : decision,
     checks: Object.fromEntries(CERTIFICATION_CHECK_NAMES.map((name, index) => (
-      [name, value.k[index]]
+      [name, value.k[index] && !(lostJudgment && name === "semanticFidelity")]
     ))),
     issues,
   };
@@ -3901,6 +3923,7 @@ export function createHuggingFaceLatticeAdapter({
           : verificationFit?.namedLayer ? NAMED_REGISTER_SCHEMA_NAME
           : outputPassage ? "lattice_single_passage_draft_v1" : repairFrames ? "lattice_quoted_draft_v1" : stage.schemaName,
         responseGuide: orderPlan ? "Return one paragraphs array of arrays of sentence IDs, or an empty array to retain the source order."
+          : certificationFit?.citations.length ? "Return the fitted certificate. First cite the candidate's actual wording in j, then record every ordinary check and issue. Include better only for the presentation-order check."
           : orderReview ? "Return the complete c/o/d/k/i certificate and the required boolean better. Judge material improvement separately from fidelity."
           : assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : scalarSchema ? ASSESSMENT_SCALAR_GUIDE : ASSESSMENT_NODES_GUIDE)
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
@@ -4008,7 +4031,7 @@ export function createHuggingFaceLatticeAdapter({
       }
       result = decodeVerificationWire(result, verificationFit);
     } else if (orderReview) {
-      if (!exactKeys(result, ["c", "o", "d", "k", "i", "better"]) || typeof result.better !== "boolean") return {};
+      if (!exactKeys(result, [...(certificationFit.citations.length ? ["j"] : []), "c", "o", "d", "k", "i", "better"]) || typeof result.better !== "boolean") return {};
       const { better, ...wire } = result;
       return { ...decodeCertificationWire(wire, certificationFit), clearerForPurpose: better };
     } else if (stageName === "certification") {

@@ -2598,6 +2598,7 @@ test("long review sees exact local changes from this candidate within its comple
         assert.equal(data.candidate[0][2], text);
         assert.equal(data.sourcePassages[0][1].map(span => span.at(-1)).join(""), base.batch.passages[0].text);
         assert.ok(body.messages[0].content.includes("complete sentences and their neighbors"));
+        assert.match(body.messages[0].content, /test both directions in context/u);
         const wire = structuredClone(acceptingVerificationWire(req));
         wire.p[0].l = "operative";
         return successfulProviderResponse(wire);
@@ -2606,6 +2607,52 @@ test("long review sees exact local changes from this candidate within its comple
     assert.equal(adapter.completionCapacity().used, 1);
     assert.equal(inertModelPayload({ messages: verificationMessages(req) }).wordingChanges, undefined);
   }
+});
+
+test("document review grounds a local comparison in both ordinary and reordered drafts", () => {
+  const payload = (source, candidate, extra = {}) => inertModelPayload({ messages: documentCertificationMessages({
+    certificateId: "certificate:document", obligationIds: ["document:whole"], source, candidate, ...extra,
+  }) });
+  const original = "The dials pointed west above the hatch.";
+  const corrected = "The dials were visible above the hatch.";
+  assert.deepEqual(payload(original, corrected).wordingChange, ["dials pointed west above", "dials were visible above"]);
+  assert.deepEqual(payload(original, corrected, { scope: "presentation-order", sourceOrderDraft: original }).wordingChange,
+    ["dials pointed west above", "dials were visible above"]);
+  assert.equal(payload(original, original).wordingChange, undefined);
+
+});
+
+test("a document certificate binds a rewritten judgment to its cited predicate", async () => {
+  const request = { certificateId: "certificate:judgment", obligationIds: ["document:whole"],
+    source: "After inspection, the apprentice need not feel afraid of the noise." };
+  const accepted = acceptingCertificationWire(request.certificateId, request.obligationIds);
+  async function check(candidate, citation, settings = {}) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const data = inertModelPayload(body);
+      if (citation || settings.malformed) assert.deepEqual(data.judgments, [[request.source, "need not feel afraid"]]);
+      const fitted = body.tools?.[0]?.function.parameters ?? body.response_format?.json_schema.schema;
+      assert.equal(fitted.required.includes("j"), Boolean(citation || settings.malformed));
+      if (citation && !settings.malformed) assert.ok(fitted.properties.j.items.enum.includes(citation));
+      return successfulProviderResponse({ ...accepted, ...(citation ? { j: [citation] } : {}), ...settings.wire });
+    } });
+    const result = await adapter.certify({ ...request, candidate });
+    assert.equal(adapter.completionCapacity().used, 1);
+    return result;
+  }
+  const fear = request.source.replace("afraid", "frightened");
+  const fault = request.source.replace("afraid", "ashamed");
+  assert.equal((await check(fear, null)).decision, "accept");
+  assert.equal((await check(fault, null)).checks.semanticFidelity, false);
+  assert.equal((await check("Once the noise has been inspected, the apprentice can stop dreading it.", "unlisted-equivalent")).decision, "accept");
+  const recast = "Once inspected, the noise presents the apprentice with nothing to fear.";
+  assert.equal((await check(recast, "fear")).decision, "accept");
+  assert.equal((await check(recast, "changed-or-missing")).decision, "reject");
+  assert.deepEqual(await check(recast, null, { malformed: true }), {});
+  assert.deepEqual(await check(recast, "uncited", { malformed: true }), {});
+  const reject = await check(fear, null, { wire: { d: 1, k: accepted.k.with(0, false), i: [0] } });
+  assert.equal(reject.decision, "reject");
+  assert.equal(reject.checks.semanticFidelity, false);
 });
 
 test("extended reviewers name the register explicitly and still reject missing evidence or a foreign value", async () => {
@@ -4828,6 +4875,11 @@ test("compact verifier and certifier dialects replace host-shape output and priv
     protocolFeedback: privateFeedback,
   });
   const defaultCertification = documentCertificationMessages(certificationRequest);
+  const writing = candidateMessages(minimalVerificationRequest());
+  for (const stage of [writing, defaultCertification]) {
+    assert.match(stage[0].content, /Preserve the kind, target and strength of a judgment or feeling/u);
+  }
+  assert.match(defaultCertification[0].content, /test both directions in context/u);
   const compactCertification = documentCertificationMessages(
     certificationRequest,
     { responseDialect: "compact-wire-v2" },
