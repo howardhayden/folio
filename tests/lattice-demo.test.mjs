@@ -3437,6 +3437,28 @@ test("only newly broken result clauses and newly doubled source phrases fail syn
     `She explained that ${clause}, and he said ${clause}.`)) assert.ok(!findings.includes("D48"));
 });
 
+test("modifiers stay attached to a single direct object when a qualifying clause is rewritten", () => {
+  const source = "The technician inspects the bracket for which no tolerance was specified.";
+  const check = (before, after) => [
+    deterministicPassageReview({ id: "p", text: before, wordCount: countLatticeWords(before) },
+      { layer: "interpretive", disposition: "rewrite", atoms: [] },
+      { text: after, layer: "interpretive", preservedAtomIds: [] }),
+    deterministicDocumentReview(before, after),
+  ].map(items => items.some(item => deterministicFindingRule(item) === "D47"));
+  const broken = "The technician inspects the bracket a component not yet certified by engineering.";
+  assert.deepEqual(check(source, broken), [true, true]);
+  for (const valid of [
+    "The technician inspects a component not yet certified by engineering.",
+    "The technician inspects the bracket, a component not yet certified by engineering.",
+    "The technician inspects the bracket that engineering has yet to certify.",
+    "The technician inspects the bracket a specialist not yet licensed can certify.",
+    "The technician inspects the bracket a specialist never certified.",
+  ]) assert.deepEqual(check(source, valid), [false, false]);
+  assert.deepEqual(check("She gave the foreman for whom she worked a pass.", "She gave the foreman a pass not yet signed."), [false, false]);
+  assert.deepEqual(check(source + " The manual quotes: “" + broken + "”",
+    "The revised manual quotes: “" + broken + "”"), [false, false]);
+});
+
 test("a long sentence splits at a nearby coordination without separating a modifier from its noun", () => {
   const lead = opaqueWords(32);
   const source = lead + " and narrow painted shutters caught the afternoon light above the courtyard.";
@@ -3453,6 +3475,7 @@ test("long-job syntax repairs preserve neighboring drafts and still require the 
   const rest = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "q" + i + "u"));
   for (const [original, broken, fixed, rule] of [
     ["The signal changed, so they were early.", "The signal changed, forcing they were early.", "They were early because the signal changed.", "D47"],
+    ["We describe the oven in which we have baked.", "We describe the oven a stove not yet cleaned.", "We describe the oven we used for baking.", "D47"],
     [`At the desk, ${phrase}.`, `Behind the desk, ${phrase} ${phrase}.`, `At the desk, each platform has its spare keys in a separate envelope.`, "D48"],
   ]) {
     const plan = preflightLatticeInput([original, ...rest].join("\n\n"), { providerCallLimit: 32 });

@@ -122,9 +122,32 @@ function losesCoordinatedSubject(source, candidate) {
   return false;
 }
 
+// A modifier can be rewritten as a complete noun phrase. If an edit leaves
+// its previous object in place, the two nouns need an explicit connection.
+// Limit this check to single-object verbs and a second noun with no finite
+// predicate. An ordinary contact relative or a punctuated apposition is valid.
+const OBJECT_BEFORE_RELATIVE = /\b((?:identif(?:y|ies|ied)|describ(?:e|es|ed)|inspect(?:s|ed)?|examin(?:e|es|ed)|mention(?:s|ed)?|locat(?:e|es|ed)|photograph(?:s|ed)?|observ(?:e|es|ed)) (?:the|an?|this|that|our|your|their|his|her|its|my) (?:[\p{L}'’-]+ ){0,2}?[\p{L}'’-]+) (?:for|with|in|at|on|to|by|from|of|over|through|about|under) (?:which|whom)\b/gu;
+const UNATTACHED_NOUN = /^an? (?:[\p{L}'’-]+ ){1,3}not (?:(?:yet|already|previously|fully|[\p{L}]+ly) )?(?:[\p{L}]+(?:ed|en)|built|made|cut|read|found|sent|seen|known|held|done)(?: (?:by|in|at|with|for|on|from|under) (?:the |an? |our |their )?[\p{L}'’-]+)?(?= *(?:[.!?;]|$))/u;
+
+function detachesRelativeModifier(source, candidate) {
+  if (!/\b(?:which|whom)\b/iu.test(source) || !/\bnot\b/iu.test(candidate)) return false;
+  const normalized = text => text.toLowerCase().replace(/[ \t]+/gu, " ");
+  const original = normalized(source);
+  const result = normalized(candidate);
+  for (const [, object] of original.matchAll(OBJECT_BEFORE_RELATIVE)) {
+    const prefix = object + " ";
+    for (let at = result.indexOf(prefix); at >= 0; at = result.indexOf(prefix, at + prefix.length)) {
+      if (at && /[\p{L}\p{M}]/u.test(result[at - 1])) continue;
+      const added = UNATTACHED_NOUN.exec(result.slice(at + prefix.length))?.[0];
+      if (added && !original.includes(prefix + added)) return true;
+    }
+  }
+  return false;
+}
+
 function introducesBrokenClause(source, candidate) {
   if (source === candidate) return false;
-  if (losesCoordinatedSubject(source, candidate)) return true;
+  if (losesCoordinatedSubject(source, candidate) || detachesRelativeModifier(source, candidate)) return true;
   const signatures = value => [
     ...Array.from(value.matchAll(DOUBLED_DEFINITE_ARTICLE), () => "the the"),
     ...Array.from(value.matchAll(UNFINISHED_POSSESSIVE), match => match[0].trim().toLowerCase()),
