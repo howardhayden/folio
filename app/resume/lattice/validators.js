@@ -1197,6 +1197,22 @@ const INTERRUPTED_FOCUS = /^(what [^,;:!?]{6,95}), ((?:when|if|provided that|whe
 const RECAP_FUNCTION_WORDS = new Set("a an the as at by for from in into of on or to with who that which what where this there their then they them those these shall must should would could have has had been being were was does did only fact point goes went going given handed sent".split(" "));
 const recapTerms = text => [...new Set((text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter(word => !RECAP_FUNCTION_WORDS.has(word)))];
 
+// The closed edit removes a second assertion. Only offer it for an exact
+// earlier assertion, or a direct transfer of the named item to the named person.
+function directTransferMatches(claim, earlier) {
+  const transfer = /^(?:the|an?) (\p{L}+) (?:is what )?(?:goes|went|is (?:sent|given|handed)) to (?:the|an?) (\p{L}+)$/iu.exec(claim);
+  if (!transfer) return false;
+  const indirect = /^(?:give|hand|send) (?:the|an?) (\p{L}+) ((?:the|an?) [\p{L} -]+)\.$/iu.exec(earlier);
+  const focused = /^what (?:the|an?) (\p{L}+)(?: (?:at|in|near|by) (?:the|an?) \p{L}+)? (?:is|was) to be (?:given|handed|sent)(?:, when [^,;!?]+,)? (?:is|was) ((?:the|an?) [\p{L} -]+)\.$/iu.exec(earlier);
+  const direct = /^(?:give|hand|send) ((?:the|an?) [\p{L} -]+) to (?:the|an?) (\p{L}+)\.$/iu.exec(earlier);
+  const recipient = indirect?.[1] ?? focused?.[1] ?? direct?.[2];
+  const item = indirect?.[2] ?? focused?.[2] ?? direct?.[1];
+  if (recipient?.toLowerCase() !== transfer[2].toLowerCase() || !item) return false;
+  const words = item.toLowerCase().split(/\s+/u).slice(1);
+  return words.length <= 3 && words.at(-1) === transfer[1].toLowerCase()
+    && !/\b(?:of|from|for|to|with|without|or|and|the|a|an|no|only|either|neither)\b/u.test(words.join(" "));
+}
+
 function editorialStructure(sentence, prior) {
   const recap = RECAP.exec(sentence);
   if (recap) {
@@ -1205,10 +1221,10 @@ function editorialStructure(sentence, prior) {
     // Lexical overlap locates a comparison, never authority to erase a fact.
     // Preserve a different condition, actor or explicit second warning.
     if (terms.length < 2 || /\b(?:again at|each time|every time|second|third|next stage|next step|each crossing|verbatim|aloud|refrain|warning|emergency)\b/iu.test(sentence)) return null;
+    const normalized = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const antecedent = prior.findLast(line => {
       const words = new Set(recapTerms(line));
       if (!terms.every(word => words.has(word))) return false;
-      const normalized = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       if ((" " + normalized(line) + " ").includes(" " + normalized(claim) + " ")) return true;
       // An inverse transfer can express the same proposition. Require the
       // earlier transfer to identify the same recipient, in the recipient role.
@@ -1225,7 +1241,17 @@ function editorialStructure(sentence, prior) {
         || new RegExp("^(?:the |a |an )?" + recipient + "\\b", "u").test(afterVerb)
         || new RegExp("\\b" + recipient + "\\b[^,;]{0,50}\\b(?:is|was|will be) (?:to be )?$", "iu").test(line.slice(0, verb.index));
     });
-    return antecedent ? { kind: "restatement", antecedent, parts: [claim, recap[3]] } : null;
+    if (!antecedent) return null;
+    const reason = recap[3];
+    // A reason beginning "of ..." or depending on another clause cannot stand
+    // as a sentence. Offer the exact source clause only when it has its own
+    // subject and finite verb and the earlier assertion can carry the claim.
+    const standalone = /^(?:(?:the|a|an|both|each|these|those|their|our|this|that) (?:[\p{L}’'-]+ ){1,4}|(?:they|we|he|she|it) )(?:is|are|was|were|has|have|had|can|could|must|may|might|will|would|should|does|do|did|[\p{L}]{2,}(?:s|ed))\b/iu;
+    const affirmative = normalized(antecedent) === normalized(claim) || directTransferMatches(claim, antecedent);
+    const standaloneReason = affirmative && sentence.endsWith(".") && antecedent.endsWith(".") && standalone.test(reason)
+      && !/["“”«»‘]|\b(?:not|never|if|unless|except|instead|without|or|either|neither|might|could|perhaps|suppose|supposedly)\b/iu.test(claim + " " + antecedent)
+      ? reason[0].toUpperCase() + reason.slice(1) + "." : null;
+    return { kind: "restatement", antecedent, parts: [claim, reason], ...(standaloneReason ? { standaloneReason } : {}) };
   }
   const duty = DEFERRED_DUTY.exec(sentence);
   if (duty) return { kind: "responsibility", parts: duty.slice(1) };
@@ -1266,9 +1292,21 @@ export function latticeEditorialTargets(source, passages) {
 function unresolvedEditorialFit(source, candidate, target) {
   if (!target || source.slice(target.start, target.end) !== target.sentence) return false;
   if (candidate.includes(target.sentence)) return true;
+  const sentences = text => Array.from(editorialSentences.segment(text), row => row.segment.trim());
+  const candidateSentences = sentences(candidate);
+  if (target.standaloneReason) {
+    // Confirm the marked edit locally. Other sentences may still need a
+    // separate, independently checked revision in the same work unit.
+    const neighbors = sentences(source.slice(0, target.start) + source.slice(target.end));
+    const reasonCount = lines => lines.filter(line => line === target.standaloneReason).length;
+    if (reasonCount(candidateSentences) !== reasonCount(neighbors) + 1) return true;
+    const anchors = recapTerms(target.parts[0]);
+    const repeatedClaimCount = lines => lines.filter(line => /\b(?:reiterat(?:e|es|ed|ing)|repeat(?:s|ed|ing)?|restat(?:e|es|ed|ing)|once (?:more|again))\b/iu.test(line)
+      && anchors.every(term => recapTerms(line).includes(term))).length;
+    if (repeatedClaimCount(candidateSentences) > repeatedClaimCount(neighbors)) return true;
+  }
   const prior = target.antecedent ? [target.antecedent] : [];
-  return Array.from(editorialSentences.segment(candidate), row => row.segment.trim()).some(line =>
-    editorialStructure(line, prior)?.kind === target.kind);
+  return candidateSentences.some(line => editorialStructure(line, prior)?.kind === target.kind);
 }
 
 export function deterministicPassageReview(sourcePassage, plan, candidate, observeD14Comparison = false) {

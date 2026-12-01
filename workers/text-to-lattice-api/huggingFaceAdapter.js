@@ -1041,9 +1041,13 @@ function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessment
   return frames.length ? frames : null;
 }
 
+const RESTATEMENT_OPERATIONS = Object.freeze(["use-source-reason", "keep-original"]);
+
 function frameRepairSchema(frames) {
-  return closedWireObject(Object.fromEntries(frames.map(({ id, slot, plan, choiceCount, clauseEdit, proseEdit, compactEdit, retained, boundaryDraft }) => {
-    const text = { type: "string", minLength: 1, maxLength: slot ? 240 : 2800 };
+  return closedWireObject(Object.fromEntries(frames.map(({ id, slot, plan, choiceCount, clauseEdit, proseEdit, compactEdit, retained, boundaryDraft, editorial }) => {
+    const text = editorial?.standaloneReason
+      ? { type: "string", enum: RESTATEMENT_OPERATIONS }
+      : { type: "string", minLength: 1, maxLength: slot ? 240 : 2800 };
     const coverage = analysisWireBitMaskSchema(plan.atoms.length);
     if (boundaryDraft) {
       const option = closedWireObject({
@@ -1265,7 +1269,12 @@ function expandFrameRepair(result, frames, previous) {
     let first;
     let bestCost = Infinity;
     const eligible = [];
-    for (const choice of choices) {
+    for (const option of choices) {
+      let choice = option;
+      if (editorial?.standaloneReason) {
+        if (!exactKeys(option, ["wording", "coverage"]) || !RESTATEMENT_OPERATIONS.includes(option.wording)) return {};
+        choice = { wording: option.wording === "use-source-reason" ? editorial.standaloneReason : slot.editable, coverage: option.coverage };
+      }
       if (!exactKeys(choice, ["wording", "coverage"]) || typeof choice.wording !== "string"
         || !choice.wording.trim() || choice.wording.length > (slot ? 240 : 2800)
         || (slot && /[\r\n\u2028\u2029]/u.test(choice.wording))
