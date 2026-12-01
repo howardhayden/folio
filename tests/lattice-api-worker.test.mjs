@@ -2912,6 +2912,7 @@ test("a long prose edit can leave a governing clause in its original context", a
   const several = "It was wrong to mock the keeper and the clerk who archived the forms, but it was also wrong to dismiss the musician who played the overture.";
   assert.equal(editorialEditWindow(several), null);
   for (const row of [
+    ["the evening shift counts each delivery", ".", "These are estimates for incoming orders, although ", "counts", "records"],
     ["The two roots sit below the axis", ", where they can only be negative integers.", "", "sit below", "lie beneath"],
     ["performed the calibration", ".", "It was inappropriate to deride the technician who ", "performed", "carried out"],
   ]) {
@@ -7455,6 +7456,27 @@ test("a relation correction reuses only a complete assessment bound to the exact
     assert.deepEqual(result.passages[0].conformanceAssertions, []);
     assert.equal(adapter.completionCapacity().used, 2);
   }
+});
+
+test("a closing concession cannot supply a missing main predicate", () => {
+  const broken = (before, after) => deterministicDocumentReview(before, after).some(f => f.id === "candidate-clause-syntax");
+  const source = "Those were projections for incoming orders, although volumes later doubled.";
+  const fragment = "The projections for incoming orders, even though volumes later doubled.";
+  assert.equal(broken(source, fragment), true);
+  assert.equal(broken(source, "The projections for incoming orders shipments, though volumes later doubled."), true);
+  assert.equal(broken(source, "The projections for incoming orders remained provisional, although volumes later doubled."), false);
+  assert.equal(broken(source, "The projections for incoming orders, though volumes later doubled, remained provisional."), false);
+  assert.equal(broken(source, "Even though volumes later doubled, those figures were projections for incoming orders."), false);
+  assert.equal(broken(source, "The projections for incoming orders change, although volumes later doubled."), false);
+  assert.equal(broken(source, "The projections for incoming orders changed."), false);
+  assert.equal(broken(source + " " + fragment, "Records follow. " + fragment), false);
+  assert.equal(broken(source + " " + fragment, "Notes follow. The projections for incoming orders, though demand later rose."), false);
+  assert.equal(broken("They are a panel of auditors, though the date can change.", "The panel of auditors comments, though the date can change."), false);
+  assert.equal(broken("Those were equipment for drills, although supplies varied.", "The equipment for drills functions, although supplies varied."), false);
+  const singular = "It was a forecast for tomorrow, although more rain was possible.";
+  assert.equal(broken(singular, "The forecast for tomorrow, though more rain was possible."), true);
+  assert.equal(broken(singular, "The forecast for tomorrow stands, although more rain was possible."), false);
+  assert.equal(editorialEditWindow("These are projections for incoming orders, though small, and they still apply."), null);
 });
 
 test("source comparison catches new stranded possessives and doubled determiners", () => {
