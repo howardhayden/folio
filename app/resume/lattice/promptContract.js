@@ -1572,33 +1572,38 @@ function explicitEvaluation(text) {
   return { phrase, word, family };
 }
 
-// Compare a named exhibit and a named conclusion only when both texts
-// explicitly put them in the same conditional inference. Other framings
-// remain the independent reviewer's responsibility.
-function evidenceStrengths(text) {
+// Match a named exhibit and conclusion. A changed word triggers contextual
+// comparison: evidence may itself be conclusive, and two conditionals can
+// express the same limit by describing opposite consequences.
+function evidenceReadings(text) {
   const readings = new Map();
-  const frame = /(?:^|[.!?]\s+|\n\s*)(?:calling|counting|regarding|treating|taking|describing|presenting|reading|using|interpreting)\s+([^,;:.!?\n]{1,80}?)\s+(?:as\s+(?:an?\s+)?)?((?:(?:conclusive|definitive|decisive|circumstantial|suggestive|supporting)\s+)?evidence|(?:an\s+)?indication|proof)\s+(?:of|for|that)\s+([^,;:.!?\n]{1,100}?)\s+(would|could|might|may|can|will)\b/giu;
-  for (const [, exhibit, threshold, conclusion, modal] of text.matchAll(frame)) {
+  const frame = /(?:^|[.!?]\s+|\n\s*)(?:calling|counting|regarding|treating|taking|describing|presenting|reading|using|interpreting)\s+([^,;:.!?\n]{1,80}?)\s+(?:as\s+(?:an?\s+)?)?((?:(?:conclusive|definitive|decisive|circumstantial|suggestive|supporting)\s+)?evidence|(?:an\s+)?indication|proof)\s+(?:of|for|that)\s+([^,;:.!?\n]{1,100}?)\s+(would|could|might|may|can|will)\b([^.!?\n]{1,180})(?=[.!?\n]|$)/giu;
+  for (const match of text.matchAll(frame)) {
+    const [, exhibit, threshold, conclusion, modal, consequence] = match;
     if (/\b(?:not|never|whether|as|if|without)\b/iu.test(exhibit)) continue;
     const key = [exhibit, conclusion, modal].map(v => v.trim().toLowerCase().replace(/\s+/gu, " ")).join("\n");
     const strength = /^(?:proof|conclusive|definitive|decisive)\b/iu.test(threshold) ? "conclusive" : "support";
-    // Multiple readings can legitimately discuss different standards.
-    readings.set(key, readings.has(key) ? null : strength);
+    readings.set(key, readings.has(key) ? null : { exhibit, conclusion, threshold, consequence: modal + consequence, strength });
   }
   return readings;
 }
 
-export function changesLatticeEvidenceStrength(source, candidate) {
+export function documentEvidenceComparisons(source, candidate) {
   if (typeof source !== "string" || typeof candidate !== "string" || source === candidate
-    || !/\b(?:evidence|indication|proof)\b/iu.test(source) || !/\b(?:evidence|indication|proof)\b/iu.test(candidate)) return false;
-  const oldReadings = evidenceStrengths(source);
-  if (!oldReadings.size) return false;
-  for (const [key, strength] of evidenceStrengths(candidate)) {
-    const original = oldReadings.get(key);
-    if (strength && original && strength !== original) return true;
+    || !/\b(?:evidence|indication|proof)\b/iu.test(source) || !/\b(?:evidence|indication|proof)\b/iu.test(candidate)) return [];
+  const original = evidenceReadings(source);
+  if (!original.size) return [];
+  const pairs = [];
+  for (const [key, after] of evidenceReadings(candidate)) {
+    const before = original.get(key);
+    if (!before || !after || before.strength === after.strength) continue;
+    pairs.push([before.exhibit, before.conclusion, before.threshold, before.consequence, after.threshold, after.consequence]);
+    if (pairs.length === 2) break;
   }
-  return false;
+  return pairs;
 }
+
+export const LATTICE_INFERENCE_READINGS = Object.freeze(["none", "support-only", "proof", "support", "no-proof", "open", "unresolved"]);
 
 export function documentJudgmentComparisons(request) {
   const { source, candidate } = request;
@@ -1641,6 +1646,9 @@ export function documentCertificationMessages(request, { responseDialect = "host
   }
   const compactWire = responseDialect === "compact-wire-v2";
   const comparisons = compactWire ? documentJudgmentComparisons(request) : [];
+  const inferences = compactWire ? documentEvidenceComparisons(request.source, request.candidate) : [];
+  const inferencePayload = inferences.length ? { inferenceComparisons: inferences } : {};
+  const inferenceGuide = inferences.length ? " For each inferenceComparisons row, e gives two readings in order: what the SOURCE commits to, then what the CANDIDATE commits to. The row identifies the exhibit, conclusion and each conditional's threshold and consequence. Use both complete documents; the threshold word alone never settles the reading. Select none if even using this item as supporting evidence is rejected; no-proof if proof is rejected but weaker support is left open; support-only if weaker support is affirmed and proof ruled out; support if support is affirmed and conclusiveness left open; proof if the complete context establishes the item proves the conclusion; open if neither is settled; unresolved for a missing, ambiguous or unmatchable counterpart. Ask whether the item could count as weak evidence without proving anything: rejecting even that possibility differs from rejecting proof alone. A reversed consequent can restate the same evidentiary limit. Preserve an explicit conclusive premise elsewhere in the document. Read each side independently before recording the verdict." : "";
   const judgments = comparisons.filter(comparison => comparison.localFamily === null);
   // A verbatim, isolated predicate comparison is already bound at the host.
   // Let the independent certificate assess the full claim on its own merits.
@@ -1655,13 +1663,13 @@ export function documentCertificationMessages(request, { responseDialect = "host
   const protectedWindow = windowed && typeof request.protectedExactSource === "string";
   const protectedAttestedWindow = protectedWindow && request.hostAttestedOnly === true;
   const resultLead = (compactWire
-    ? `Supply one document-certification result using only the private ${judgments.length ? "j/" : ""}${request.scope === "presentation-order" ? "c/o/d/k/i/better" : "c/o/d/k/i"} wire layout through the required response channel. Never return or copy a schema definition. Echo the certificate ID in c and every obligation ID exactly once in supplied order in o. d and the failed checks in i use zero-based indices. k is the fixed-length boolean array [${LATTICE_DOCUMENT_CERTIFICATION_CHECKS.join(",")}]. Use one minified result with no prose.${request.protocolFeedback ? " This is the one bounded correction attempt; replace the entire invalid wire result and follow every fitted index, array, and enum constraint." : ""}`
-    : "Return the document-certification schema, echoing certificateId and every obligationId exactly once.") + JUDGMENT_FIDELITY_CHECK + (wording.wordingChange ? " WordingChange shows the exact changed region with its neighbors. Check it within both complete documents." : "") + judgmentGuide;
+    ? `Supply one document-certification result using only the private ${inferences.length ? "e/" : ""}${judgments.length ? "j/" : ""}${request.scope === "presentation-order" ? "c/o/d/k/i/better" : "c/o/d/k/i"} wire layout through the required response channel. Never return or copy a schema definition. Echo the certificate ID in c and every obligation ID exactly once in supplied order in o. d and the failed checks in i use zero-based indices. k is the fixed-length boolean array [${LATTICE_DOCUMENT_CERTIFICATION_CHECKS.join(",")}]. Use one minified result with no prose.${request.protocolFeedback ? " This is the one bounded correction attempt; replace the entire invalid wire result and follow every fitted index, array, and enum constraint." : ""}`
+    : "Return the document-certification schema, echoing certificateId and every obligationId exactly once.") + JUDGMENT_FIDELITY_CHECK + (wording.wordingChange ? " WordingChange shows the exact changed region with its neighbors. Check it within both complete documents." : "") + judgmentGuide + inferenceGuide;
   if (request.scope === "presentation-order") {
     return messages("Independently judge the organization and meaning of the complete proposed document.",
       { certificateId: request.certificateId, obligationIds: request.obligationIds, source: request.source,
         sourceOrderDraft: request.sourceOrderDraft, candidate: request.candidate, requestedMode: request.requestedMode,
-        ...wording, ...comparisonPayload },
+        ...wording, ...comparisonPayload, ...inferencePayload },
       resultLead + " Also return a boolean better. Infer the author's purpose and intended reading experience independently from the original. Compare the candidate with both the original and sourceOrderDraft. Set better true only for a specific, material improvement in how a reader can follow or use this document, attributable to the new order itself. Reject ties, arbitrary reshuffles and changes to purpose, safety, prerequisites, chronology, intended reveal, attribution, anaphora, rhetorical force or conditional scope. In this check, boundaryFidelity means each new paragraph preserves the intended grouping, qualifications and relationships. Check registerConformance and grammar across every new join. A move that only makes an alternative reading plausible fails ambiguityPreservation. All standard checks and the improvement decision must pass independently.",
       [], PRESENTATION_CONTRACT);
   }
@@ -1694,7 +1702,7 @@ export function documentCertificationMessages(request, { responseDialect = "host
       } : {
         source: request.source,
         candidate: request.candidate,
-        ...wording, ...comparisonPayload,
+        ...wording, ...comparisonPayload, ...inferencePayload,
       }),
       ...(windowed && request.sourceBoundary ? { sourceBoundary: sourceBoundaryForModel(request.sourceBoundary) } : {}),
       ...(request.context ? { context: contextForModel(request.context) } : {}),

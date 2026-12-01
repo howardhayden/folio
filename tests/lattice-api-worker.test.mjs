@@ -2662,17 +2662,24 @@ test("certification compares the evidentiary standard for the same exhibit and c
   const cited = (strength, item = "item A", conclusion = "state B", modal = "would") =>
     assertion("Treating", item, strength, conclusion, modal);
   const outcomes = [
-    [evidence, cited("evidence"), "accept"], [evidence, cited("an indication"), "accept"],
-    [evidence, cited("proof"), "reject"], [cited("proof"), evidence, "reject"],
-    [cited("definitive evidence"), cited("proof"), "accept"],
-    [evidence, cited("proof", "item C"), "accept"], [evidence, cited("proof", "item A", "state C"), "accept"],
-    [evidence, cited("proof", "item A", "state B", "might"), "accept"],
-    [evidence + " " + cited("proof"), cited("proof") + " " + evidence, "accept"],
+    [evidence, cited("evidence"), null, "accept"], [evidence, cited("an indication"), null, "accept"],
+    [evidence, cited("proof"), ["none", "no-proof"], "reject"], [cited("proof"), evidence, ["no-proof", "none"], "reject"],
+    [cited("definitive evidence"), cited("proof"), null, "accept"],
+    [evidence, cited("proof", "item C"), null, "accept"], [evidence, cited("proof", "item A", "state C"), null, "accept"],
+    [evidence, cited("proof", "item A", "state B", "might"), null, "accept"],
+    [evidence + " " + cited("proof"), cited("proof") + " " + evidence, null, "accept"],
+    [evidence, cited("proof"), ["support-only", "support-only"], "accept"],
+    [evidence, cited("proof"), ["unresolved", "unresolved"], "reject"],
   ];
-  for (const [source, candidate, expected] of outcomes) {
+  for (const [source, candidate, readings, expected] of outcomes) {
     const request = { certificateId: "certificate:threshold", obligationIds: ["document:whole"], source, candidate };
-    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async () =>
-      successfulProviderResponse(acceptingCertificationWire(request.certificateId, request.obligationIds)) });
+    const adapter = createHuggingFaceLatticeAdapter({ token: "fixture", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const fitted = body.tools?.[0]?.function.parameters ?? body.response_format?.json_schema.schema;
+      assert.equal(fitted.required.includes("e"), Boolean(readings));
+      return successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
+        ...(readings ? { e: [readings] } : {}) });
+    } });
     const result = await adapter.certify(request);
     assert.equal(result.decision, expected);
     assert.equal(result.checks.semanticFidelity, expected === "accept");
