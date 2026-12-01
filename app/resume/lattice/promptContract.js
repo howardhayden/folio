@@ -525,7 +525,7 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
     clauseGuide += " For wholePassages being repaired, start again from the complete original wording of the passage. Return it once, with the smallest natural revision that clarifies the relationship and fixes the reported weakness. Keep the source speaker, alternatives, physical relationships and every uncertainty. Read the finished sentence aloud in its surrounding context. When replacing a noun and its modifier, replace them together. When changing just the modifier, attach it to the noun already present. Never append the original thought to its paraphrase.";
   }
   if ([...frames, ...(secondGroup?.frames ?? [])].some(frame => frame.sentence || frame.proseEdit || frame.completeRepair || frame.compactEdit)) {
-    clauseGuide += " Read the reconstructed sentence with its fixed words. A modifier must attach to the noun already there. If the replacement supplies a new head noun, include the old head in the selected phrase. Preserve how each action happened. Keep its means of travel, marking instrument, material and physical orientation when specified. A broader verb that still describes the event can lose a detail. Change the clause structure around a precise source word when replacing it would erase that detail. Distinguish an offer from a completed transfer." + CLAIM_SCOPE_GUIDE;
+    clauseGuide += " Read the reconstructed sentence with its fixed words. A modifier must attach to the noun already there. If the replacement supplies a new head noun, include the old head in the selected phrase. Preserve how each action happened. Keep its means of travel, marking instrument, material and physical orientation when specified. A broader verb that still describes the event can lose a detail. Change the clause structure around a precise source word when replacing it would erase that detail. Distinguish an offer from a completed transfer. A destination says where an object goes. Use the original action if the means of securing it is unstated, including when it is only contemplated." + CLAIM_SCOPE_GUIDE;
   }
   if (first.sentenceEdits || secondGroup?.frames.some(frame => frame.sentence)) {
     clauseGuide += " For sentenceEdits write one complete replacement for the editable sentence, including its end punctuation. Return an array with one {wording,coverage} object. Keep precise wording that already works. Clarify the relationship with one natural structural change. Read the result between the fixed sentences: identify the subject of each verb, preserve the speaker's or narrator's degree of certainty, and keep lists parallel. Use one sentence. Leave the fixed words and the ideas already expressed by adjacent sentences out of the replacement. Its coverage mask describes the reconstructed passage.";
@@ -1429,7 +1429,7 @@ function verificationPayload(request, compactWire, wireLayout, wireCorrection, m
     ...(compactWire && ["atom-decision", "atom-verdict"].includes(wireCorrection) && missingPositions ? { disputedAtomPositions: missingPositions } : {}),
     ...(comparisons.length ? { meaningComparisons: comparisons } : {}),
     ...(edits.length ? { wordingChanges: edits } : {}),
-    ...(edits.length ? { proseReview: "Read each changed sentence with the sentences on either side. Preserve the subject, modifier scope, register and degree of certainty. Trace each revised assertion to its own source. Flag a claim stated once and then expressed again inside the neighboring sentence or work unit, including a paraphrase with different words. Preserve deliberate source repetition. Confirm how a physical change was made whenever the original states its method." } : {}),
+    ...(edits.length ? { proseReview: "Read each changed sentence with the sentences on either side. Preserve the subject, modifier scope, register and degree of certainty. Trace each revised assertion to its own source. Flag a claim stated once and then expressed again inside the neighboring sentence or work unit, including a paraphrase with different words. Preserve deliberate source repetition. Confirm how a physical change was made whenever the original states its method. Check in the other direction too: an added operation requires support in the source, even inside a hypothetical." } : {}),
     sourcePassages: sourcePassagesForModel(request),
     ...continuationContext(request),
     sourceBoundaries: sourceBoundariesForModel(request),
@@ -1661,9 +1661,66 @@ function editorialCommitments(text) {
   return entries;
 }
 
+// Placement identifies where an object goes. Closing or attaching it asserts
+// another operation. Match the patient and destination before asking for that
+// operation's source, even when the writer moves it within the document.
+const placingVerb = /return(?:s|ed|ing)?|put(?:s|ting)?|plac(?:e[sd]?|ing)|mov(?:e[sd]?|ing)|set(?:s|ting)?|bring(?:s|ing)?|brought|tak(?:e[sn]?|ing)|took/u;
+const securingVerb = /(?:re)?(?:seal(?:s|ed|ing)?|lock(?:s|ed|ing)?|fasten(?:s|ed|ing)?|bolt(?:s|ed|ing)?|strap(?:s|ped|ping)?|tap(?:e[sd]?|ing))/u;
+const concreteDeterminer = /the|a|an|that|this|those|these|its|my|our|his|her|their/u;
+const nounWord = /[\p{L}'’-]+/u;
+const nounPhraseEnd = /and|or|but|because|where|when|that|which|would|could|will|was|were|is|are|as|for|to|by|at|in|on|after|before|with|without|while|then|again|if|unless/u;
+const patientPhrase = String.raw`it|them|(?:${concreteDeterminer.source})\s+(?:${nounWord.source}\s+){0,2}?${nounWord.source}`;
+const destinationPhrase = String.raw`(?:${concreteDeterminer.source})\s+${nounWord.source}(?:\s+(?!(?:${nounPhraseEnd.source})\b)${nounWord.source}){0,2}`;
+const placementPattern = new RegExp(String.raw`\b(${placingVerb.source}|${securingVerb.source})\s+(${patientPhrase})\s+(?:back\s+)?(?:to|into|in|inside|onto|on)\s+(${destinationPhrase})\b`, "giu");
+const FASTENING_VERB = new RegExp(String.raw`\b(?:${securingVerb.source})\b`, "iu");
+const CLOSURE_EVIDENCE = /\b(?:(?:re)?(?:seal(?:s|ed|ing)?|clos(?:e[sd]?|ing)|tap(?:e[sd]?|ing)|wrap(?:s|ped|ping)?|zip(?:s|ped|ping)?|crimp(?:s|ed|ing)?)|shut|airtight|hermetic\w*|wax(?:ed)?|adhesive|gasket|tamper[- ]evident)\b/iu;
+const FASTENER_EVIDENCE = /\b(?:(?:re)?(?:lock|fasten|bolt|strap|latch|tie|bind|weld|clamp|buckle|clip|secur|attach|padlock)\w*|key|hasp|tied|bound|shut|snapped|clicked)\b/iu;
+
+function placementActions(text) {
+  const rows = [];
+  for (const part of text.matchAll(/[^.!?。！？\n]+/gu)) {
+    const sentence = part[0].trim();
+    for (const match of sentence.matchAll(placementPattern)) {
+      const verb = match[1].toLowerCase();
+      const neutral = !FASTENING_VERB.test(verb);
+      const patient = match[2].toLowerCase();
+      const destination = match[3].toLowerCase();
+      rows.push({ key: patient + "/" + destination, reference: patient + " → " + destination, neutral, verb, sentence });
+    }
+  }
+  return rows;
+}
+
+function placementMethodComparisons(source, candidate) {
+  if (!FASTENING_VERB.test(candidate)) return [];
+  const before = placementActions(source);
+  const after = placementActions(candidate);
+  const comparisons = [];
+  for (const edit of after.filter(row => !row.neutral)) {
+    const originals = before.filter(row => row.key === edit.key);
+    if (originals.length !== 1 || !originals[0].neutral || after.filter(row => row.key === edit.key).length !== 1) continue;
+    const original = originals[0];
+    if (original.sentence.length > 320 || edit.sentence.length > 320) continue;
+    // Only original prose can establish an added operation. Incidental time
+    // or job labels do not describe a procedure. A real citation still needs
+    // the independent reader to check its referent, modality and polarity.
+    const cue = /seal|^tap/iu.test(edit.verb) ? CLOSURE_EVIDENCE : FASTENER_EVIDENCE;
+    const evidence = [...source.matchAll(/[^.!?。！？\n]+/gu)].map(part => part[0].trim())
+      .filter(line => cue.test(line.replace(/\b(?:opening|closing)\s+(?:time|hours?|remarks?)\b/giu, "")));
+    if (evidence.length > 3 || evidence.some(line => line.length > 320)) continue;
+    comparisons.push({ kind: "placement-method", isolated: false, reference: edit.reference,
+      sourceReading: original.verb, sourceSentence: original.sentence, candidateReading: edit.verb, candidateSentence: edit.sentence,
+      sourceContext: evidence, candidateContext: [], choices: commitmentChoices(evidence, []) });
+    if (comparisons.length === 2) break;
+  }
+  return comparisons;
+}
+
 // The writer can often improve a neighboring clause while retaining the
 // wording that carries the author's commitment. Offsets belong to this sentence.
 export function editorialEditWindow(sentence) {
+  const evaluation = /^It\s+(?:would|could)\s+(?:have\s+been|be)\s+(?:easy|simple|straightforward|hard|difficult)(?=\s+to\s)/iu.exec(sentence);
+  if (evaluation && /\s+and\s+/iu.test(sentence) && placementActions(sentence).some(row => row.neutral)) return [0, evaluation[0].length];
   const commitments = editorialCommitments(sentence);
   if (commitments.length !== 1) return null;
   const actions = [...sentence.matchAll(JUDGED_ACTION)];
@@ -1731,12 +1788,13 @@ function commitmentChoices(sourceContext, candidateContext) {
 
 export function documentCommitmentComparisons(source, candidate) {
   if (typeof source !== "string" || typeof candidate !== "string" || source === candidate) return [];
+  const comparisons = placementMethodComparisons(source, candidate);
+  if (comparisons.length === 2) return comparisons;
   const before = editorialCommitments(source);
-  if (!before.length) return [];
+  if (!before.length) return comparisons;
   const after = editorialCommitments(candidate);
-  if (!after.length) return [];
+  if (!after.length) return comparisons;
   const documents = [source, candidate].map(text => " " + commitmentWords(text).join(" ") + " ");
-  const comparisons = [];
   for (const entry of before) {
     const other = after.find(row => row.key === entry.key);
     if (!other || entry.value === other.value) continue;
@@ -1810,6 +1868,8 @@ export function documentCertificationMessages(request, { responseDialect = "host
     candidateContext: row.candidateContext, answers: row.choices,
   })) } : {};
   const frameGuide = frames.length ? " For each commitmentFrames row return one of its listed answers in r. Check the two passages in the complete documents. Shared words alone do not establish identity. Choose same-frame when the changed cue concerns the same actual claim, actor and target. Wrapping an exclusive conclusion in a suggestion changes its force. Deriding and dismissing someone are distinct actions. A different-Sn-Cm answer must identify both actual counterpart statements: sourceContext[n-1] must cover the highlighted revision and candidateContext[m-1] the highlighted original, about their respective distinct referents. A preserved-Sn or preserved-Cm answer must cite the separate statement that explicitly offsets the changed cue for this same claim in sourceContext or candidateContext (numbered from 1). Another person's claim or a repeated conclusion does not compensate. Use unresolved if neither a specific match nor a justified exception can be established. Keep all independent checks." : "";
+  const placementGuide = frames.some(row => row.kind === "placement-method")
+    ? " For a placement-method row, the revision names a procedure. Choose preserved-Sn only if that exact source statement establishes the same procedure for the same object and event with the same degree of certainty. Track whether the procedure is proposed, possible, negated or performed. Repeating a procedure presupposes it happened before. An unrelated procedure cannot justify this one. A location alone is insufficient. Choose same-frame when only the revision supplies the mechanism, or unresolved when its support is unclear." : "";
   const inferenceGuide = inferences.length ? " For each inferenceComparisons row, e gives three entries in order: what the SOURCE commits to, what the CANDIDATE commits to, and how the consequences of the two conditionals compare. The row identifies the exhibit, conclusion and each conditional's threshold and consequence. Use both complete documents; the threshold word alone never settles the reading. Select none if even using this item as supporting evidence is rejected; no-proof if proof is rejected but weaker support is left open; support-only if weaker support is affirmed and proof ruled out; support if support is affirmed and conclusiveness left open; proof if the complete context establishes the item proves the conclusion; open if neither is settled; unresolved for a missing, ambiguous or unmatchable counterpart. Ask whether the item could count as weak evidence without proving anything: rejecting even that possibility differs from rejecting proof alone. A reversed consequent can restate the same evidentiary limit. Preserve an explicit conclusive premise elsewhere in the document. Judge the named conclusion alone. Evidence for a different fact in the same record cannot count toward it. For the third entry, mentally replace each threshold term with the same placeholder. Select same-objection when the consequent still describes the same drawback, including a paraphrase; select compensating-change only when a substantive change in the consequence or condition offsets the threshold difference and expresses the same precise argumentative limit. A new synonym in the consequence is not compensation. Otherwise select unresolved. Read each side independently before recording the verdict." : "";
   const judgments = comparisons.filter(comparison => comparison.localFamily === null);
   // A verbatim, isolated predicate comparison is already bound at the host.
@@ -1826,7 +1886,7 @@ export function documentCertificationMessages(request, { responseDialect = "host
   const protectedAttestedWindow = protectedWindow && request.hostAttestedOnly === true;
   const resultLead = (compactWire
     ? `Supply one document-certification result using only the private ${frames.length ? "r/" : ""}${inferences.length ? "e/" : ""}${judgments.length ? "j/" : ""}${request.scope === "presentation-order" ? "c/o/d/k/i/better" : "c/o/d/k/i"} wire layout through the required response channel. Never return or copy a schema definition. Echo the certificate ID in c and every obligation ID exactly once in supplied order in o. d and the failed checks in i use zero-based indices. k is the fixed-length boolean array [${LATTICE_DOCUMENT_CERTIFICATION_CHECKS.join(",")}]. Use one minified result with no prose.${request.protocolFeedback ? " This is the one bounded correction attempt; replace the entire invalid wire result and follow every fitted index, array, and enum constraint." : ""}`
-    : "Return the document-certification schema, echoing certificateId and every obligationId exactly once.") + JUDGMENT_FIDELITY_CHECK + (wording.wordingChange ? " WordingChange shows the exact changed region with its neighbors. Check it within both complete documents." : "") + judgmentGuide + inferenceGuide + frameGuide;
+    : "Return the document-certification schema, echoing certificateId and every obligationId exactly once.") + JUDGMENT_FIDELITY_CHECK + (wording.wordingChange ? " WordingChange shows the exact changed region with its neighbors. Check it within both complete documents." : "") + judgmentGuide + inferenceGuide + frameGuide + placementGuide;
   if (request.scope === "presentation-order") {
     return messages("Independently judge the organization and meaning of the complete proposed document.",
       { certificateId: request.certificateId, obligationIds: request.obligationIds, source: request.source,
