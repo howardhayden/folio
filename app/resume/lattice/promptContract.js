@@ -479,6 +479,7 @@ function frameDraftPayload(frames, request) {
     ...(clauseEdits.length ? { clauseEdits } : {}),
     ...(proseEdits.length ? { proseEdits } : {}),
     ...(compactEdits.length ? { compactEdits } : {}),
+    ...(frames.some(frame => frame.localEdit) ? { localEdits: frames.filter(frame => frame.localEdit).map(frame => frame.id) } : {}),
     ...(sentenceEdits.length ? { sentenceEdits } : {}),
     ...(sourceChecks.length ? { sourceChecks } : {}),
     ...(retained.length ? { retainedPassages: retained } : {}),
@@ -536,6 +537,9 @@ export function editableFrameRepairMessages(frames, request, secondGroup = null)
       ? "Supply exactly the option count at the end of each frame. For a single option, change how the source expresses an action or relationship. For example, make the actor the subject, recast the main predicate or move a qualifying phrase when that preserves meaning. Return only the old phrase and its distinct replacement. Judge coverage on the whole reconstructed passage."
       : "Supply two short replacement wordings for that same phrase, each with its own coverage mask for the complete reconstructed passage. In the first, keep explicit participants and the stated relationship while clarifying the clause. Give an equally faithful alternative in natural word order.";
     clauseGuide += " For compactEdits use only {from,options}. Copy one unique whole phrase or clause exactly from this frame's editable wording into from. Choose the governing action, relationship or point of view that needs the assigned register. " + options + " Keep names, modifiers, implications, intensity, quantities and the order of events. Keep the noun when a pronoun could attach to someone or something else. Preserve an object's stated position or orientation and what a speaker offered, intended or actually did. An inferred purpose cannot replace the stated physical detail. The host preserves every character outside from. Do not repeat the rest of the passage in the replacement. Read the complete sentence after the substitution. Include the governing words in the edit if changing a phrase into a clause, so the unchanged text still fits.";
+  }
+  if (first.localEdits?.length || secondGroup?.frames.some(f => f.localEdit)) {
+    clauseGuide += " For localEdits, replace one existing phrase of up to eight words. A replacement can grow by at most two words and cannot add a clause. Give distinct natural wordings of that same assertion only. The host keeps the rest of the source, including adjacent sentences. Their meaning is already present in the coverage mask and must not be summarized in the edited phrase. Preserve the writer's deliberate repetitions and the exact way a physical change was made.";
   }
   if (first.retainedPassages?.length || secondGroup?.frames.some(f => f.retained)) {
     clauseGuide += " For retainedPassages return only coverage for commitments actually present in the exact original.";
@@ -1425,7 +1429,7 @@ function verificationPayload(request, compactWire, wireLayout, wireCorrection, m
     ...(compactWire && ["atom-decision", "atom-verdict"].includes(wireCorrection) && missingPositions ? { disputedAtomPositions: missingPositions } : {}),
     ...(comparisons.length ? { meaningComparisons: comparisons } : {}),
     ...(edits.length ? { wordingChanges: edits } : {}),
-    ...(edits.length ? { proseReview: "Read each changed sentence with the sentences on either side. Preserve the subject, modifier scope, register and degree of certainty. Flag a proposition stated twice after a single source occurrence, even if one or two words differ." } : {}),
+    ...(edits.length ? { proseReview: "Read each changed sentence with the sentences on either side. Preserve the subject, modifier scope, register and degree of certainty. Trace each revised assertion to its own source. Flag a claim stated once and then expressed again inside the neighboring sentence or work unit, including a paraphrase with different words. Preserve deliberate source repetition. Confirm how a physical change was made whenever the original states its method." } : {}),
     sourcePassages: sourcePassagesForModel(request),
     ...continuationContext(request),
     sourceBoundaries: sourceBoundariesForModel(request),
