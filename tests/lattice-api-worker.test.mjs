@@ -31,7 +31,7 @@ import { isClosedPriorVerificationRejection, getLatticeAnalysisRetentionDowngrad
 import { getLatticeAnalysisPassageRetentionDowngrade } from "../app/resume/lattice/analysisProvenance.js";
 import { hasInvalidLatticeBidiIsolates } from "../app/resume/lattice/inputPolicy.js";
 import { rememberLatticeVerificationMissingUnitError, withLatticeVerificationCorrection } from "../app/resume/lattice/verificationCorrection.js";
-import { deterministicBatchReview, deterministicDocumentReview, latticeBoundaryChoiceCost } from "../app/resume/lattice/validators.js";
+import { deterministicBatchReview, deterministicDocumentReview, deterministicPassageReview, latticeBoundaryChoiceCost } from "../app/resume/lattice/validators.js";
 import {
   LATTICE_REJECTION_CATEGORIES,
   rejectedErrorDiagnostic,
@@ -2914,6 +2914,7 @@ test("a long prose edit can leave a governing clause in its original context", a
   for (const row of [
     ["the evening shift counts each delivery", ".", "These are estimates for incoming orders, although ", "counts", "records"],
     ["A baker counted crates before opening", ", and the morning briefing included a delivery that the driver had postponed.", "", "counted", "tallied"],
+    ["measure the gap safely", ".", "A machinist had fashioned the jig, and the apprentice could ", "measure", "gauge"],
     ["The two roots sit below the axis", ", where they can only be negative integers.", "", "sit below", "lie beneath"],
     ["performed the calibration", ".", "It was inappropriate to deride the technician who ", "performed", "carried out"],
   ]) {
@@ -7457,6 +7458,33 @@ test("a relation correction reuses only a complete assessment bound to the exact
     assert.deepEqual(result.passages[0].conformanceAssertions, []);
     assert.equal(adapter.completionCapacity().used, 2);
   }
+});
+
+test("changing register preserves a reported commitment, ability and maker", () => {
+  const past = "We had pledged to offer a clinic. A machinist had fashioned a jig, and the apprentice could measure the gap safely.";
+  const directions = "Commit to offering a clinic with a prepared jig; authorize the apprentice to measure the gap safely.";
+  const narrative = "We had promised a clinic. A machinist had made the jig, which let the apprentice gauge the gap safely.";
+  const shifted = (source, text) => deterministicDocumentReview(source, text).some(f => f.id === "document-speech-act");
+  assert.equal(shifted(past, directions), true);
+  assert.equal(shifted(past, "Pledge to offering a clinic with the jig."), true);
+  assert.equal(shifted(past, "Permit the apprentice to gauge the gap safely."), true);
+  assert.equal(shifted(past, narrative), false);
+  assert.equal(shifted("Please arrange a clinic and permit the apprentice to measure the gap.", directions), false);
+  assert.equal(shifted("We had promised a clinic. You must now commit to providing the extra sessions.", "Commit to providing the extra sessions."), false);
+  for (const quoted of ['“Commit to attending in July.”', '"Authorize the pilot to return at dawn."', "‘Allow the owners to inspect their goods.’"]) {
+    assert.equal(shifted(past + " The operator said " + quoted, past + " The operator said: " + quoted), false);
+  }
+  const record = "The board had agreed to finance the trip. ";
+  assert.equal(shifted(record + "Agreeing to the equipment terms is necessary to attend.", record + "Agree to the equipment terms to attend."), false);
+  assert.equal(shifted(record + "Agreeing to the equipment terms is necessary to attend.", "The board had pledged to fund the journey. Agree to the equipment terms to attend."), false);
+  assert.equal(shifted(record + past, record + directions), true);
+  const directive = "Authorize the pilot to occupy the runway once the beacon flashes.";
+  assert.equal(shifted(past + "\n\n" + directive, directive + "\n\n" + narrative), false);
+  assert.equal(shifted(past + "\n\n" + directive, directive + "\n\n" + directions), true);
+  const request = minimalVerificationRequest(past);
+  const input = request.batch.passages[0];
+  const proposed = { ...request.candidate.passages[0], text: directions };
+  assert.ok(deterministicPassageReview(input, request.analysis.passages[0], proposed).some(f => f.id === "candidate-speech-act"));
 });
 
 test("a topic verb keeps a grammatical complement after rewriting", () => {
