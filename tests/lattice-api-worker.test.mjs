@@ -2954,7 +2954,8 @@ test("a paragraph comparison reaches the writer without expanding the editable s
   ]) {
     assert.equal(latticeEditorialTargets(text, [{ id: "unit", text, startUtf16: 0, endUtf16: text.length }]).size, 0);
   }
-  for (const uncertain of ["Suppose the pilot is handed the map.", "Do not give the pilot the map.", "Give the pilot the map?"]) {
+  for (const uncertain of ["Suppose the pilot is handed the map.", "Do not give the pilot the map.", "Give the pilot the map?",
+    "Give the pilot either the map or the chart.", "Give the map to the pilot or the clerk.", "Give the pilot a drawing of the map."]) {
     const document = uncertain + " " + sentence;
     const marked = latticeEditorialTargets(document, [{ ...source, startUtf16: 0, endUtf16: document.length }]).get(source.id);
     assert.equal(marked?.standaloneReason, undefined);

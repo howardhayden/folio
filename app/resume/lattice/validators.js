@@ -1197,6 +1197,22 @@ const INTERRUPTED_FOCUS = /^(what [^,;:!?]{6,95}), ((?:when|if|provided that|whe
 const RECAP_FUNCTION_WORDS = new Set("a an the as at by for from in into of on or to with who that which what where this there their then they them those these shall must should would could have has had been being were was does did only fact point goes went going given handed sent".split(" "));
 const recapTerms = text => [...new Set((text.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter(word => !RECAP_FUNCTION_WORDS.has(word)))];
 
+// The closed edit removes a second assertion. Only offer it for an exact
+// earlier assertion, or a direct transfer of the named item to the named person.
+function directTransferMatches(claim, earlier) {
+  const transfer = /^(?:the|an?) (\p{L}+) (?:is what )?(?:goes|went|is (?:sent|given|handed)) to (?:the|an?) (\p{L}+)$/iu.exec(claim);
+  if (!transfer) return false;
+  const indirect = /^(?:give|hand|send) (?:the|an?) (\p{L}+) ((?:the|an?) [\p{L} -]+)\.$/iu.exec(earlier);
+  const focused = /^what (?:the|an?) (\p{L}+)(?: (?:at|in|near|by) (?:the|an?) \p{L}+)? (?:is|was) to be (?:given|handed|sent)(?:, when [^,;!?]+,)? (?:is|was) ((?:the|an?) [\p{L} -]+)\.$/iu.exec(earlier);
+  const direct = /^(?:give|hand|send) ((?:the|an?) [\p{L} -]+) to (?:the|an?) (\p{L}+)\.$/iu.exec(earlier);
+  const recipient = indirect?.[1] ?? focused?.[1] ?? direct?.[2];
+  const item = indirect?.[2] ?? focused?.[2] ?? direct?.[1];
+  if (recipient?.toLowerCase() !== transfer[2].toLowerCase() || !item) return false;
+  const words = item.toLowerCase().split(/\s+/u).slice(1);
+  return words.length <= 3 && words.at(-1) === transfer[1].toLowerCase()
+    && !/\b(?:of|from|for|to|with|without|or|and|the|a|an|no|only|either|neither)\b/u.test(words.join(" "));
+}
+
 function editorialStructure(sentence, prior) {
   const recap = RECAP.exec(sentence);
   if (recap) {
@@ -1231,10 +1247,9 @@ function editorialStructure(sentence, prior) {
     // as a sentence. Offer the exact source clause only when it has its own
     // subject and finite verb and the earlier assertion can carry the claim.
     const standalone = /^(?:(?:the|a|an|both|each|these|those|their|our|this|that) (?:[\p{L}’'-]+ ){1,4}|(?:they|we|he|she|it) )(?:is|are|was|were|has|have|had|can|could|must|may|might|will|would|should|does|do|did|[\p{L}]{2,}(?:s|ed))\b/iu;
-    const affirmative = normalized(antecedent) === normalized(claim)
-      || /^(?:give|hand|send)\s|^what\s[^,;!?]{4,100}\b(?:is|was) to be (?:given|handed|sent)\b/iu.test(antecedent);
+    const affirmative = normalized(antecedent) === normalized(claim) || directTransferMatches(claim, antecedent);
     const standaloneReason = affirmative && sentence.endsWith(".") && antecedent.endsWith(".") && standalone.test(reason)
-      && !/["“”«»‘]|\b(?:not|never|if|unless|except|instead|without|might|could|perhaps|suppose|supposedly)\b/iu.test(claim + " " + antecedent)
+      && !/["“”«»‘]|\b(?:not|never|if|unless|except|instead|without|or|either|neither|might|could|perhaps|suppose|supposedly)\b/iu.test(claim + " " + antecedent)
       ? reason[0].toUpperCase() + reason.slice(1) + "." : null;
     return { kind: "restatement", antecedent, parts: [claim, reason], ...(standaloneReason ? { standaloneReason } : {}) };
   }
