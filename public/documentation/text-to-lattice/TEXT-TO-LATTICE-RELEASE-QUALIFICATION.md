@@ -16,7 +16,8 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
-The 696-word rewrite on release 918 passed all 45 content and repetition checks in regular Firefox. The grammar error was gone. Independent review found one added physical procedure. This release requires source evidence for that change. [Previous live review](https://github.com/howardhayden/folio/pull/316#issuecomment-7318413566) · [Current release and Firefox result](https://github.com/howardhayden/folio/pull/317).
+Two 696-word submissions on release 922 reached verification and withheld their drafts. A private diagnostic traced a failure to four passages that never produced a usable grouped rewrite. This release can recover those passages individually and still reserves the calls needed to check the result. [Previous run findings](https://github.com/howardhayden/folio/pull/317#issuecomment-7320183732) · [Current release and Firefox result](https://github.com/howardhayden/folio/pull/318).
+
 
 
 
@@ -95,7 +96,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `e694f3336e2e8b66f69871c7eb9f8537d0b614896abfd364e4e37496894d6ff9`
+**Qualified source-set SHA-256:** `576498d479d0d3a5143262a5efe9abff6b6a24e5397e2bad6336d1ad5762389c`
 
 **Artifact-set projection SHA-256:** `bd6576979b9dcf3cbf2bd3bcac9a70678ac847b878dcf58bc159b20b0635f7f6`
 
@@ -145,7 +146,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `e694f3336e2e8b66f69871c7eb9f8537d0b614896abfd364e4e37496894d6ff9`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-placement-method-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
+The current fingerprint is `576498d479d0d3a5143262a5efe9abff6b6a24e5397e2bad6336d1ad5762389c`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-final-draft-recovery-source-digests.json) covers all 267 paths. It lists 59 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

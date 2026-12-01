@@ -4717,11 +4717,19 @@ export async function executeLatticePlan(preflight, options) {
         const boundaryMoves = original.batch.passages.flatMap(p => boundaryTargets.get(p.id) ?? []);
         const sameSourceGraph = extended && replacementEntry && original.verification.available
           && replacementAnalysis.passages.every((p, i) => p.atoms === original.analysis.passages[i].atoms);
+        // Only the final, all-rewrite group can split a malformed response.
+        // Leave a draft for each later group, two reviews per group and the
+        // whole-document certificate. The adapter rechecks its actual spend.
+        const recoverGroupedDraft = round === 3 && finalGroupDraft && !boundaryRechecks
+          && original.batch.passages.length > 1 && finalWork.get(original.batch.id)?.length === original.batch.passages.length
+          && replacementAnalysis.passages.every(plan => plan.disposition === "rewrite") && !boundaryMoves.length;
         const retryRequest = Object.freeze({
           ...original,
           localizedMeaningIds: !replacementEntry ? missingByGroup.get(original.batch.id) : undefined,
           ...(round === 3 ? {
             ...(finalGroupDraft ? { finalGroupDraft: true } : { finalDraftPassageIds: finalWork.get(original.batch.id) }),
+            ...(recoverGroupedDraft ? { finalGroupReviewReserve: actionableFailures.length - index - 1
+              + 2 * actionableFailures.length + FLAT_CERTIFICATION_RESERVATION } : {}),
             priorReviewedDraft: replacementEntry || !original.verification.available ? undefined
               : { candidate: original.candidate, verification: original.verification },
           } : {}),

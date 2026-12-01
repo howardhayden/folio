@@ -4178,8 +4178,20 @@ export function createHuggingFaceLatticeAdapter({
       && budget.used + request.finalDraftPassageIds.length <= outboundCallLimit) {
       return draftPassagesIndividually(stageName, request, request.finalDraftPassageIds);
     }
-    try { return await complete(stageName, request); }
-    catch (error) {
+    try {
+      const grouped = await complete(stageName, request);
+      const reserve = request.finalGroupReviewReserve;
+      if (!Array.isArray(grouped?.passages) && request.finalGroupDraft === true
+        && providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
+        && Number.isSafeInteger(reserve) && reserve > 0
+        && request.batch.passages.length > 1 && request.analysis.passages.every(plan => plan.disposition === "rewrite")
+        && !request.documentBoundaryRepairPassageIds?.length && !request.correctCopiedLongDraft
+        && budget.used + request.batch.passages.length + reserve <= outboundCallLimit) {
+        const ids = request.batch.passages.map(passage => passage.id);
+        return draftPassagesIndividually(stageName, { ...request, finalDraftPassageIds: ids }, ids);
+      }
+      return grouped;
+    } catch (error) {
       // The boundary pass reserves one call for a localized correction. A
       // truncated reply cannot spend its review reserve on whole-passage drafts.
       const boundedBoundaryRepair = providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit
