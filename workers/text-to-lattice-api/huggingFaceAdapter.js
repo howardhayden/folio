@@ -563,10 +563,13 @@ const ANALYSIS_WIRE_SCHEMA = Object.freeze({
   }),
   required: Object.freeze(["d", "p", "l"]),
 });
-function analysisWireGuide(positionAnchors, assessSource = false) {
+function analysisWireGuide(positionAnchors, assessSource = false, namedDocumentKind = false) {
+  const kindGuide = namedDocumentKind
+    ? "Write the whole document’s genre in d using its exact name. Judge the document’s purpose, including instructions directed to its reader."
+    : "Root d is the zero-based document-kind index";
   return [
     "Return one minified private analysis instance using only the mandatory d/p/l index layout; never echo the schema.",
-    `Root d is the zero-based document-kind index [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one ${assessSource ? "assessment object" : "passage tuple"} per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
+    `${kindGuide} [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. Root p contains one ${assessSource ? "assessment object" : "passage tuple"} per supplied passage in supplied order. Root l contains the document link tuples. Passage and atom IDs are host-generated and must not be emitted.`,
     assessSource
       ? `Each passage is an object with layer, atoms, evidence and meets, in that order. Layer indices are [${ANALYSIS_LAYERS.join(",")}]. Atoms are the fitted atom tuples. Read the continuous original before assessing it. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`
       : `Passage tuple positions 0-3: [layer index,disposition index,atom tuples,criterion evidence masks]. Layer indices are [${ANALYSIS_LAYERS.join(",")}]; disposition indices are [${ANALYSIS_DISPOSITIONS.join(",")}]. ${LATTICE_COMPACT_ANALYSIS_HOST_DERIVATION_INSTRUCTION}`,
@@ -589,6 +592,7 @@ function analysisWireGuide(positionAnchors, assessSource = false) {
 }
 
 const ANALYSIS_WIRE_GUIDE = analysisWireGuide(false);
+const NAMED_DOCUMENT_KIND_GUIDE = analysisWireGuide(false, false, true);
 const LONG_ANALYSIS_WIRE_GUIDE = analysisWireGuide(true);
 const SOURCE_ASSESSMENT_GUIDE = analysisWireGuide(true, true);
 const ASSESSMENT_NODES_GUIDE = [
@@ -892,11 +896,15 @@ function writableSentenceSlot(text, citedSpans = []) {
   return selected;
 }
 
+function isCopyRepair(request, stageName) {
+  return stageName === "repair" && request.correctCopiedLongDraft === true && request.candidate?.passages
+    && request.deterministicFindings?.length && request.deterministicFindings.every(finding => deterministicFindingRule(finding) === "D14");
+}
+
 function fitDraftFrames(request, stageName, includeWholeDrafts, sourceAssessments) {
   const initial = stageName === "candidate" && !request.candidate;
   const boundaryIds = stageName === "repair" ? request.documentBoundaryRepairPassageIds : null;
-  const copyRepair = stageName === "repair" && request.correctCopiedLongDraft === true && request.candidate?.passages
-    && request.deterministicFindings?.length && request.deterministicFindings.every(finding => deterministicFindingRule(finding) === "D14");
+  const copyRepair = isCopyRepair(request, stageName);
   const reviewed = includeWholeDrafts && request.verification?.available === true && request.candidate?.passages
     && !boundaryIds?.length && !request.correctCopiedLongDraft
     && (stageName === "repair" || (stageName === "candidate" && request.regenerationFromReanalysis === true));
@@ -1758,7 +1766,7 @@ function fitAnalysisRequest(request) {
   });
 }
 
-function analysisWireSchemaForFit(fit, positionAnchors = false, assessSource = false) {
+function analysisWireSchemaForFit(fit, positionAnchors = false, assessSource = false, namedDocumentKind = false) {
   const {
     request, passages, evidenceIdsByPassage, literalEvidenceIdsByPassage,
     analysisAtomLimit, minimumAtomAllocations, atomAllocations,
@@ -1865,6 +1873,7 @@ function analysisWireSchemaForFit(fit, positionAnchors = false, assessSource = f
     ...ANALYSIS_WIRE_SCHEMA,
     properties: Object.freeze({
       ...ANALYSIS_WIRE_SCHEMA.properties,
+      ...(namedDocumentKind ? { d: { type: "string", enum: ANALYSIS_DOCUMENT_KINDS } } : {}),
       p: Object.freeze({
         type: "array",
         minItems: passageSchemas.length,
@@ -2084,7 +2093,7 @@ function verificationPlansForRequest(request, passages, evidenceByPassage) {
   return fitted;
 }
 
-function fitVerificationRequest(request, namedLayer = false) {
+function fitVerificationRequest(request, namedLayer = false, nameSmallGroupAtoms = false) {
   const passages = analysisPassagesForRequest(request);
   const evidenceByPassage = analysisEvidenceIdsForRequest(request, passages);
   const maximumEvidence = (SOURCE_SPAN_LIMIT * passages.length) + (2 * LITERAL_BATCH_SPAN_LIMIT);
@@ -2093,7 +2102,7 @@ function fitVerificationRequest(request, namedLayer = false) {
     throw new TypeError("The Lattice provider received oversized verification evidence.");
   }
   const plans = verificationPlansForRequest(request, passages, evidenceByPassage);
-  return Object.freeze({ passages, evidenceByPassage, plans, namedLayer, namedAccounting: namedLayer && passages.length >= 3 });
+  return Object.freeze({ passages, evidenceByPassage, plans, namedLayer, namedAccounting: namedLayer && (passages.length >= 3 || nameSmallGroupAtoms) });
 }
 
 function verificationWireSchemaForFit(fit, evidenceFirst) {
@@ -2477,7 +2486,7 @@ function rejectedAnalysisEvidencePositions(indices, valueCount) {
   return rejectedAnalysisWire("evidence");
 }
 
-function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInvalidLinks = null, assessSource = false) {
+function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInvalidLinks = null, assessSource = false, namedDocumentKind = false) {
   const ledgerIds = (fit?.request?.documentLedger ?? []).map(({ id }) => id);
   if (!fit || !exactKeys(value, ["d", "p", "l"])
     || !Array.isArray(value.p) || !Array.isArray(value.l)) {
@@ -2489,8 +2498,8 @@ function decodeAnalysisWire(value, fit, observeRetentionDowngrade = false, onInv
   if (value.l.length > Math.min(ANALYSIS_LINK_ITEM_LIMIT, fit.analysisAtomLimit)) {
     return rejectedAnalysisWire("relation");
   }
-  const documentKind = wireEnumValue(value.d, ANALYSIS_DOCUMENT_KINDS);
-  if (documentKind === null) return rejectedAnalysisWire("response-shape");
+  const documentKind = namedDocumentKind ? value.d : wireEnumValue(value.d, ANALYSIS_DOCUMENT_KINDS);
+  if (!ANALYSIS_DOCUMENT_KINDS.includes(documentKind)) return rejectedAnalysisWire("response-shape");
   const rawPassages = [];
   const flatAtoms = [];
   for (let passageIndex = 0; passageIndex < value.p.length; passageIndex += 1) {
@@ -3789,6 +3798,9 @@ export function createHuggingFaceLatticeAdapter({
     const orderPlan = stageName === "candidate" && request.scope === "presentation-order";
     const orderReview = stageName === "certification" && request.scope === "presentation-order";
     const reviewPair = stageName === "verification" ? pair : null;
+    const standardDocument = providerCallLimit === LATTICE_PROVIDER_CALL_LIMIT
+      && request.standardDocumentReview === true && requestedMode === "auto";
+    const namedDocumentKind = standardDocument && stageName === "analysis";
     const positionAnchors = stageName === "analysis" && isLatticeLongJobCallLimit(providerCallLimit);
     const assessSource = positionAnchors && assessesSource(request);
     let usageObserved = false;
@@ -3818,21 +3830,24 @@ export function createHuggingFaceLatticeAdapter({
         }
       }
       if (assessmentPart?.nodes) analysisFit = fitPriorRelationCounts(analysisFit, assessmentPart.nodes.counts);
-      if (!orderPlan && isLatticeLongJobCallLimit(providerCallLimit)
+      if (!orderPlan && (isLatticeLongJobCallLimit(providerCallLimit) || standardDocument)
         && (stageName === "candidate" || stageName === "repair")) draftClaims = longDraftClaims(request.analysis);
-      if (draftClaims && !outputPassage) repairFrames = pair?.frames
-        ?? fitDraftFrames(request, stageName, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, sourceAssessments);
+      const standardCopyRepair = providerCallLimit === LATTICE_PROVIDER_CALL_LIMIT
+        && request.repairFromSource === true && isCopyRepair(request, stageName);
+      if ((draftClaims || standardCopyRepair) && !outputPassage) repairFrames = pair?.frames
+        ?? fitDraftFrames(request, stageName, standardCopyRepair || providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit, sourceAssessments);
       verificationFit = stageName === "verification" ? reviewPair?.groups[0].fit
-        ?? fitVerificationRequest(request, providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit) : null;
+        ?? fitVerificationRequest(request, standardDocument || providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit,
+          standardDocument) : null;
       certificationFit = stageName === "certification" ? fitCertificationRequest(request) : null;
       const verificationCorrection = verificationFit ? verificationWireCorrectionForRequest(request) : null;
       const missingPositions = ["atom-decision", "atom-verdict"].includes(verificationCorrection) ? getLatticeVerificationMissingPositions(request) : null;
       const evidenceFirst = verificationFit !== null && (
-        isLatticeLongJobCallLimit(providerCallLimit)
+        verificationFit.namedLayer || isLatticeLongJobCallLimit(providerCallLimit)
         || isVerificationAlignmentCorrection(verificationCorrection)
       );
       const fittedRequest = analysisFit?.request ?? request;
-      const analysisSchema = analysisFit && analysisWireSchemaForFit(analysisFit, positionAnchors, assessSource);
+      const analysisSchema = analysisFit && analysisWireSchemaForFit(analysisFit, positionAnchors, assessSource, namedDocumentKind);
       if (assessmentPart && !assessmentPart.nodes) {
         recoverySchema = assessmentRecoverySchema(analysisSchema, analysisFit);
         if (assessmentPart.scalar) scalarSchema = scalarAssessmentSchema(recoverySchema, analysisFit);
@@ -3855,7 +3870,7 @@ export function createHuggingFaceLatticeAdapter({
         : repairFrames ? frameRepairSchema(repairFrames) : stage.schema;
       const verificationLayout = verificationFit ? reviewPair?.groups[0].layout ?? verificationWireLayoutForSchema(
         fittedSchema, verificationFit,
-        isLatticeLongJobCallLimit(providerCallLimit) ? request.analysis : null,
+        standardDocument || isLatticeLongJobCallLimit(providerCallLimit) ? request.analysis : null,
       ) : null;
       const messageFactory = orderPlan ? presentationOrderMessages : assessmentPart
         ? current => assessmentRecoveryMessages(current, assessmentPart.nodes?.localAtoms, analysisFit, scalarSchema ? recoverySchema : null)
@@ -3890,7 +3905,7 @@ export function createHuggingFaceLatticeAdapter({
           : assessmentPart ? (assessmentPart.nodes ? ASSESSMENT_LINKS_GUIDE : scalarSchema ? ASSESSMENT_SCALAR_GUIDE : ASSESSMENT_NODES_GUIDE)
           : verificationFit?.namedAccounting ? (reviewPair ? PAIRED_ACCOUNTING_GUIDE : NAMED_ACCOUNTING_GUIDE)
           : reviewPair ? PAIRED_VERIFICATION_GUIDE : assessSource ? SOURCE_ASSESSMENT_GUIDE : positionAnchors ? LONG_ANALYSIS_WIRE_GUIDE
-          : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
+          : namedDocumentKind ? NAMED_DOCUMENT_KIND_GUIDE : verificationFit?.namedLayer ? NAMED_REGISTER_GUIDE
           : evidenceFirst ? VERIFICATION_ALIGNMENT_GUIDE : stage.responseGuide,
         schemaDescription: assessmentPart ? (assessmentPart.nodes ? "Return the supported links for these fixed meanings." : "Return the document kind and assessed passage meanings.") : stage.schemaDescription,
         responseFormat: orderPlan || outputPassage || repairFrames ? "json_schema" : stage.responseFormat,
@@ -3973,7 +3988,7 @@ export function createHuggingFaceLatticeAdapter({
           nodes: assessSource ? assessmentNodes({ d: wire.d, p: wire.p }, analysisFit) : null,
           sourceSpans: request.sourceSpans, atomLimit: request.analysisAtomLimit,
         }) : null;
-      result = decodeAnalysisWire(result, analysisFit, observeQualificationRetentionDowngrade, rememberLinkCounts, assessSource);
+      result = decodeAnalysisWire(result, analysisFit, observeQualificationRetentionDowngrade, rememberLinkCounts, assessSource, namedDocumentKind);
       if (assessSource) rememberSourceAssessments(sourceAssessments, analysisFit, wire, result);
       const decoderFailureCategory = ANALYSIS_DECODER_FAILURES.get(result);
       Object.defineProperty(result, LATTICE_FITTED_ANALYSIS_CONTEXT, {

@@ -7290,6 +7290,21 @@ test("the private compact analysis decoder weakens safe overclaims and rejects i
 
   const valid = await analyzeWire(wire());
   assert.equal(valid.documentKind, "instruction");
+  // In a short automatic document the genre governs whether presentation order can change.
+  // Bind the same closed genre vocabulary directly, including protected literary forms.
+  for (const kind of ["instruction", "poetic", "dialogue", "unknown", 2]) {
+    const adapter = createHuggingFaceLatticeAdapter({ token: "server-token", fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      const schema = body.response_format.json_schema.schema.properties.d;
+      assert.equal(schema.type, "string");
+      assert.equal(schema.enum.includes(kind), ["instruction", "poetic", "dialogue"].includes(kind));
+      return successfulProviderResponse({ ...wire(), d: kind });
+    } });
+    const result = await adapter.analyze({ ...request, standardDocumentReview: true });
+    if (kind === "unknown" || kind === 2) assert.equal(result[LATTICE_FITTED_ANALYSIS_CONTEXT].decoderFailureCategory, "response-shape");
+    else assert.equal(result.documentKind, kind);
+  }
+
   assert.equal(valid.passages[0].atoms[0].value, request.batch.passages[0].text);
   assert.deepEqual(valid.passages[0].atoms[0].evidenceSpanIds, [
     ...sourceSpans[0].spans.map(({ id }) => id),

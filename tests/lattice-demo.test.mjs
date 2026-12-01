@@ -5988,6 +5988,145 @@ test("only host-proved nonmaterial repairs omit the rejected draft and still req
   }
 });
 
+test("standard multi-passage regeneration binds the new draft to the current analysis", async (context) => {
+  const source = [opaqueWords(9), opaqueWords(8, "uu")].join("\n\n");
+  for (const scenario of ["copied rewrite", "independent refusal", "reserved capacity", "retained", "retention refused"]) {
+    await context.test(scenario, async () => {
+      const retained = scenario === "retained" || scenario === "retention refused";
+      let corrections = 0;
+      const adapter = scriptedAdapter({
+        analyze: (request, count) => rawAnalysis(request, {
+          disposition: retained && count > 1 ? "retain-if-conformant" : "rewrite",
+        }),
+        generate(request, count) {
+          const draft = rawCandidate(request);
+          if (count > 1) draft.passages[0].text = request.batch.passages[0].text.toUpperCase();
+          return draft;
+        },
+        repair(request) {
+          assert.equal(request.correctCopiedLongDraft, true);
+          assert.equal(request.verification, null);
+          assert.deepEqual(request.deterministicFindings.map(f => f.passageId), [request.batch.passages[0].id]);
+          corrections++;
+          const draft = rawCandidate(request);
+          draft.passages[1].text = "untargeted";
+          return draft;
+        },
+        verify(request, count) {
+          if (count === 1) return rawVerification(request, { gates: { sourceCoverage: false } });
+          assert.equal(request.candidate.passages[1].text, retained
+            ? request.batch.passages[1].text : changedText(request.batch.passages[1].text));
+          if (retained) {
+            for (const [i, passage] of request.candidate.passages.entries()) {
+              assert.equal(passage.text, request.batch.passages[i].text);
+              assert.deepEqual(passage.preservedAtomIds, request.analysis.passages[i].atoms.map(atom => atom.id));
+            }
+          }
+          return rawVerification(request, scenario === "independent refusal" ? { gates: { safety: false } }
+            : scenario === "retention refused" ? { passage: { conformanceConfirmed: false } } : {});
+        },
+      });
+      adapter.completionCapacity = () => ({ remaining: scenario === "reserved capacity" ? 4 : 28 });
+      const result = await runTextToLattice(source, { adapter, providerCallLimit: 32 });
+      assert.equal(adapter.calls.verify, 2);
+      assert.equal(adapter.calls.generate, retained ? 1 : 2);
+      assert.equal(corrections, retained || scenario === "reserved capacity" ? 0 : 1);
+      if (scenario === "copied rewrite") assert.equal(result.status, "translated");
+      else if (scenario === "retained") assert.equal(result.status, "conformant-for-context");
+      else assertCandidateWithheld(result);
+    });
+  }
+});
+
+test("a singleton group in an automatic document must account for its own units before certification", async () => {
+  const source = Array.from({ length: 5 }, (_, index) => opaqueWords(8, `row${index}word`) + ".").join("\n\n");
+  const groups = preflightLatticeInput(source, { providerCallLimit: 32 }).batches;
+  assert.deepEqual(groups.map(group => group.passages.length), [4, 1]);
+  const singleton = groups[1].id;
+  for (const independentRefusal of [false, true]) {
+    let clarified = false;
+    const adapter = scriptedAdapter({
+      analyze(request) {
+        return rawAnalysis(request, { disposition: "retain-if-conformant" });
+      },
+      generate() { assert.fail("Verified retention plans can bind exact source directly"); },
+      verify(request) {
+        assert.equal(request.standardDocumentReview, true);
+        for (const [index, passage] of request.candidate.passages.entries()) {
+          assert.equal(passage.text, request.batch.passages[index].text);
+          assert.deepEqual(passage.preservedAtomIds, request.analysis.passages[index].atoms.map(atom => atom.id));
+        }
+        if (request.batch.id !== singleton) return rawVerification(request);
+        if (getLatticeVerificationCorrection(request) === "atom-decision") {
+          clarified = true;
+          return rawVerification(request, independentRefusal ? { decision: "reject", gates: { languageSupported: false } } : {});
+        }
+        const reply = rawVerification(request);
+        reply.passages[0].checkedAtomIds = [];
+        return reply;
+      },
+    });
+    const result = await runTextToLattice(source, { adapter, providerCallLimit: 32 });
+    assert.equal(clarified, true);
+    if (independentRefusal) assertCandidateWithheld(result);
+    else assert.equal(result.text, source);
+  }
+});
+
+test("a downgraded short-document rewrite can reuse only a fully checked meaning graph", async () => {
+  const source = [opaqueWords(8), opaqueWords(9, "other")].join("\n\n");
+  for (const needsNewGraph of [false, true]) {
+    let checkedFreshDraft = false;
+    const adapter = scriptedAdapter({
+      analyze(request) {
+        return withPassageOrigins(rawAnalysis(request), request, [0, 1]);
+      },
+      generate(request, count) {
+        return rawCandidate(request, { identity: count === 1 });
+      },
+      repair(request) {
+        assert.equal(needsNewGraph, false);
+        assert.equal(request.correctCopiedLongDraft, true);
+        return rawCandidate(request);
+      },
+      verify(request, count) {
+        if (count === 1) return rawVerification(request, needsNewGraph ? { gates: { sourceCoverage: false } } : {});
+        assert.ok(request.candidate.passages.every((p, i) => p.text !== request.batch.passages[i].text));
+        checkedFreshDraft = true;
+        return rawVerification(request);
+      },
+    });
+    const result = await runTextToLattice(source, { adapter, providerCallLimit: 32 });
+    assert.equal(result.status, "translated");
+    assert.equal(checkedFreshDraft, true);
+    assert.equal(adapter.calls.analyze, needsNewGraph ? 2 : 1);
+    assert.equal(adapter.calls.repair, needsNewGraph ? 0 : 1);
+  }
+});
+
+test("standard multipart review resolves contradictory coverage on the same draft", async () => {
+  const source = [opaqueWords(9), opaqueWords(8, "uu")].join("\n\n");
+  for (const persists of [false, true]) {
+    let rechecks = 0;
+    const adapter = scriptedAdapter({
+      verify(request) {
+        const reply = rawVerification(request);
+        if (getLatticeVerificationCorrection(request) === "atom-decision") {
+          rechecks++;
+          assert.deepEqual(getLatticeVerificationMissingPositions(request), [[1, [1]]]);
+          if (!persists) return reply;
+        }
+        reply.passages[1].missingAtomIds = [reply.passages[1].checkedAtomIds.pop()];
+        return reply;
+      },
+    });
+    const result = await runTextToLattice(source, { adapter, providerCallLimit: 32 });
+    assert.ok(rechecks > 0);
+    if (persists) assertCandidateWithheld(result);
+    else assert.equal(result.status, "translated");
+  }
+});
+
 test("mixed deterministic repair findings keep the rejected candidate strategy", async () => {
   const adapter = scriptedAdapter({
     generate(request) {
