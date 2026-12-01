@@ -2803,10 +2803,16 @@ test("a specified securing method needs support for the same placement", async (
   const rows = [
     [source, sealed, "same-frame", false],
     [source, sealed, "unresolved", false],
+    ["The cook could move it onto the shelf. The decision left them to guess its purpose.",
+      "The cook could fasten it on the shelf. The decision left them to guess its purpose.", "same-frame", false],
     [source, sealed.replace("seal", "place"), null, true],
     [source, sealed.replace("pouch", "folder"), null, true],
     [sealed, sealed.replace("could", "could also"), null, true],
     [source + " " + procedure, sealed + " " + procedure, "preserved-S1", true],
+    ["They could place the sign on the mast. For that placement they could rivet the sign to the mast.",
+      "They could fasten the sign on the mast with rivets.", "preserved-S1", true],
+    [source + " The voucher and pouch could be heat-bonded during the transfer.",
+      sealed + " The voucher and pouch could be heat-bonded during the transfer.", "preserved-S1", true],
     [source + " The driver sealed a damaged tire.", sealed + " The driver sealed a damaged tire.", "same-frame", false],
     [source + " No one sealed this pouch.", sealed + " No one sealed this pouch.", "same-frame", false],
     [source + " The pouch might instead be sealed.", sealed + " The pouch might instead be sealed.", "same-frame", false],
@@ -2824,7 +2830,7 @@ test("a specified securing method needs support for the same placement", async (
         const choices = schema.properties.r.items.enum;
         assert.ok(choices.includes(frame));
         assert.ok(choices.every(choice => ["same-frame", "unresolved"].includes(choice) || /^preserved-S\d+$/u.test(choice)));
-        if (original === source || original.includes("closing time")) assert.deepEqual(choices, ["same-frame", "unresolved"]);
+        if (original === source || original.includes("closing time") || original.startsWith("The cook")) assert.deepEqual(choices, ["same-frame", "unresolved"]);
       }
       return successfulProviderResponse({ ...acceptingCertificationWire(request.certificateId, request.obligationIds),
         ...(frame ? { r: [frame] } : {}) });

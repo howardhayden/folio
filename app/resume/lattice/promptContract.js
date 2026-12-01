@@ -1685,10 +1685,42 @@ function placementActions(text) {
       const neutral = !FASTENING_VERB.test(verb);
       const patient = match[2].toLowerCase();
       const destination = match[3].toLowerCase();
-      rows.push({ key: patient + "/" + destination, reference: patient + " → " + destination, neutral, verb, sentence });
+      rows.push({ key: patient + "/" + destination, reference: patient + " → " + destination, patient, destination, neutral, verb, sentence, phrase: match[0] });
     }
   }
   return rows;
+}
+
+function placementSourceContext(source, original, newVerb) {
+  const cue = /seal|^tap/iu.test(newVerb) ? CLOSURE_EVIDENCE : FASTENER_EVIDENCE;
+  const sentences = [...source.matchAll(/[^.!?。！？\n]+/gu)].map(part => part[0].trim());
+  const focus = sentences.indexOf(original.sentence);
+  const patient = commitmentWords(original.patient).slice(1).join(" ");
+  const destination = commitmentWords(original.destination).slice(1).join(" ");
+  const ranked = [];
+  for (const [i, line] of sentences.entries()) {
+    const context = i === focus ? line.replace(original.phrase, " ") : line;
+    const wordLine = " " + commitmentWords(context).join(" ") + " ";
+    const samePatient = patient && wordLine.includes(" " + patient + " ");
+    const sameDestination = wordLine.includes(" " + destination + " ");
+    const adjacent = Math.abs(i - focus) <= 1;
+    const nearbyPronoun = adjacent && !patient && wordLine.includes(" " + original.patient + " ");
+    const linked = adjacent && /\b(?:to (?:do|accomplish) (?:so|this|that)|for (?:that|this) (?:move|transfer|return|placement)|(?:this|that|it) (?:involved|required|meant)|(?:using|by means of|with) (?:it|them|a|an|the|two|both)|(?:its|their) (?:lid|cover|edges?|base))\b/iu.test(context);
+    const operation = cue.test(context.replace(/\b(?:opening|closing)\s+(?:time|hours?|remarks?)\b/giu, ""));
+    // The original placement cannot be its own justification. A different
+    // sentence about the participants can establish an unfamiliar technique.
+    const related = samePatient || (sameDestination && (operation || nearbyPronoun)) || linked;
+    if (i === focus ? !(operation || linked) : !related) continue;
+    const score = 4 * Number(Boolean(samePatient && sameDestination)) + 2 * Number(operation) + Number(linked);
+    ranked.push({ line, score, distance: Math.abs(i - focus) });
+  }
+  ranked.sort((a, b) => b.score - a.score || a.distance - b.distance);
+  const evidence = ranked.slice(0, 3);
+  // Ambiguous equally relevant citations, or a citation too long to fit,
+  // stay with the ordinary full-document reader.
+  const tied = ranked.length > 3 && ranked[3].score === evidence[2].score && ranked[3].distance === evidence[2].distance;
+  if (tied || evidence.some(row => row.line.length > 320)) return null;
+  return evidence.map(row => row.line);
 }
 
 function placementMethodComparisons(source, candidate) {
@@ -1704,10 +1736,8 @@ function placementMethodComparisons(source, candidate) {
     // Only original prose can establish an added operation. Incidental time
     // or job labels do not describe a procedure. A real citation still needs
     // the independent reader to check its referent, modality and polarity.
-    const cue = /seal|^tap/iu.test(edit.verb) ? CLOSURE_EVIDENCE : FASTENER_EVIDENCE;
-    const evidence = [...source.matchAll(/[^.!?。！？\n]+/gu)].map(part => part[0].trim())
-      .filter(line => cue.test(line.replace(/\b(?:opening|closing)\s+(?:time|hours?|remarks?)\b/giu, "")));
-    if (evidence.length > 3 || evidence.some(line => line.length > 320)) continue;
+    const evidence = placementSourceContext(source, original, edit.verb);
+    if (evidence === null) continue;
     comparisons.push({ kind: "placement-method", isolated: false, reference: edit.reference,
       sourceReading: original.verb, sourceSentence: original.sentence, candidateReading: edit.verb, candidateSentence: edit.sentence,
       sourceContext: evidence, candidateContext: [], choices: commitmentChoices(evidence, []) });
