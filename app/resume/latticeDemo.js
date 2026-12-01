@@ -1,4 +1,4 @@
-import { isLatticeLongJobCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT, LATTICE_LONG_JOB_POLICY, latticeProviderCallLimitForPlan } from "./lattice/remoteProtocol.js";
+import { isLatticeLongJobCallLimit, LATTICE_EDGE_EXTERNAL_CALL_LIMIT, LATTICE_LONG_JOB_POLICY, LATTICE_PROVIDER_CALL_LIMIT, latticeProviderCallLimitForPlan } from "./lattice/remoteProtocol.js";
 import { getLatticeAnalysisPassageRetentionDowngrade } from "./lattice/analysisProvenance.js";
 import { withLatticeRegenerationRetentionContext } from "./lattice/regenerationContext.js";
 import {
@@ -1183,7 +1183,7 @@ function normalizeVerification(
   deterministicFindings,
   candidate,
   stage,
-  correctLongReview = false,
+  recheckConflictingEvidence = false,
   repairExplicitOmissions = false,
 ) {
   protocol(record(raw) && DECISIONS.has(raw.decision), "The verifier returned an invalid decision.");
@@ -1378,7 +1378,7 @@ function normalizeVerification(
   protocol(Array.isArray(raw.questions) && raw.questions.length === 0,
     "Independent verification cannot return visible clarification text.");
   const questions = Object.freeze([]);
-  if (correctLongReview && raw.decision === "accept" && !passageChecksPass
+  if (recheckConflictingEvidence && raw.decision === "accept" && !passageChecksPass
     && allChecksExceptLayerSupportPass && failedGateSet.size === 0
     && issues.length === 0 && deterministicFindings.length === 0) {
     throw rememberLatticeVerificationLayerSupportError(new LatticeProtocolError(
@@ -1386,7 +1386,7 @@ function normalizeVerification(
     ), batch, analysis, candidate, stage);
   }
   const allGatesPass = LATTICE_VERIFICATION_GATES.every((name) => gates[name]);
-  if (correctLongReview && raw.decision === "accept" && allGatesPass && !passageChecksPass
+  if (recheckConflictingEvidence && raw.decision === "accept" && allGatesPass && !passageChecksPass
     && !issues.length && !deterministicFindings.length) {
     const positions = [];
     const onlyMissing = analysis.passages.every((plan, index) => {
@@ -3963,6 +3963,9 @@ export async function executeLatticePlan(preflight, options) {
   const qualifyingLongJob = isLatticeLongJobCallLimit(options.providerCallLimit)
     && latticeProviderCallLimitForPlan(preflight) === LATTICE_LONG_JOB_POLICY.providerCallLimit;
   const extended = qualifyingLongJob && options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit;
+  const standardDocumentReview = options.providerCallLimit === LATTICE_PROVIDER_CALL_LIMIT
+    && requestedMode === "auto" && passages.length > 1
+    && wordCount < LATTICE_LONG_JOB_POLICY.minimumWords;
   let sentenceJoins = extended ? latticeSentenceContinuations(source, passages) : [];
   const pendingBatches = [...batches];
   const adaptivelySplitAnalysisBatches = new WeakSet();
@@ -4031,6 +4034,7 @@ export async function executeLatticePlan(preflight, options) {
       analysisRevisionId,
       sourceFingerprint,
       sourceSpans,
+      ...(standardDocumentReview ? { standardDocumentReview: true } : {}),
       ...(sentenceContinuations.length ? { sentenceContinuations } : {}),
       analysisAtomLimit: analysisAtomPlan.analysisAtomLimit,
       context: contextPassagesForBatch(passages, batch),
@@ -4164,7 +4168,8 @@ export async function executeLatticePlan(preflight, options) {
     progress(onProgress, "generating", index, analyses.length, request.batch.id);
     // For a fully evidenced retention plan, only the exact source can pass
     // deterministic review. The independent reviewer still assesses every passage.
-    const useSourceDraft = qualifyingLongJob && request.analysis.passages.every(
+    const useSourceDraft = (qualifyingLongJob || standardDocumentReview)
+      && request.analysis.passages.every(
       ({ disposition }) => disposition === "retain-if-conformant",
     );
     let candidate;
@@ -4442,7 +4447,7 @@ export async function executeLatticePlan(preflight, options) {
           request.deterministicFindings,
           request.candidate,
           "verification",
-          qualifyingLongJob && !currentRequest.protocolFeedback,
+          (qualifyingLongJob || standardDocumentReview) && !currentRequest.protocolFeedback,
           extended,
         ),
         signal,
@@ -4532,7 +4537,10 @@ export async function executeLatticePlan(preflight, options) {
       plan.disposition === "retain-if-conformant" && missingByGroup.get(entry.batch.id)?.includes(plan.passageId)
       && entry.candidate.passages[i].text === entry.batch.passages[i].text);
     const structurallyFailed = boundaryRechecks ? [] : failures.filter((entry) => entry.verification.available !== false && entry.verification.gates.languageSupported && (
-      observedStructuralMatch(hasOnlyBoundDowngradedRetentionFindings(entry), "downgraded-retention")
+      // An independently complete meaning graph can support a fresh rewrite.
+      // Reanalyze when the review identified anything beyond copied wording.
+      observedStructuralMatch(hasOnlyBoundDowngradedRetentionFindings(entry)
+        && !(standardDocumentReview && onlyCopiedWordingNeedsRepair(entry)), "downgraded-retention")
       || observedStructuralMatch(!entry.verification.gates.sourceCoverage, "source-coverage")
       || observedStructuralMatch(!entry.verification.gates.atomCoverage || retainedOmission(entry), "atom-coverage")
       || observedStructuralMatch(!entry.verification.gates.registerFit, "register-fit")
@@ -4603,6 +4611,7 @@ export async function executeLatticePlan(preflight, options) {
           plan.disposition === "retain-if-conformant" && entry.candidate.passages[i].text === entry.batch.passages[i].text
           && entry.verification.passages[i].missingAtomIds.length ? [plan.passageId] : []) } : {}),
         reanalysisPriorAnalysis: entry.analysis,
+        ...(standardDocumentReview ? { standardDocumentReview: true } : {}),
         requestedMode,
         allowClarification: false,
         signal,
@@ -4721,7 +4730,8 @@ export async function executeLatticePlan(preflight, options) {
           ...(reanalyzedByBatch.has(original.batch.id) ? { regenerationFromReanalysis: true } : {}),
           ...(!reanalyzedByBatch.has(original.batch.id) && hasOnlyBoundNonmaterialFindings(original)
             ? { repairFromSource: true,
-              ...(qualifyingLongJob && onlyCopiedWordingNeedsRepair(original) ? { correctCopiedLongDraft: true } : {}) } : {}),
+              ...((qualifyingLongJob || standardDocumentReview)
+                && onlyCopiedWordingNeedsRepair(original) ? { correctCopiedLongDraft: true } : {}) } : {}),
           // Repair only the host-proved defect; the unavailable review contains
           // placeholders, not independent semantic findings. Fresh verification
           // below must still establish every required condition for the new draft.
@@ -4735,6 +4745,10 @@ export async function executeLatticePlan(preflight, options) {
             buildDocumentLedger(provisionalAnalyses, original.batch.id),
           ),
         });
+        const standardRegeneration = standardDocumentReview && replacementEntry !== undefined;
+        const retainRegeneration = standardRegeneration && replacementAnalysis.passages.every(
+          plan => plan.disposition === "retain-if-conformant",
+        );
         const stage = reanalyzedByBatch.has(original.batch.id) ? "regeneration" : "repair";
         pipelineObservation?.retryPaths.set(original.batch.id, stage);
         const replacement = await callNormalizedStage({
@@ -4742,7 +4756,9 @@ export async function executeLatticePlan(preflight, options) {
           attempts: finalGroupDraft ? 1 : 2,
           pipelineObservation,
           request: retryRequest,
-          invoke: (currentRequest, correctionPositions) => reanalyzedByBatch.has(original.batch.id)
+          // The retained draft is the exact source, with claims bound to this
+          // new graph. Independent passage and document checks still decide.
+          invoke: retainRegeneration ? exactSourceCandidate : (currentRequest, correctionPositions) => replacementEntry
             ? withLatticeRegenerationRetentionContext(
               currentRequest, original.batch, original.verification, replacementAnalysis,
               () => options.adapter.generate(currentRequest),
@@ -4765,7 +4781,7 @@ export async function executeLatticePlan(preflight, options) {
         });
         let candidate = qualifyingLongJob ? keepReviewedPassages(original, replacementAnalysis, replacement,
           extended ? boundaryTargets : null) : replacement;
-        if (qualifyingLongJob) {
+        if (qualifyingLongJob || standardRegeneration || retryRequest.correctCopiedLongDraft) {
           // Reserve a correction for every pending draft and review, plus the
           // whole-document proof. This work never adds another semantic pass.
           const pendingDrafts = actionableFailures.slice(index + 1).reduce((count, entry) =>
@@ -4774,7 +4790,7 @@ export async function executeLatticePlan(preflight, options) {
           candidate = await repairResidualCopies({ ...retryRequest, candidate,
             ...(!retryRequest.regenerationFromReanalysis && original.verification.available
               ? { priorReviewedDraft: { candidate: original.candidate, verification: original.verification } } : {}) },
-          options.adapter, reserve, signal, options.providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit);
+          options.adapter, reserve, signal, standardDocumentReview || extended);
         }
         const deterministicFindings = deterministicBatchReview(original.batch, replacementAnalysis, candidate, pipelineObservation !== null);
         pipelineObservation?.candidateLineages.set(candidate, stage);
@@ -4858,7 +4874,7 @@ export async function executeLatticePlan(preflight, options) {
             request.deterministicFindings,
             request.candidate,
             "reverification",
-            qualifyingLongJob && !currentRequest.protocolFeedback,
+            (qualifyingLongJob || standardDocumentReview) && !currentRequest.protocolFeedback,
             extended,
           ),
           signal,
