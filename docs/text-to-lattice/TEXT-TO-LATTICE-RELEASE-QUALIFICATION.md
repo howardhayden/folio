@@ -95,7 +95,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `3611b051542bde38eab33b8727bf0b240e3ed103c80281bbfae0738ac854f821`
+**Qualified source-set SHA-256:** `4a6723f4eb0e19208fe3be7d94a26100e6baab171450daaa43706bf8760c2ae9`
 
 **Artifact-set projection SHA-256:** `0e6767c605c1acde72b6b3513dc90e430723d8388b47169015a11e7b64403c00`
 
@@ -127,7 +127,7 @@ These are the register’s current capability values, including the exact reques
 
 ### Current-to-captured source comparison
 
-The documentation changes preserve the converter and both Workers from release 944. The maintenance workflow verifies the API with its ordinary release check before publishing Pages.
+The legal-writing guides use the converter and both Worker implementations deployed in release 946. The maintenance workflow verifies the API with its ordinary release check before publishing Pages.
 
 Submission, consent and result clearing retain their earlier browser evidence. Long-passage writing and review require fresh production Firefox results.
 
@@ -147,7 +147,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `3611b051542bde38eab33b8727bf0b240e3ed103c80281bbfae0738ac854f821`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec02-writer-guides-source-digests.json) covers all 267 paths. It lists 68 differences and contains file names and hashes.
+The current fingerprint is `4a6723f4eb0e19208fe3be7d94a26100e6baab171450daaa43706bf8760c2ae9`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec02-legal-writing-source-digests.json) covers all 267 paths. It lists 68 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
