@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A writer’s guide to the four Text to Lattice outcomes, checking changes in meaning and reading the Firefox evidence.">
+<link rel="canonical" href="https://hah.dev/documentation/text-to-lattice/reviewing-a-revision.html">
+<title>Deciding whether to use a revision · Text to Lattice</title>
+<link rel="stylesheet" href="writer-guides.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to guide</a>
+<header><nav aria-label="Text to Lattice"><a href="index.html#for-writers">Writing guides</a><a href="/resume/#text-to-lattice">Open the converter</a></nav></header>
+<main id="main">
+<h1>Deciding whether to use a revision</h1>
+<p class="lead">Read the revision as an editor with the original beside you. Pay special attention to small words such as “only,” “if,” and “might.” A smoother sentence can still give someone a different duty or make a tentative finding sound settled.</p>
+<section id="outcomes">
+<h2>What the result means</h2>
+<dl>
+<dt>Latticed text</dt><dd>The tool produced a rewrite that passed its automated checks. Read it once for flow, then compare it with the source for meaning.</dd>
+<dt>Source fits this context</dt><dd>The service judged the original wording suitable for the passage’s purpose. Keep it if it already does the job you intended.</dd>
+<dt>Review needed</dt><dd>The service returned a draft with an unresolved concern. Open <strong>Why this result</strong> when available. Check the relevant wording against your original before using it.</dd>
+<dt>No Latticed result</dt><dd>The service withheld a rewrite. Keep working from your original and read the explanation when one is available.</dd>
+</dl>
+<p>If the request stops with an error, read the message for the reason. A connection problem or a full daily allowance can interrupt a request before the service can assess the passage.</p>
+</section>
+<section id="compare-the-text">
+<h2>Read for the changes that matter</h2>
+<ol>
+<li><strong>Follow the actor.</strong> For each decision, observation, or instruction, identify who made it and who must act. In fiction, check that a character’s suspicion still belongs to that character.</li>
+<li><strong>Trace conditions and evidence.</strong> Underline what has to happen first and what happens if it doesn’t. A finding that two things occurred together leaves their cause open. A promise to test an idea leaves its outcome open.</li>
+<li><strong>Count the details.</strong> Compare quantities, dates, names, units, and exceptions. When two sentences have been combined, make sure the new sentence keeps the distinct reason or physical detail supplied by each.</li>
+<li><strong>Read across paragraph breaks.</strong> A moved conclusion may help a memo. A moved revelation may spoil a scene. Check who “they” now refers to, whether events still occur in the right sequence, and whether a repeated instruction actually serves a second purpose.</li>
+<li><strong>Read the joins aloud.</strong> Check that each verb has a subject, each modifier describes the intended thing, and the voice still sounds like the speaker. Keep the original wherever it reads better.</li>
+</ol>
+<div class="example"><p><strong>Try this comparison.</strong> A report says, “Three interviewees said the bus fare might keep them away.” A rewrite says, “Bus fares kept three people away.” The rewrite keeps the number but turns a reported possibility into an observed outcome. Restore the attribution and uncertainty before using it.</p></div>
+</section>
+<section id="firefox-example">
+<h2>What one published check showed</h2>
+<p>The live check for release 944 used a 696-word passage in regular Firefox. An independent reviewer read the eight paragraphs displayed in the browser against 24 details and three edits identified in advance. The rewrite preserved all 24 details and made all three edits. It stated a repeated instruction once while keeping its rationale, clarified who should act and when, and distinguished a decision from a condition for revisiting it. <a href="https://github.com/howardhayden/folio/pull/326#issuecomment-7331303660">Read the published result</a>.</p>
+<p>This gives you a concrete standard for reviewing your own draft. Write down the details that matter before you run it, then check each one in the returned wording. The score above describes one passage. The <a href="evidence.html#production-firefox-prose">engineering evidence</a> and <a href="TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md">release qualification</a> document which other checks were performed.</p>
+</section>
+<footer><h2>Related guides</h2><p><a href="writing-guide.html">Choose and prepare a passage</a> · <a href="writer-privacy.html">Decide what you can submit</a> · <a href="evidence.html#repair-and-outcomes">How the service checks a draft</a></p></footer>
+</main>
+</body>
+</html>

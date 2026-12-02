@@ -31,9 +31,9 @@ The [`docs/search/ONTOLOGY-SEARCH.md`](docs/search/ONTOLOGY-SEARCH.md) contract 
 
 ## Lattice documentation
 
-The [Lattice and Text to Lattice documentation index](public/documentation/text-to-lattice/index.html) separates the typed Lattice method from the browser demonstrator that applies it to free-form prose. It publishes complete Markdown and progressively enhanced HTML editions of the concept and ecosystem map, system skill map, service blueprint, and security model.
+For writers, start with [revising a passage](https://hah.dev/documentation/text-to-lattice/writing-guide.html), [reviewing a suggested change](https://hah.dev/documentation/text-to-lattice/reviewing-a-revision.html), or [deciding what you can share](https://hah.dev/documentation/text-to-lattice/writer-privacy.html).
 
-[`docs/text-to-lattice/LATTICE-DOCUMENTATION-ATLAS.json`](docs/text-to-lattice/LATTICE-DOCUMENTATION-ATLAS.json) is the single authority for those editions. Run `npm run docs:lattice` to regenerate them and `npm run docs:lattice:check` to reject drift without changing files.
+For engineers, the [documentation index](https://hah.dev/documentation/text-to-lattice/) links the Lattice writing method, the hosted API’s request path, its security controls, and the evidence behind those claims. The [documentation atlas](docs/text-to-lattice/LATTICE-DOCUMENTATION-ATLAS.json) supplies the four technical maps in HTML and Markdown. Run `npm run docs:lattice` to regenerate the published references and `npm run docs:lattice:check` to verify them.
 
 ## Local development
 

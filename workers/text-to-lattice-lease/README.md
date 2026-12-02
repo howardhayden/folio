@@ -1,4 +1,8 @@
-# Text to Lattice usage lease
+# Text to Lattice usage lease (historical)
+
+An earlier version ran the language model on the visitor’s device and asked this Worker for permission to start. The live converter now sends the passage to the hosted API after the writer confirms. [Current request path](https://hah.dev/documentation/text-to-lattice/text-to-lattice-service-blueprint.html) · [What writers can share](https://hah.dev/documentation/text-to-lattice/writer-privacy.html).
+
+## Earlier implementation
 
 Text to Lattice inference stays inside the browser. The official hah.dev client
 asks this Worker to authorize a bounded portfolio-demonstration run through a

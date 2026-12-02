@@ -9,11 +9,21 @@ generator: scripts/docs/build-text-to-lattice-documentation.mjs
 
 # Text to Lattice service blueprint
 
-Follow one submission from consent to a terminal result. Qwen drafts, server code checks protected details, and Llama compares the candidate with the source. A repair must pass review on its own wording. The reader receives a checked rewrite, a checked original, a labeled review draft, or an explanation that the text was withheld.
+The browser sends the passage after consent. The API checks the request and reserves space under its daily limits before contacting a model. Qwen drafts, server code checks protected details, and Llama compares the candidate with the source. A repair must pass review on its own wording. The reader receives a checked rewrite, a checked original, a labeled review draft, or an explanation that the text was withheld.
+
+### For writers
+
+- [Revising a passage with Text to Lattice](https://hah.dev/documentation/text-to-lattice/writing-guide.html)
+- [Deciding whether to use a revision](https://hah.dev/documentation/text-to-lattice/reviewing-a-revision.html)
+- [Before you share a draft](https://hah.dev/documentation/text-to-lattice/writer-privacy.html)
+
+### For engineers
+
+Admission is the server’s decision to accept a job under the shared quota. Verification compares a proposed rewrite with its source. Document certification checks the assembled passages together when the service requires a final whole-document review.
 
 [Admission](https://hah.dev/documentation/text-to-lattice/text-to-lattice-service-blueprint.html#bp-04) · [Drafting and checks](https://hah.dev/documentation/text-to-lattice/text-to-lattice-service-blueprint.html#bp-06) · [Review and outcome](https://hah.dev/documentation/text-to-lattice/text-to-lattice-service-blueprint.html#bp-07)
 
-[Separate drafting from acceptance](https://hah.dev/documentation/text-to-lattice/evidence.html#service-path) · [A copied draft and an accepted original have different outcomes](https://hah.dev/documentation/text-to-lattice/evidence.html#repair-and-outcomes) · [The terminal follows real server work](https://hah.dev/documentation/text-to-lattice/evidence.html#server-progress) · [Safari and Brave completed the visitor path](https://hah.dev/documentation/text-to-lattice/evidence.html#browser-results)
+[Separate drafting from acceptance](https://hah.dev/documentation/text-to-lattice/evidence.html#service-path) · [A copied draft and an accepted original have different outcomes](https://hah.dev/documentation/text-to-lattice/evidence.html#repair-and-outcomes) · [The progress indicator shows which step the server is running](https://hah.dev/documentation/text-to-lattice/evidence.html#server-progress) · [Safari and Brave completed the visitor path](https://hah.dev/documentation/text-to-lattice/evidence.html#browser-results)
 
 [Provider history (release register)](https://hah.dev/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json) · Look up the record ID under `documentationFieldHistory.fieldsByRecord` for its original wording.
 
@@ -27,7 +37,7 @@ A visitor converts authorized prose into one bounded Lattice outcome through the
 
 [Open the interactive HTML edition](https://hah.dev/documentation/text-to-lattice/text-to-lattice-service-blueprint.html) · [Download complete Markdown](https://hah.dev/documentation/text-to-lattice/TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md) · [Download the machine-readable register](https://hah.dev/documentation/text-to-lattice/documentation-atlas.json) · [Inspect the artifact manifest](https://hah.dev/documentation/text-to-lattice/artifact-manifest.json)
 
-## Authority and claim boundary
+## Who supplies the requirements and who checks them
 
 This register describes the Lattice method at an architectural level and the bounded Text to Lattice implementation evidenced in this repository. It does not redistribute the exclusive register profile, certify universal conformance, or convert source tests into deployed proof.
 
@@ -154,7 +164,16 @@ External providers are dependencies, not assumed accountable owners. Accountabil
 
 ## Binding data-flow rule
 
-After explicit confirmation, one origin-wide Web Lock spans a bodyless same-origin `POST /api/lattice` visitor-session setup and, after its accepted 204, exactly one content-bearing `POST /api/lattice` with `{text, requested_mode, schema_version: 1}`. Setup carries no content and makes no quota claim or provider call. A transport or non-204 setup response prevents the content request; if the accepted setup's HttpOnly cookie is blocked or dropped, the Worker rejects the single content request as `428 visitor_session_required` before admission or provider work, so setup or cookie-storage failure never sends content to the provider. The Worker uses server-created prompts with the fixed Parasail-served Qwen generator and CoreWeave-served Llama verifier through Hugging Face and OpenRouter, then returns one validated bounded result or machine-readable error. The canonical client opts into a content-free phase stream on that same content request; default JSON callers remain supported. Only actual closed engine phase names precede the existing strict terminal result or error. The stream is capped at 128 phase frames plus one terminal and 262144 total UTF-8 bytes, including framing, with 512 bytes reserved for a bounded error. One valid terminal and EOF are required before a result is returned. HTTP 200 alone is not transformation success. The existing deadline, qualification expiry, cancellation and Web Lock span complete processing; there is no extra request, retry, reconnect, polling or completion-percentage claim. `HF_TOKEN` remains server-only; hah.dev defines no application storage, raw-content log, cache, queue, or analytics sink for content, performs no automatic retry, and has no alternate provider or model fallback. External-provider processing and retention remain governed by provider policies. Hugging Face routes generation through OpenRouter to Parasail and review through OpenRouter to CoreWeave. OpenRouter records metadata, describes anonymous prompt categorization and can retain content for safety or legal purposes. Its HF-specific settings are unknown. Parasail retains request content through response delivery and may keep masked operational metadata. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.
+Once the writer confirms, the browser sends an empty, same-origin POST /api/lattice to set up a session. An HTTP 204 response allows one content request. A Web Lock keeps other tabs on hah.dev from starting a submission at the same time.
+
+Setup consumes no quota and sends nothing to a model. If the browser cannot complete setup, it keeps the draft on the device. If it sends the draft without a valid session cookie, the Worker returns HTTP 428 before admission or any provider call.
+
+The Worker keeps HF_TOKEN on the server. Hugging Face routes through OpenRouter to Parasail for Qwen generation and to CoreWeave for Llama review. There is no automatic retry of a submission and no alternate provider or model fallback. Each provider applies its own processing policies.
+
+The browser receives phase names on the same request. It displays a result only after it receives a valid final message and the stream ends. The stream allows 128 phase messages and one final message in 262,144 UTF-8 bytes, with 512 bytes reserved for an error. JSON callers can request the standard response.
+
+Cancellation and the request deadline apply through the end of the stream. The browser reports the current phase without polling. hah.dev does not store draft text or revisions in application logs, analytics, queues or a content cache.
+
 
 Repository tests support the as-built rows. They do not establish that the remote API, encrypted secret binding, provider behavior, response policy, application nonretention boundary, or canonical-browser lifecycle is deployed or observed in production.
 

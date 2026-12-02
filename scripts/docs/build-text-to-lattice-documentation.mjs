@@ -789,7 +789,7 @@ function humanLabel(value) {
 
 function lifecycleGateNarrative(productionLifecycleGate) {
   if (productionLifecycleGate.status === "satisfied-in-production") {
-    return "GATE-06 records current canonical-browser evidence for one deliberately confirmed bodyless content-free same-origin POST /api/lattice setup followed after its accepted 204 under the same origin-wide Web Lock by exactly one content-bearing POST /api/lattice, a non-error remote result through the fixed Qwen generator and Llama verifier, bounded no-store handling, no automatic retry or alternate provider or model fallback, and a sanitized hah.dev application privacy trace. That evidence acknowledges the submitted body as an intentional transmission and does not claim control over Hugging Face, OpenRouter, Parasail, CoreWeave, or their infrastructure retention. A later route, setup, cookie, Web Lock, model, provider, response, cache, persistence, telemetry, or lifecycle drift reopens the blocker and restores held documentation-only publication.";
+    return "GATE-06 records what Safari and Brave sent and displayed during the live test. After consent, each browser sent an empty setup request to hah.dev. An HTTP 204 response let it send the passage once to the same address. A Web Lock serialized those steps across tabs on that site. Both browsers received results through the named providers. This structured browser evidence describes application behavior. Hugging Face, OpenRouter, Parasail and CoreWeave apply their own processing policies. A change to routing, consent, session cookies, locking, models, response handling, caching, storage, progress reporting or result clearing reopens this check and triggers a return to documentation-only publication.";
   }
   if (productionLifecycleGate.status === "post-deployment-verification") {
     return "The interactive client is deployed only for immediate canonical-browser qualification and is not qualified. GATE-02 and GATE-03 carry current production evidence; GATE-06 remains in post-deployment verification until the required structured browser evidence passes. Any failed, incomplete, or delayed qualification requires immediate rollback to the held documentation-only artifact.";
@@ -839,7 +839,10 @@ const providerHistoryFile = "TEXT-TO-LATTICE-RELEASE-REGISTER.json";
 function markdownReadingGuide(id) {
   const item = readingDocuments.find((entry) => entry.id === id);
   const records = item.sections.map(({ label, url }) => `[${label}](${url})`).join(" · ");
-  return ["", item.answer, "", records, "", evidenceLinks(item.evidence, true), "",
+  const companions = writerCompanions(item.htmlUrl.split("/").at(-1));
+  return ["", item.answer, "", "### For writers", "",
+    ...companions.map((guide) => `- [${guide.title}](${guide.htmlUrl})`),
+    "", "### For engineers", "", item.terminology, "", records, "", evidenceLinks(item.evidence, true), "",
     ...(providerHistoryDocuments.has(id)
       ? [`[Provider history (release register)](${publicBaseUrl}${providerHistoryFile}) · Look up the record ID under \`documentationFieldHistory.fieldsByRecord\` for its original wording.`, ""] : []),
     `[Reading guide (JSON)](${latticeReadingGuide.jsonUrl})`, "", "<details>", "<summary>Full technical reference</summary>", ""];
@@ -847,7 +850,7 @@ function markdownReadingGuide(id) {
 
 function markdownAuthority(data) {
   return [
-    "## Authority and claim boundary",
+    "## Who supplies the requirements and who checks them",
     "",
     data.authority.claimBoundary,
     "",
@@ -1062,6 +1065,7 @@ const interactionScript = `
 function navigation(current) {
   const items = [
     ["index", "index.html", "Documentation"],
+    ["writers", "index.html#for-writers", "For writers"],
     ["evidence", "evidence.html", "Evidence"],
     ["concept", "lattice-concept-map.html", "Concept map"],
     ["skill", "lattice-skill-map.html", "System skill map"],
@@ -1071,9 +1075,17 @@ function navigation(current) {
   return items.map(([id, href, label]) => `<a href="${href}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("");
 }
 
+function writerCompanions(filename) {
+  return latticeReadingGuide.writerGuides.filter((guide) => guide.relatedReferences.includes(filename));
+}
+
+function writerLink(guide) {
+  return `<a href="${escapeHtml(new URL(guide.htmlUrl).pathname.split("/").at(-1))}">${escapeHtml(guide.title)}</a>`;
+}
+
 const readingDocuments = latticeReadingGuide.documents.map((item) => {
   const { htmlUrl, markdownUrl, title } = projectDocuments.find(({ id }) => id === item.id);
-  return { ...item, title, htmlUrl, markdownUrl, sections: item.sections.map((section) => ({ ...section, url: htmlUrl + "#" + section.id })) };
+  return { ...item, audience: "engineering", title, htmlUrl, markdownUrl, writerGuideUrls: writerCompanions(htmlUrl.split("/").at(-1)).map((guide) => guide.htmlUrl), sections: item.sections.map((section) => ({ ...section, url: htmlUrl + "#" + section.id })) };
 });
 
 function evidenceLinks(ids, markdown = false) {
@@ -1088,7 +1100,7 @@ function readingOverview(document) {
   const links = document.sections.map(({ id, label }) => `<a href="#${id}">${escapeHtml(label)}</a>`).join(" · ");
   const history = providerHistoryDocuments.has(document.id)
     ? `<p><a href="${providerHistoryFile}">Provider history (release register)</a> · Look up the record ID under <code>documentationFieldHistory.fieldsByRecord</code> for its original wording.</p>` : "";
-  return `<section class="panel" aria-labelledby="reading-heading"><h2 id="reading-heading">Follow the example</h2><p>${links}</p><h3>Evidence</h3><p>${evidenceLinks(document.evidence)}</p>${history}</section>`;
+  return `<section class="panel" aria-labelledby="reading-heading"><h2 id="reading-heading">Engineering reference</h2><p>${escapeHtml(document.terminology)}</p><p>${links}</p><h3>Evidence</h3><p>${evidenceLinks(document.evidence)}</p>${history}<h3>For writers</h3><p>${writerCompanions(document.htmlUrl.split("/").at(-1)).map(writerLink).join(" · ")}</p></section>`;
 }
 
 function evidenceHtml(data) {
@@ -1098,7 +1110,7 @@ function evidenceHtml(data) {
     return `<section class="panel" id="${subject.id}"><h2>${escapeHtml(subject.name)}</h2>${rows}</section>`;
   }).join("");
   return htmlPage(data, { title: "Lattice evidence", description: "Compare a wording illustration and the published method with direct evidence from the hosted API.", current: "evidence", interactive: false,
-    content: sections + htmlTerms() });
+    content: `<section class="panel"><h2>For writers</h2><p>${writerCompanions("evidence.html").map(writerLink).join(" · ")} explains how to compare an output with its source and what the Firefox passage test demonstrated.</p></section>` + sections + htmlTerms() });
 }
 
 function htmlPage(data, { title, description, current, content, interactive = true }) {
@@ -1157,8 +1169,7 @@ function htmlSources(data, sourceIds = data.sources.map((source) => source.id)) 
 
 function htmlAuthority(data) {
   return `<section class="panel boundary" aria-labelledby="authority-heading">
-  <p class="eyebrow">Claim boundary</p>
-  <h2 id="authority-heading">Authority stays typed</h2>
+  <h2 id="authority-heading">Who supplies the requirements and who checks them</h2>
   <p>${escapeHtml(data.authority.claimBoundary)}</p>
   <p>${escapeHtml(data.authority.changePolicy)}</p>
   <p>The atlas supplies the technical reference. The editorial guide and its sources are listed in the <a href="artifact-manifest.json">artifact manifest</a>.</p>
@@ -1317,7 +1328,7 @@ function conceptHtml(data) {
     exportTitle: "Lattice concept and ecosystem map",
     exportFilename: "lattice-concept-map-visible.md",
   });
-  const overview = `<div class="overview-wrap" tabindex="0" aria-label="Scrollable supplementary Lattice reading path"><svg viewBox="0 0 820 760" role="img" aria-labelledby="overview-title overview-desc"><title id="overview-title">Lattice derivation and host reading path</title><desc id="overview-desc">Caller and domain authority supplies a meaning contract. Explicit context creates an output plan. Candidates clear hard gates and profile evaluation before lexicographic selection. Output and receipt return to the host for human and assistive-technology review. Four ecosystem applications branch from the host. This is a reading path; the relation table is complete.</desc><defs><marker id="overview-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"></path></marker></defs>
+  const overview = `<div class="overview-wrap" tabindex="0" aria-label="Scrollable supplementary Lattice reading path"><svg viewBox="0 0 820 760" role="img" aria-labelledby="overview-title overview-desc"><title id="overview-title">Lattice derivation and host reading path</title><desc id="overview-desc">The integrating application supplies the required meaning and the context for the output. The engine checks proposed wordings against those requirements, ranks eligible wordings by priority and returns its selection and decision record to the application. The table lists the links between these components.</desc><defs><marker id="overview-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="context-stroke"></path></marker></defs>
     <path class="overview-line" d="M 300 92 L 300 126"></path><path class="overview-line" d="M 300 198 L 300 232"></path><path class="overview-line" d="M 300 304 L 300 338"></path><path class="overview-line" d="M 300 410 L 300 444"></path><path class="overview-line" d="M 300 516 L 300 550"></path><path class="overview-line" d="M 300 622 L 300 656"></path><path class="overview-line overview-branch" d="M 480 586 C 570 586 570 680 610 680"></path>
     <g><rect class="overview-node" x="120" y="20" width="360" height="72"></rect><text class="overview-title" x="300" y="48" text-anchor="middle">Caller and domain authority</text><text class="overview-caption" x="300" y="70" text-anchor="middle">Truth, terminology, context, candidate provenance</text></g>
     <g><rect class="overview-node" x="120" y="126" width="360" height="72"></rect><text class="overview-title" x="300" y="154" text-anchor="middle">Meaning contract</text><text class="overview-caption" x="300" y="176" text-anchor="middle">Typed atoms · relations · protected fields</text></g>
@@ -1471,6 +1482,14 @@ function skillHtml(data) {
   });
 }
 
+const requestPathNotes = [
+  "Once the writer confirms, the browser sends an empty, same-origin POST /api/lattice to set up a session. An HTTP 204 response allows one content request. A Web Lock keeps other tabs on hah.dev from starting a submission at the same time.",
+  "Setup consumes no quota and sends nothing to a model. If the browser cannot complete setup, it keeps the draft on the device. If it sends the draft without a valid session cookie, the Worker returns HTTP 428 before admission or any provider call.",
+  "The Worker keeps HF_TOKEN on the server. Hugging Face routes through OpenRouter to Parasail for Qwen generation and to CoreWeave for Llama review. There is no automatic retry of a submission and no alternate provider or model fallback. Each provider applies its own processing policies.",
+  "The browser receives phase names on the same request. It displays a result only after it receives a valid final message and the stream ends. The stream allows 128 phase messages and one final message in 262,144 UTF-8 bytes, with 512 bytes reserved for an error. JSON callers can request the standard response.",
+  "Cancellation and the request deadline apply through the end of the stream. The browser reports the current phase without polling. hah.dev does not store draft text or revisions in application logs, analytics, queues or a content cache.",
+];
+
 function blueprintMarkdown(data) {
   const blueprint = data.serviceBlueprint;
   const lines = [
@@ -1528,7 +1547,7 @@ function blueprintMarkdown(data) {
     "",
     "## Binding data-flow rule",
     "",
-    "After explicit confirmation, one origin-wide Web Lock spans a bodyless same-origin `POST /api/lattice` visitor-session setup and, after its accepted 204, exactly one content-bearing `POST /api/lattice` with `{text, requested_mode, schema_version: 1}`. Setup carries no content and makes no quota claim or provider call. A transport or non-204 setup response prevents the content request; if the accepted setup's HttpOnly cookie is blocked or dropped, the Worker rejects the single content request as `428 visitor_session_required` before admission or provider work, so setup or cookie-storage failure never sends content to the provider. The Worker uses server-created prompts with the fixed Parasail-served Qwen generator and CoreWeave-served Llama verifier through Hugging Face and OpenRouter, then returns one validated bounded result or machine-readable error. The canonical client opts into a content-free phase stream on that same content request; default JSON callers remain supported. Only actual closed engine phase names precede the existing strict terminal result or error. The stream is capped at 128 phase frames plus one terminal and 262144 total UTF-8 bytes, including framing, with 512 bytes reserved for a bounded error. One valid terminal and EOF are required before a result is returned. HTTP 200 alone is not transformation success. The existing deadline, qualification expiry, cancellation and Web Lock span complete processing; there is no extra request, retry, reconnect, polling or completion-percentage claim. `HF_TOKEN` remains server-only; hah.dev defines no application storage, raw-content log, cache, queue, or analytics sink for content, performs no automatic retry, and has no alternate provider or model fallback. External-provider processing and retention remain governed by provider policies. Hugging Face routes generation through OpenRouter to Parasail and review through OpenRouter to CoreWeave. OpenRouter records metadata, describes anonymous prompt categorization and can retain content for safety or legal purposes. Its HF-specific settings are unknown. Parasail retains request content through response delivery and may keep masked operational metadata. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.",
+    ...requestPathNotes.flatMap((note) => [note, ""]),
     "",
     "Repository tests support the as-built rows. They do not establish that the remote API, encrypted secret binding, provider behavior, response policy, application nonretention boundary, or canonical-browser lifecycle is deployed or observed in production.",
     "",
@@ -1576,7 +1595,7 @@ function blueprintHtml(data) {
   ${toolbar}<div class="record-grid">${cards}</div></section>
   <section class="panel" aria-labelledby="blueprint-heading"><h2 id="blueprint-heading">Complete six-layer blueprint</h2><p>This canonical table remains complete when the interactive cards are filtered.</p><div class="table-wrap" tabindex="0" aria-label="Scrollable complete Text to Lattice service blueprint"><table class="blueprint-table"><caption>Eight lifecycle stages across six service layers</caption><thead><tr><th scope="col">Stage</th><th scope="col">Visitor action</th><th scope="col">Frontstage</th><th scope="col">Backstage client/server</th><th scope="col">Support/network</th><th scope="col">Evidence/recovery</th><th scope="col">Data crossing boundary</th></tr></thead><tbody>${stageRows}</tbody></table></div></section>
   <section class="panel" aria-labelledby="owners-heading"><h2 id="owners-heading">Lifecycle ownership</h2><p>External providers are dependencies, not assumed accountable owners. Each handoff names retained accountability and required evidence.</p><div class="table-wrap" tabindex="0" aria-label="Scrollable lifecycle ownership matrix"><table><caption>Accountable owner and handoff evidence</caption><thead><tr><th scope="col">ID</th><th scope="col">Surface</th><th scope="col">Accountable owner</th><th scope="col">Responsibility</th><th scope="col">Handoff evidence</th></tr></thead><tbody>${ownerRows}</tbody></table></div></section>
-  <section class="panel boundary"><h2>Binding data-flow rule</h2><p>After explicit confirmation, one origin-wide Web Lock spans a bodyless same-origin POST /api/lattice visitor-session setup and, after an accepted 204, exactly one content-bearing POST /api/lattice with {text, requested_mode, schema_version: 1}. Setup carries no content and makes no quota claim or provider call. A transport or non-204 setup response prevents the content request; if the accepted setup's HttpOnly cookie is blocked or dropped, the Worker rejects the single content request as 428 visitor_session_required before admission or provider work, so setup or cookie-storage failure never sends content to the provider. The Worker uses server-created prompts with the fixed Parasail-served Qwen generator and CoreWeave-served Llama verifier through Hugging Face and OpenRouter, then returns one validated bounded result or machine-readable error. The canonical client opts into a content-free phase stream on that same content request; default JSON callers remain supported. Only actual closed engine phase names precede the existing strict terminal result or error. The stream is capped at 128 phase frames plus one terminal and 262144 total UTF-8 bytes, including framing, with 512 bytes reserved for a bounded error. One valid terminal and EOF are required before a result is returned. HTTP 200 alone is not transformation success. The existing deadline, qualification expiry, cancellation and Web Lock span complete processing; there is no extra request, retry, reconnect, polling or completion-percentage claim. HF_TOKEN remains server-only; hah.dev defines no application storage, raw-content log, cache, queue, or analytics sink for content, performs no automatic retry, and has no alternate provider or model fallback. External-provider processing and retention remain governed by provider policies. Hugging Face routes generation through OpenRouter to Parasail and review through OpenRouter to CoreWeave. OpenRouter records metadata, describes anonymous prompt categorization and can retain content for safety or legal purposes. Its HF-specific settings are unknown. Parasail retains request content through response delivery and may keep masked operational metadata. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev.</p></section>
+  <section class="panel boundary"><h2>How the browser and server exchange a passage</h2>${requestPathNotes.map((note) => `<p>${escapeHtml(note)}</p>`).join("")}</section>
   <section class="panel"><h2>Sources and exports</h2><p><a class="button-link" href="TEXT-TO-LATTICE-SERVICE-BLUEPRINT.md" download>Download complete Markdown</a> <a class="button-link" href="documentation-atlas.json" download>Download authoritative JSON</a> <a class="button-link" href="artifact-manifest.json">Inspect integrity manifest</a></p></section>
   ${htmlSources(data)}${htmlTerms()}`;
   return htmlPage(data, {
@@ -1587,28 +1606,7 @@ function blueprintHtml(data) {
   });
 }
 
-function gateMarkdownEvidence(gate) {
-  if (gate.historicalInactiveRecord) {
-    return [
-      `- **Current active evidence:** ${gate.activeCurrentEvidence}`,
-      `- **Active evidence record:** ${gate.activeEvidence.join("; ")}`,
-      `- **Historical inactive classification:** ${gate.historicalInactiveRecord.claimBoundary}`,
-      `- **Historical inactive architecture:** ${gate.historicalInactiveRecord.architecture}`,
-      `- **Historical inactive current evidence (verbatim):** ${gate.currentEvidence}`,
-      `- **Historical inactive evidence record (verbatim):** ${gate.evidence.join("; ")}`,
-    ];
-  }
-  if (gate.status === "historical-inactive") {
-    return [
-      `- **Historical inactive current evidence:** ${gate.currentEvidence}`,
-      `- **Historical inactive evidence record:** ${gate.evidence.join("; ")}`,
-    ];
-  }
-  return [
-    `- **Current evidence:** ${gate.currentEvidence}`,
-    `- **Evidence record:** ${gate.evidence.join("; ")}`,
-  ];
-}
+const gateArchiveGuide = "Current active evidence records what was tested for the hosted service. Historical inactive evidence describes earlier implementations. To inspect a decision, open the gates array in the release register and find the ID shown below. Each record includes the original requirement, dated observations and conditions for rollback.";
 
 function securityMarkdown(data) {
   const security = data.securityModel;
@@ -1693,7 +1691,12 @@ function securityMarkdown(data) {
   lines.push(
     "## Release qualification gates",
     "",
-    "Only `open-release-blocker` prevents activation. `satisfied-in-source` records repository evidence; `satisfied-in-production` records current observed live evidence for the permitted production gates; `historical-inactive` preserves non-authorizing evidence for a superseded architecture. Every other status preserves its distinct evidence boundary, safeguards, and follow-up.",
+    "An open blocker prevents activation. A source check verifies the implementation in the repository. A production check records what happened on the deployed service.",
+    "",
+    gateArchiveGuide,
+    "",
+    `[Inspect the release register (JSON)](${publicBaseUrl}${providerHistoryFile})`,
+    "",
     lifecycleGateNarrative(productionLifecycleGate),
     "",
     "| ID | Gate | Status | Scope |",
@@ -1701,25 +1704,6 @@ function securityMarkdown(data) {
     ...security.prePublicationGates.map((gate) => `| ${gate.id} | ${markdownCell(gate.label)} | ${humanLabel(gate.status)} | ${markdownCell(security.gateReadingNotes[gate.id])} |`),
     "",
   );
-  for (const gate of security.prePublicationGates) {
-    lines.push(
-      "<details>",
-      `<summary>${escapeHtml(gate.id)} · Requirements and dated evidence</summary>`,
-      "",
-      `- **Marginal value:** ${humanLabel(gate.marginalValue)}`,
-      `- **Requirement:** ${gate.requirement}`,
-      `- **Rationale:** ${gate.rationale}`,
-      ...gateMarkdownEvidence(gate),
-      `- **Evidence needed:** ${gate.evidenceNeeded}`,
-      `- **Safeguards:** ${gate.safeguards.join("; ")}`,
-      `- **Follow-up:** ${gate.followUp}`,
-      ...(gate.acceptanceBasis ? [`- **Acceptance basis:** ${gate.acceptanceBasis}`] : []),
-      ...(gate.rollbackCondition ? [`- **Rollback condition:** ${gate.rollbackCondition}`] : []),
-      "",
-      "</details>",
-      "",
-    );
-  }
   lines.push(
     "## Honest residual boundary",
     "",
@@ -1733,16 +1717,6 @@ function securityMarkdown(data) {
 
 function htmlList(items) {
   return `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>`;
-}
-
-function gateHtmlEvidence(gate) {
-  if (gate.historicalInactiveRecord) {
-    return `<p><strong>Current active evidence:</strong> ${escapeHtml(gate.activeCurrentEvidence)}</p><p><strong>Active evidence record:</strong></p>${htmlList(gate.activeEvidence)}<details><summary>Historical inactive evidence</summary><p>${escapeHtml(gate.historicalInactiveRecord.claimBoundary)}</p><p><strong>Architecture:</strong> ${escapeHtml(gate.historicalInactiveRecord.architecture)}</p><p><strong>Historical current evidence (verbatim):</strong> ${escapeHtml(gate.currentEvidence)}</p><p><strong>Historical evidence record (verbatim):</strong></p>${htmlList(gate.evidence)}</details>`;
-  }
-  if (gate.status === "historical-inactive") {
-    return `<p><strong>Historical inactive current evidence:</strong> ${escapeHtml(gate.currentEvidence)}</p><p><strong>Historical inactive evidence record:</strong></p>${htmlList(gate.evidence)}`;
-  }
-  return `<p><strong>Current evidence:</strong> ${escapeHtml(gate.currentEvidence)}</p><p><strong>Evidence record:</strong></p>${htmlList(gate.evidence)}`;
 }
 
 function securityHtml(data) {
@@ -1767,7 +1741,7 @@ function securityHtml(data) {
       </dl></div>
     </details>
   </article>`).join("");
-  const gateCards = security.prePublicationGates.map((gate) => `<article class="panel gate-${escapeHtml(gate.status)}"><p class="identifier">${escapeHtml(gate.id)} · ${escapeHtml(humanLabel(gate.status))} · ${escapeHtml(humanLabel(gate.marginalValue))} marginal value</p><h3>${escapeHtml(gate.label)}</h3><p>${escapeHtml(security.gateReadingNotes[gate.id])}</p><details><summary>Requirements and dated evidence</summary><p>${escapeHtml(gate.requirement)}</p><p><strong>Rationale:</strong> ${escapeHtml(gate.rationale)}</p>${gateHtmlEvidence(gate)}<p><strong>Evidence needed:</strong> ${escapeHtml(gate.evidenceNeeded)}</p><p><strong>Safeguards:</strong></p>${htmlList(gate.safeguards)}<p><strong>Follow-up:</strong> ${escapeHtml(gate.followUp)}</p>${gate.acceptanceBasis ? `<p><strong>Acceptance basis:</strong> ${escapeHtml(gate.acceptanceBasis)}</p>` : ""}${gate.rollbackCondition ? `<p><strong>Rollback condition:</strong> ${escapeHtml(gate.rollbackCondition)}</p>` : ""}</details></article>`).join("");
+  const gateCards = security.prePublicationGates.map((gate) => `<article id="${escapeHtml(gate.id.toLowerCase())}" class="panel gate-${escapeHtml(gate.status)}"><p class="identifier">${escapeHtml(gate.id)} · ${escapeHtml(humanLabel(gate.status))}</p><h3>${escapeHtml(gate.label)}</h3><p>${escapeHtml(security.gateReadingNotes[gate.id])}</p></article>`).join("");
   const toolbar = htmlToolbar({
     searchLabel: "Search threats, controls, gates, or residuals",
     filters: [
@@ -1783,7 +1757,7 @@ function securityHtml(data) {
   <section class="panel" aria-labelledby="assets-heading"><h2 id="assets-heading">Protected assets</h2><div class="table-wrap" tabindex="0" aria-label="Scrollable protected asset table"><table><caption>Security and trust objectives</caption><thead><tr><th scope="col">ID</th><th scope="col">Asset</th><th scope="col">Objective</th></tr></thead><tbody>${assets}</tbody></table></div></section>
   <section class="panel" aria-labelledby="boundaries-heading"><h2 id="boundaries-heading">Trust boundaries</h2><ul class="boundary-list">${boundaries}</ul></section>
   ${toolbar}<div class="record-grid">${cards}</div></section>
-  <section aria-labelledby="gates-heading"><div class="panel boundary"><p class="eyebrow">Evidence stays typed</p><h2 id="gates-heading">Release qualification gates</h2><p>Only an open release blocker prevents activation. Current source and production evidence appears first. Historical-inactive evidence remains readable under an explicit non-authorizing label and cannot qualify the remote capability.</p><p>${escapeHtml(lifecycleGateNarrative(productionLifecycleGate))}</p></div><div class="record-grid">${gateCards}</div></section>
+  <section aria-labelledby="gates-heading"><div class="panel boundary"><h2 id="gates-heading">Release qualification gates</h2><p>An open blocker prevents activation. A source check verifies the implementation in the repository. A production check records what happened on the deployed service.</p><p>${escapeHtml(gateArchiveGuide)} <a href="${providerHistoryFile}">Inspect the release register (JSON)</a>.</p><p>${escapeHtml(lifecycleGateNarrative(productionLifecycleGate))}</p></div><div class="record-grid">${gateCards}</div></section>
   <section class="panel" aria-labelledby="residual-heading"><h2 id="residual-heading">Honest residual boundary</h2>${htmlList(security.honestResidualBoundary)}</section>
   <section class="panel"><h2>Sources and exports</h2><p><a class="button-link" href="TEXT-TO-LATTICE-SECURITY-MODEL.md" download>Download complete Markdown</a> <a class="button-link" href="documentation-atlas.json" download>Download authoritative JSON</a> <a class="button-link" href="artifact-manifest.json">Inspect integrity manifest</a></p></section>
   ${htmlSources(data)}${htmlTerms()}`;
@@ -1800,9 +1774,9 @@ function indexHtml(data, releaseRegister) {
     const entries = readingDocuments.filter((item) => item.subject === subject.id).map((item) => {
       const html = item.htmlUrl.split("/").at(-1);
       const markdown = item.markdownUrl.split("/").at(-1);
-      return `<article><h3><a href="${html}">${escapeHtml(item.question)}</a></h3><p>${escapeHtml(item.answer)}</p><p><a href="${html}">${escapeHtml(item.title)}</a> · <a href="${markdown}">Markdown</a></p></article>`;
+      return `<article><h4><a href="${html}">${escapeHtml(item.question)}</a></h4><p>${escapeHtml(item.answer)}</p><p><a href="${html}">${escapeHtml(item.title)}</a> · <a href="${markdown}">Markdown</a></p></article>`;
     }).join("");
-    return `<section class="panel" id="${subject.id}"><h2>${escapeHtml(subject.name)}</h2>${entries}</section>`;
+    return `<section class="panel" id="${subject.id}"><h3>${escapeHtml(subject.name)}</h3>${entries}</section>`;
   }).join("");
   const productionLifecycleSatisfied = releaseRegister.gates
     .some(({ id, status }) => id === "GATE-06" && status === "satisfied-in-production");
@@ -1817,16 +1791,18 @@ function indexHtml(data, releaseRegister) {
     : releaseRegister.overallStatus === "qualification-pending"
       ? "The interactive client is deployed only for immediate canonical-browser qualification and is not qualified. GATE-06 remains in post-deployment verification; failed, incomplete, or delayed structured browser evidence requires immediate rollback to the held documentation-only artifact."
     : productionLifecycleSatisfied
-      ? "The remote interactive client is qualified with current canonical-browser lifecycle, same-origin API, fixed-provider, capacity, and application privacy evidence. External-provider retention remains outside hah.dev's guarantee."
-      : "The interactive client is qualified. The records preserve accepted residuals, workflow controls, post-deployment checks, and rollback conditions without overstating remote runtime or provider evidence.";
-  const releaseEvidence = `<section class="panel"><p class="eyebrow">Release evidence</p><h2>Text to Lattice qualification</h2><p>${escapeHtml(releaseSummary)}</p><ul><li><a href="TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md">Release qualification</a></li><li><a href="TEXT-TO-LATTICE-RELEASE-REGISTER.json">Machine release register</a></li><li><a href="LLAMA-USE-EVALUATION-CASES.json">Llama-use evaluation cases</a></li></ul></section>`;
-  const content = `${cards}
-  <section class="panel"><h2><a href="evidence.html">Evidence by claim</a></h2><p>Compare the wording illustration with the two browser outcomes and the production publication. <a href="reading-guide.json">Download the linked reading guide (JSON)</a>.</p></section>
+      ? "The hosted API passed its release checks. Browser tests followed consent, submission and clearing the result on reload. Server checks covered where the text went and when the service could spend a model call. External providers apply their own retention policies."
+      : "The hosted API passed its release checks. The release register identifies the tested version, the remaining risks and the conditions for restoring the previous version.";
+  const releaseEvidence = `<section class="panel"><p class="eyebrow">Release evidence</p><h2>Text to Lattice qualification</h2><p>${escapeHtml(releaseSummary)}</p><ul><li><a href="TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md">Release qualification</a></li><li><a href="TEXT-TO-LATTICE-RELEASE-REGISTER.json">Release decisions and evidence (JSON)</a></li><li><a href="LLAMA-USE-EVALUATION-CASES.json">Llama-use evaluation cases</a></li></ul></section>`;
+  const writers = latticeReadingGuide.writerGuides.map((guide) => `<li>${writerLink(guide)}<p>${escapeHtml(guide.summary)}</p></li>`).join("");
+  const content = `<section class="panel" id="for-writers"><h2>For writers</h2><ul>${writers}</ul></section>
+  <section id="for-engineers"><h2>For engineers</h2>${cards}</section>
+  <section class="panel"><h2><a href="evidence.html">Evidence by claim</a></h2><p>Trace a claim to its source code, an automated test or a result observed in a browser. <a href="reading-guide.json">Download the linked reading guide (JSON)</a>.</p></section>
   ${releaseEvidence}
   ${htmlTerms()}`;
   return htmlPage(data, {
     title: "Lattice documentation",
-    description: "Read how the engine preserves caller-defined meaning and how the hosted API checks a passage submitted as prose.",
+    description: "Use the writer guides to decide what to revise and how to judge a result. Use the engineering references to trace a submission through the service and inspect the tests behind its claims.",
     current: "index",
     content,
     interactive: false,
@@ -1972,7 +1948,15 @@ function buildArtifacts(data, canonicalBytes, releaseRegister) {
     artifacts.set(join(publicOutputRoot, filename), readFileSync(join(sourceOutputRoot, filename)));
   }
 
-  const listedArtifacts = [...artifacts.entries()].map(([path, bytes]) => ({
+  const authoredFiles = [
+    ...latticeReadingGuide.writerGuides.map((guide) => new URL(guide.htmlUrl).pathname.split("/").at(-1)),
+    "writer-guides.css",
+  ];
+  const authoredArtifacts = authoredFiles.map((filename) => {
+    const path = join(publicOutputRoot, filename);
+    return [path, readFileSync(path)];
+  });
+  const listedArtifacts = [...artifacts, ...authoredArtifacts].map(([path, bytes]) => ({
     path: relative(projectRoot, path).split(sep).join("/"),
     bytes: bytes.byteLength,
     sha256: sha256(bytes),

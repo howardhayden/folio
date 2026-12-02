@@ -9,7 +9,16 @@ generator: scripts/docs/build-text-to-lattice-documentation.mjs
 
 # Lattice system skill map
 
-The caller supplies the intended meaning. The engine assesses proposed wording and returns a decision record. Follow the public skill map to see which judgments still belong to the host.
+The integrating application supplies the intended meaning and possible wordings. The engine rejects options that break a required constraint and ranks the remaining options in a fixed order. The skill map identifies what the engine can decide and which decisions still belong to the application or its readers.
+
+### For writers
+
+- [Revising a passage with Text to Lattice](https://hah.dev/documentation/text-to-lattice/writing-guide.html)
+- [Deciding whether to use a revision](https://hah.dev/documentation/text-to-lattice/reviewing-a-revision.html)
+
+### For engineers
+
+A hard gate rejects wording that fails a required check. Lexicographic selection compares the remaining options by priority, using the next criterion only when higher-priority criteria tie.
 
 [Meaning and relations](https://hah.dev/documentation/text-to-lattice/lattice-skill-map.html#lat-sk-01) · [Deterministic selection](https://hah.dev/documentation/text-to-lattice/lattice-skill-map.html#lat-sk-05) · [Host responsibilities](https://hah.dev/documentation/text-to-lattice/lattice-skill-map.html#lat-sk-10)
 
@@ -25,7 +34,7 @@ The caller supplies the intended meaning. The engine assesses proposed wording a
 
 [Open the interactive HTML edition](https://hah.dev/documentation/text-to-lattice/lattice-skill-map.html) · [Download complete Markdown](https://hah.dev/documentation/text-to-lattice/LATTICE-SKILL-MAP.md) · [Download the machine-readable register](https://hah.dev/documentation/text-to-lattice/documentation-atlas.json) · [Inspect the artifact manifest](https://hah.dev/documentation/text-to-lattice/artifact-manifest.json)
 
-## Authority and claim boundary
+## Who supplies the requirements and who checks them
 
 This register describes the Lattice method at an architectural level and the bounded Text to Lattice implementation evidenced in this repository. It does not redistribute the exclusive register profile, certify universal conformance, or convert source tests into deployed proof.
 

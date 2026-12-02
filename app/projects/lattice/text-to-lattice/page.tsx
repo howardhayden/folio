@@ -29,6 +29,10 @@ export default function TextToLatticePage() {
           <p className="lead">{textToLatticeContract.purpose}</p>
           <p>Last updated: <time dateTime={textToLatticeContract.lastUpdated}>{textToLatticeContract.lastUpdated}</time></p>
 
+          <nav aria-label="Text to Lattice guides">
+            <p>Writing or revising? <a href="/documentation/text-to-lattice/writing-guide.html">Choose a passage</a>, <a href="/documentation/text-to-lattice/reviewing-a-revision.html">review a revision</a>, or <a href="/documentation/text-to-lattice/writer-privacy.html">decide what you can share</a>.</p>
+          </nav>
+
           <section className="lattice-release-hold" aria-labelledby="text-to-lattice-release-status">
             <h2 id="text-to-lattice-release-status">Release status: {interactiveRelease}</h2>
             {releaseHeld ? (
@@ -37,9 +41,10 @@ export default function TextToLatticePage() {
               </>
             ) : (
               <>
-                <p>Text to Lattice is live for non-sensitive passages up to 700 words. On November 28, regular Firefox displayed the translation of a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including a final check of the complete translation. <a href="https://github.com/howardhayden/folio/pull/294">Firefox release evidence</a></p>
+                <p>Text to Lattice is live for non-sensitive passages up to 700 words. In a December 1 Firefox test, an independent reader checked all eight paragraphs of a revision. It made three requested edits and kept all 24 details on the checklist. <a href="https://github.com/howardhayden/folio/pull/326#issuecomment-7331303660">What the reviewer verified</a></p>
+                <p>On November 28, regular Firefox displayed the translation of a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including a final check of the complete translation. <a href="https://github.com/howardhayden/folio/pull/294">Firefox release evidence</a></p>
                 <p>Safari and Brave also completed a confirmed request and cleared the result on reload. Compare the wording with your original before relying on it.</p>
-                <p>The site owner accepts occasional provider refusals and limits ordinary use to 30 transformations globally and three per cooperating browser cookie jar per UTC day. After you confirm, Hugging Face routes your passage through OpenRouter to Parasail for drafting and CoreWeave for review. The hah.dev application keeps no copy of your source or result.</p>
+                <p>The site owner accepts occasional provider refusals and limits ordinary use to 30 submissions across the site and three from a browser that keeps its cookie, per UTC day. After you confirm, Hugging Face routes your passage through OpenRouter to Parasail for drafting and CoreWeave for review. The hah.dev application keeps no copy of your source or result.</p>
                 <p><a href="/resume/#text-to-lattice">Use Text to Lattice</a></p>
               </>
             )}
@@ -49,8 +54,8 @@ export default function TextToLatticePage() {
             </ul>
           </section>
 
-          <h2>Documentation maps</h2>
-          <p>Read the method and the demonstrator at their own boundaries.</p>
+          <h2>Engineering references</h2>
+          <p>The concept and skill maps explain how Lattice represents meaning. The service blueprint traces a request through the hosted API, and the security model explains where it can stop.</p>
           <ul>
             {LATTICE_DOCUMENTATION_RESOURCES.map(({ label, url }) => (
               <li key={url}><a href={url}>{label}</a></li>
@@ -134,7 +139,7 @@ export default function TextToLatticePage() {
             <h2 id="text-to-lattice-availability">Availability and fallback</h2>
             <p>{releaseHeld
               ? "The interactive converter is an optional enhancement unavailable whenever the machine release record contains an open blocker."
-              : "The interactive converter is an optional progressive enhancement."} The Lattice project title remains a native link to the canonical Lattice project record. Its icon leads to this contract when JavaScript is unavailable; in an enabled JavaScript release, that icon alone opens the converter.</p>
+              : "The converter runs when JavaScript is available."} From the résumé, choose the Lattice project title to read about the method. Choose its icon to open the writing tool. With JavaScript disabled, the icon opens this guide.</p>
             <ul>
               <li>{releaseHeld
                 ? "Without JavaScript—and with JavaScript while this release is held—the project title remains an ordinary link to Lattice and its icon links to this contract; no text-entry interface is published."

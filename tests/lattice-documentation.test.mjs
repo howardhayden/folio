@@ -87,7 +87,6 @@ test("the documentation generator binds current remote evidence and preserves in
   assert.match(builder, /"qualification-pending": "deployed-for-qualification"/u);
   assert.match(builder, /post-deployment verification only after GATE-02 and GATE-03 are satisfied in production/u);
   assert.match(builder, /deployed only for immediate canonical-browser qualification and is not qualified/u);
-  assert.match(builder, /Current active evidence:[\s\S]{0,240}Historical inactive classification:/u);
   assert.match(builder, /Required production qualification remains incomplete; current bounded evidence is recorded in the release register/u);
   assert.match(releaseVerifier, /import \{ verifyBrowserEvidenceBundle \} from "\.\/verify-text-to-lattice-browser-evidence\.mjs"/u);
   assert.match(releaseVerifier, /await verifyBrowserEvidenceAuthority\(register, releaseState\)/u);
@@ -505,8 +504,8 @@ test("interactive editions remain complete, self-contained, accessible, and exec
     assert.match(index, /GATE-06 remains in post-deployment verification/u);
     assert.match(index, /requires immediate rollback to the held documentation-only artifact/u);
   } else {
-    assert.match(index, /qualified with current canonical-browser lifecycle, same-origin API, fixed-provider, capacity, and application privacy evidence/u);
-    assert.match(index, /External-provider retention remains outside hah.dev/u);
+    assert.match(index, /The hosted API passed its release checks/u);
+    assert.match(index, /External providers apply their own retention policies/u);
   }
   for (const { html, markdown } of atlas.artifacts) {
     assert.ok(index.includes(`href="${html}"`));
@@ -537,6 +536,10 @@ test("interactive editions remain complete, self-contained, accessible, and exec
     const activeIndex = artifact.indexOf("Current active evidence");
     const historicalIndex = artifact.indexOf("Historical inactive evidence");
     assert.ok(activeIndex >= 0 && historicalIndex > activeIndex, "active remote evidence renders before historical inactive evidence");
+    assert.ok(artifact.includes("gates array in the release register"));
+    assert.ok(artifact.includes("TEXT-TO-LATTICE-RELEASE-REGISTER.json"));
+    const gate = releaseRegister.gates.find(({ id }) => id === "GATE-06");
+    if (gate.activeCurrentEvidence) assert.ok(!artifact.includes(gate.activeCurrentEvidence), "the register keeps the verbatim chronology");
     assert.match(artifact, /same-origin POST \/api\/lattice/iu);
     if (releaseState.held) {
       assert.match(artifact, /Required production qualification remains incomplete; current bounded evidence is recorded in the release register/u);
@@ -545,8 +548,8 @@ test("interactive editions remain complete, self-contained, accessible, and exec
       assert.match(artifact, /GATE-06 remains in post-deployment verification/u);
       assert.match(artifact, /immediate rollback to the held documentation-only artifact/u);
     } else {
-      assert.match(artifact, /GATE-06 records current canonical-browser evidence/u);
-      assert.match(artifact, /later route, setup, cookie, Web Lock, model, provider, response, cache, persistence, telemetry, or lifecycle drift reopens the blocker/u);
+      assert.match(artifact, /GATE-06 records what Safari and Brave sent and displayed during the live test/u);
+      assert.match(artifact, /reopens this check and triggers a return to documentation-only publication/u);
     }
     assert.match(artifact, /not byte-pinned/iu);
   }
@@ -562,7 +565,13 @@ test("the static site preserves every exported documentation byte", async () => 
   const filenames = await exportedFiles(publicRoot);
   assert.deepEqual(await exportedFiles(siteRoot), filenames);
   const nestedFiles = filenames.filter((name) => name.includes("/"));
-  assert.equal(filenames.length - nestedFiles.length, 16);
+  const authoredWriterFiles = [...latticeReadingGuide.writerGuides.map((guide) => new URL(guide.htmlUrl).pathname.split("/").at(-1)), "writer-guides.css"];
+  assert.equal(filenames.length - nestedFiles.length, 16 + authoredWriterFiles.length);
+  for (const name of authoredWriterFiles) {
+    assert.ok(filenames.includes(name), name);
+    const entry = manifest.artifacts.find(({ path }) => path === `public/documentation/text-to-lattice/${name}`);
+    assert.equal(entry?.sha256, digest(await readBytes(publicRoot, name)), name);
+  }
   assert.ok(filenames.includes("reading-guide.json") && filenames.includes("evidence.html"));
   if (releaseState.qualified) {
     const directory = `browser-evidence/${releaseRegister.authority.browserEvidence.evidenceId}/`;
@@ -674,7 +683,19 @@ test("Lattice reading paths resolve each subject and claim to visible documentat
     assert.ok(evidence.includes(`id="${claim.id}"`));
     for (const source of claim.sources) assert.ok(evidence.includes(`href="${source.url}"`));
   }
+  const index = await readText(publicRoot, "index.html");
+  assert.deepEqual(guide.writerGuides, latticeReadingGuide.writerGuides);
+  assert.ok(index.includes('id="for-writers"') && index.includes('id="for-engineers"'));
+  for (const writer of guide.writerGuides) {
+    const filename = new URL(writer.htmlUrl).pathname.split("/").at(-1);
+    assert.ok(index.includes(`href="${filename}"`), filename);
+    for (const ref of writer.relatedReferences) {
+      const page = await readText(publicRoot, ref);
+      if (ref.endsWith(".html")) assert.ok(page.includes(`href="${filename}"`), ref);
+    }
+  }
   for (const doc of guide.documents) {
+    assert.equal(doc.audience, "engineering");
     const html = await readText(publicRoot, new URL(doc.htmlUrl).pathname.split("/").at(-1));
     assert.ok(html.includes(doc.answer));
     for (const section of doc.sections) {
