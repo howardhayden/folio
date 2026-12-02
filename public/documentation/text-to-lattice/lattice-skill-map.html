@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="The caller supplies the intended meaning. The engine assesses proposed wording and returns a decision record. Follow the public skill map to see which judgments still belong to the host.">
+<meta name="description" content="The integrating application supplies the intended meaning and possible wordings. The engine rejects options that break a required constraint and ranks the remaining options in a fixed order. The skill map identifies what the engine can decide and which decisions still belong to the application or its readers.">
 <meta name="theme-color" content="#ffffff">
 <meta name="generator" content="scripts/docs/build-text-to-lattice-documentation.mjs">
 <link rel="canonical" href="https://hah.dev/documentation/text-to-lattice/lattice-skill-map.html">
@@ -126,12 +126,11 @@ tbody th { color: var(--red); }
 <header class="site-header">
   <p><a href="https://hah.dev/projects/lattice/">Lattice project</a></p>
   <h1>Lattice system skill map</h1>
-  <p class="lede">The caller supplies the intended meaning. The engine assesses proposed wording and returns a decision record. Follow the public skill map to see which judgments still belong to the host.</p>
-  <nav class="doc-nav" aria-label="Lattice documentation navigation"><a href="index.html">Documentation</a><a href="evidence.html">Evidence</a><a href="lattice-concept-map.html">Concept map</a><a href="lattice-skill-map.html" aria-current="page">System skill map</a><a href="text-to-lattice-service-blueprint.html">Service blueprint</a><a href="text-to-lattice-security-model.html">Security model</a></nav>
+  <p class="lede">The integrating application supplies the intended meaning and possible wordings. The engine rejects options that break a required constraint and ranks the remaining options in a fixed order. The skill map identifies what the engine can decide and which decisions still belong to the application or its readers.</p>
+  <nav class="doc-nav" aria-label="Lattice documentation navigation"><a href="index.html">Documentation</a><a href="index.html#for-writers">For writers</a><a href="evidence.html">Evidence</a><a href="lattice-concept-map.html">Concept map</a><a href="lattice-skill-map.html" aria-current="page">System skill map</a><a href="text-to-lattice-service-blueprint.html">Service blueprint</a><a href="text-to-lattice-security-model.html">Security model</a></nav>
 </header>
-<main id="main"><section class="panel" aria-labelledby="reading-heading"><h2 id="reading-heading">Follow the example</h2><p><a href="#lat-sk-01">Meaning and relations</a> · <a href="#lat-sk-05">Deterministic selection</a> · <a href="#lat-sk-10">Host responsibilities</a></p><h3>Evidence</h3><p><a href="evidence.html#selection">The caller supplies the meaning to preserve</a></p></section><details class="reference" id="technical-reference"><summary>Full technical reference</summary><section class="panel boundary" aria-labelledby="authority-heading">
-  <p class="eyebrow">Claim boundary</p>
-  <h2 id="authority-heading">Authority stays typed</h2>
+<main id="main"><section class="panel" aria-labelledby="reading-heading"><h2 id="reading-heading">Engineering reference</h2><p>A hard gate rejects wording that fails a required check. Lexicographic selection compares the remaining options by priority, using the next criterion only when higher-priority criteria tie.</p><p><a href="#lat-sk-01">Meaning and relations</a> · <a href="#lat-sk-05">Deterministic selection</a> · <a href="#lat-sk-10">Host responsibilities</a></p><h3>Evidence</h3><p><a href="evidence.html#selection">The caller supplies the meaning to preserve</a></p><h3>For writers</h3><p><a href="writing-guide.html">Revising a passage with Text to Lattice</a> · <a href="reviewing-a-revision.html">Deciding whether to use a revision</a></p></section><details class="reference" id="technical-reference"><summary>Full technical reference</summary><section class="panel boundary" aria-labelledby="authority-heading">
+  <h2 id="authority-heading">Who supplies the requirements and who checks them</h2>
   <p>This register describes the Lattice method at an architectural level and the bounded Text to Lattice implementation evidenced in this repository. It does not redistribute the exclusive register profile, certify universal conformance, or convert source tests into deployed proof.</p>
   <p>Stable identifiers persist. A claim changes here with cited evidence; a rendered filter, expansion, or downloaded view never changes authoritative state.</p>
   <p>The atlas supplies the technical reference. The editorial guide and its sources are listed in the <a href="artifact-manifest.json">artifact manifest</a>.</p>

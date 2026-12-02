@@ -1085,7 +1085,7 @@ test("one-release source carry independently binds the unchanged original proof 
 test("one-release source carry pins the approved editorial page even when changed bytes are repinned", async () => {
   const pagePath = "app/projects/lattice/text-to-lattice/page.tsx";
   const beforeSha256 = "1c64e9eb0fad6de81fecd8702d4adc2a6167fbd68a98246d9b385f58002518c8";
-  const afterSha256 = "7b2194299f583f973dd79a02101e5a8ad02da829b5dc75b11f3a5ca7d8760c24";
+  const afterSha256 = "35cb0ffbbbfe3371c09bb4623e9bddb5d529c6e62fc2458735d932f077d25d02";
   const accepted = await sourceCarryFixture();
   const acceptedProof = JSON.parse(accepted.proofBytes);
   const pageException = acceptedProof.exceptions.find(({ path }) => path === pagePath);

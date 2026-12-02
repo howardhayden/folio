@@ -1,4 +1,8 @@
-# Text to Lattice attestation frame
+# Text to Lattice attestation frame (historical)
+
+An earlier version used this frame for a Turnstile challenge. The live converter uses the hosted API and its daily submission limits. It no longer embeds the challenge frame. [Current request path](https://hah.dev/documentation/text-to-lattice/text-to-lattice-service-blueprint.html) · [What writers can share](https://hah.dev/documentation/text-to-lattice/writer-privacy.html).
+
+## Earlier implementation
 
 This static origin confines Cloudflare Turnstile to `https://verify.hah.dev/turnstile/`. The résumé page embeds the frame cross-origin; the Turnstile runtime therefore cannot read the résumé DOM or the user's source text under the browser same-origin policy.
 

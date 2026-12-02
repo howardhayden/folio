@@ -9,7 +9,15 @@ generator: scripts/docs/build-text-to-lattice-documentation.mjs
 
 # Lattice concept and ecosystem map
 
-Compare a direct request to return a key by Friday with a more courteous version. The tone may change. The action and deadline must survive. The public map explains how a caller states those requirements.
+Lattice takes a meaning contract from the integrating application. Each unit of meaning, called an atom, records a detail the wording must preserve. A request to return a key by Friday has both an action and a deadline. The engine records which proposed wording meets those requirements.
+
+### For writers
+
+- [Revising a passage with Text to Lattice](https://hah.dev/documentation/text-to-lattice/writing-guide.html)
+
+### For engineers
+
+The caller is the application that supplies the requirements. A typed relation connects two pieces of meaning, for example when collecting a sample must precede sealing it.
 
 [Meaning contract](https://hah.dev/documentation/text-to-lattice/lattice-concept-map.html#lat-n-002) · [Semantic atoms](https://hah.dev/documentation/text-to-lattice/lattice-concept-map.html#lat-n-003) · [Derivation receipt](https://hah.dev/documentation/text-to-lattice/lattice-concept-map.html#lat-n-017)
 
@@ -27,7 +35,7 @@ A typed map of the upstream Lattice engine: who supplies authority, how meaning 
 
 [Open the interactive HTML edition](https://hah.dev/documentation/text-to-lattice/lattice-concept-map.html) · [Download complete Markdown](https://hah.dev/documentation/text-to-lattice/LATTICE-CONCEPT-MAP.md) · [Download the machine-readable register](https://hah.dev/documentation/text-to-lattice/documentation-atlas.json) · [Inspect the artifact manifest](https://hah.dev/documentation/text-to-lattice/artifact-manifest.json)
 
-## Authority and claim boundary
+## Who supplies the requirements and who checks them
 
 This register describes the Lattice method at an architectural level and the bounded Text to Lattice implementation evidenced in this repository. It does not redistribute the exclusive register profile, certify universal conformance, or convert source tests into deployed proof.
 
