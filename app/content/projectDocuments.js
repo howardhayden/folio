@@ -104,7 +104,7 @@ export const latticeReadingGuide = {
   writerGuides: [
     {
       id: "writing-guide", title: "Revising a passage with Text to Lattice",
-      summary: "Choose a passage and decide what the reader needs to understand, feel or do.",
+      summary: "Decide what an edit must preserve, from a deadline in a legal clause to a character’s point of view. Apply the same questions to your own prose.",
       htmlUrl: documentationRoot + "writing-guide.html",
       relatedReferences: ["lattice-concept-map.html", "lattice-skill-map.html", "text-to-lattice-service-blueprint.html"],
     },

@@ -83,7 +83,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <h2 id="evidence-and-documentation">Evidence and documentation</h2>
           {project.id === "lattice" ? (
             <ul>
-              <li><a href="/documentation/text-to-lattice/writing-guide.html">Writing guide</a> shows how to revise a proposal, scene, procedure, or memo and decide which changes to keep.</li>
+              <li>The <a href="/documentation/text-to-lattice/writing-guide.html">writing guide</a> shows how to judge an edit in your own field, with examples ranging from legal clauses to fiction.</li>
               <li><a href={latticeReadingGuide.documentationUrl}>Engineering documentation</a> explains how the service chooses wording, checks meaning, and handles a submission.</li>
               <li><a href={latticeReadingGuide.evidenceUrl}>Evidence</a> pairs each claim with an example, code, or an observation from the live service.</li>
               {projectDocuments.map((doc) => <li key={doc.id}><a href={doc.htmlUrl}>{doc.label}</a></li>)}
