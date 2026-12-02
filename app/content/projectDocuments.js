@@ -104,19 +104,19 @@ export const latticeReadingGuide = {
   writerGuides: [
     {
       id: "writing-guide", title: "Revising a passage with Text to Lattice",
-      summary: "Decide what an edit must preserve, from a deadline in a legal clause to a character’s point of view. Apply the same questions to your own prose.",
+      summary: "Find an example by what your reader needs to do, from weighing evidence or following a rule to solving a problem or hearing a character’s voice.",
       htmlUrl: documentationRoot + "writing-guide.html",
       relatedReferences: ["lattice-concept-map.html", "lattice-skill-map.html", "text-to-lattice-service-blueprint.html"],
     },
     {
       id: "reviewing-a-revision", title: "Deciding whether to use a revision",
-      summary: "Compare a draft with your original and decide which edits to use.",
+      summary: "Check a suggested edit against its source and try it where your reader will use it, on the page, on screen or aloud.",
       htmlUrl: documentationRoot + "reviewing-a-revision.html",
       relatedReferences: ["lattice-skill-map.html", "text-to-lattice-service-blueprint.html", "evidence.html", "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md", "TEXT-TO-LATTICE-RELEASE-REGISTER.json", "LLAMA-USE-EVALUATION-CASES.json"],
     },
     {
       id: "writer-privacy", title: "Before you share a draft",
-      summary: "Find out who processes a submission and decide whether you can share the material.",
+      summary: "Check who can share a passage, who receives it and when an invented example can serve in place of someone else’s material.",
       htmlUrl: documentationRoot + "writer-privacy.html",
       relatedReferences: ["text-to-lattice-security-model.html", "text-to-lattice-service-blueprint.html"],
     },

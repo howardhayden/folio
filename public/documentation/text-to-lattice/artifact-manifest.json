@@ -9,7 +9,7 @@
     "builder": "scripts/docs/build-text-to-lattice-documentation.mjs",
     "builderSha256": "ebd13676bf9fd47b2a8169e738ee547f4cda096f869937c2294ad91bac0fd7ae",
     "readingGuideSource": "app/content/projectDocuments.js",
-    "readingGuideSourceSha256": "a5634bec616ac1e64975ef4be273e5c5191e5d1ca44bec3b1a9414a3bf35731d"
+    "readingGuideSourceSha256": "d1cc3bb9fb184581e2170cc16ef41290b26b5eb1b756c2911ac5e5b325efbb4d"
   },
   "publicRoot": "/documentation/text-to-lattice/",
   "artifactPairs": [
@@ -62,13 +62,13 @@
     },
     {
       "filename": "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-      "bytes": 35317,
-      "sha256": "fac9fa566193dd00fa88719a2b0d9ebb990b8f58b40f8684f2fe4ee124875919"
+      "bytes": 35313,
+      "sha256": "23590dafc0fb50715527c25ae17417e4a4b5a04d38a8b08eb4bb32cefe25fccb"
     },
     {
       "filename": "TEXT-TO-LATTICE-RELEASE-REGISTER.json",
-      "bytes": 4123667,
-      "sha256": "0b5e4b160a227703a4dd4c1857a5a7235fbd265ce1b610d355f8933d96aa4c04"
+      "bytes": 4123933,
+      "sha256": "97bc7b7657a7ca58aff10fb2cb576ac6b6341940e8c75c7bf83ba5a54c284280"
     }
   ],
   "artifacts": [
@@ -104,8 +104,8 @@
     },
     {
       "path": "public/documentation/text-to-lattice/index.html",
-      "bytes": 15627,
-      "sha256": "6fead669f26f9ddf4246fa416c5fe029ad58718ff09136009cac95b5afdfcb5a"
+      "bytes": 15720,
+      "sha256": "8c271ffb817c41fe90f3073fa47736da78af24095edbd0f7c55dee6662a2c14b"
     },
     {
       "path": "public/documentation/text-to-lattice/lattice-concept-map.html",
@@ -134,23 +134,23 @@
     },
     {
       "path": "public/documentation/text-to-lattice/reading-guide.json",
-      "bytes": 29884,
-      "sha256": "fb07486d441a713934d08363233b4d0b6fbd558290f4035cf7f115fb975664a8"
+      "bytes": 29977,
+      "sha256": "586cf96ca123c94dc9d0dbd90d5e2dbfa36e62eff3a5421e9a17eaec4795fc54"
     },
     {
       "path": "public/documentation/text-to-lattice/reviewing-a-revision.html",
-      "bytes": 5474,
-      "sha256": "5d0c4195b473f372bbf424f4a88e8a0ceaa3bdf20a28dd4060195078400b2157"
+      "bytes": 7581,
+      "sha256": "05c262e6d7c93c63d029fa659f7bcd18a20ed7ef78247bd93cfcbf97d7fb9564"
     },
     {
       "path": "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-      "bytes": 35317,
-      "sha256": "fac9fa566193dd00fa88719a2b0d9ebb990b8f58b40f8684f2fe4ee124875919"
+      "bytes": 35313,
+      "sha256": "23590dafc0fb50715527c25ae17417e4a4b5a04d38a8b08eb4bb32cefe25fccb"
     },
     {
       "path": "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
-      "bytes": 4123667,
-      "sha256": "0b5e4b160a227703a4dd4c1857a5a7235fbd265ce1b610d355f8933d96aa4c04"
+      "bytes": 4123933,
+      "sha256": "97bc7b7657a7ca58aff10fb2cb576ac6b6341940e8c75c7bf83ba5a54c284280"
     },
     {
       "path": "public/documentation/text-to-lattice/text-to-lattice-security-model.html",
@@ -179,13 +179,13 @@
     },
     {
       "path": "public/documentation/text-to-lattice/writer-privacy.html",
-      "bytes": 3917,
-      "sha256": "dec661ae7eb424d0c11d37e148388b4c4823d102ef542915cb626894c532d165"
+      "bytes": 4314,
+      "sha256": "51ea1eb6215e4f3496c689ad8b13fa318a7710c6c8b1da103407057e50364859"
     },
     {
       "path": "public/documentation/text-to-lattice/writing-guide.html",
-      "bytes": 5755,
-      "sha256": "eca1f493b9db5ddd0b5b65470652f37e7620347246197bd75f2f7e60c674b763"
+      "bytes": 8867,
+      "sha256": "0f7cc0c12b379fdb4af68eab90ba013c28436070b0593dd44faf9e8d00dc153d"
     }
   ],
   "note": "The manifest does not hash itself. Source and public Markdown pairs are byte-identical. A manifest proves bytes in this tree, not deployed identity."
