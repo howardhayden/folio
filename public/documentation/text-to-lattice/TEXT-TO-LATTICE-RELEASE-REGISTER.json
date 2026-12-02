@@ -2010,6 +2010,11 @@
       "path": "docs/release-evidence/text-to-lattice/dec02-legal-writing-source-digests.json",
       "bytes": 28255,
       "sha256": "70c4bf67256c511eda5cf547e1a501af4c5a3bc2b1cf3039565fd2393a389b8f"
+    },
+    "writingPurposeDocumentationSourceComparison": {
+      "path": "docs/release-evidence/text-to-lattice/dec02-writing-purpose-source-digests.json",
+      "bytes": 28255,
+      "sha256": "a27d9f8fe570cf3f6a38eab8c78df93e4b265d9c548b66ee6aedd683d7cf6895"
     }
   },
   "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
@@ -2040,7 +2045,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The completed one-off reset permits extra ordinary capacity with the 30/3 policy unchanged. Actual usage and rates determine charges. Intermittent upstream refusal and limited output fidelity remain accepted demonstrator risks. Privacy or admission failure requires withdrawal.",
-    "qualifiedSourceSetSha256": "4a6723f4eb0e19208fe3be7d94a26100e6baab171450daaa43706bf8760c2ae9"
+    "qualifiedSourceSetSha256": "1f67993b6672d9b5796b1723746f37f48f87a94aa7b4f6c50a3e0ce32fc64ed9"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -2055,7 +2060,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "fac9fa566193dd00fa88719a2b0d9ebb990b8f58b40f8684f2fe4ee124875919",
+    "qualificationDossierSha256": "23590dafc0fb50715527c25ae17417e4a4b5a04d38a8b08eb4bb32cefe25fccb",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -2128,7 +2133,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "4a6723f4eb0e19208fe3be7d94a26100e6baab171450daaa43706bf8760c2ae9",
+      "sha256": "1f67993b6672d9b5796b1723746f37f48f87a94aa7b4f6c50a3e0ce32fc64ed9",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -2136,16 +2141,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "production-evidence-legal-writing-maintenance-20261202",
+      "authorization": "production-evidence-writing-purpose-maintenance-20261202",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "4a6723f4eb0e19208fe3be7d94a26100e6baab171450daaa43706bf8760c2ae9",
+      "currentSourceSetSha256": "1f67993b6672d9b5796b1723746f37f48f87a94aa7b4f6c50a3e0ce32fc64ed9",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/dec02-legal-writing-source-digests.json",
+        "path": "docs/release-evidence/text-to-lattice/dec02-writing-purpose-source-digests.json",
         "bytes": 28255,
-        "sha256": "70c4bf67256c511eda5cf547e1a501af4c5a3bc2b1cf3039565fd2393a389b8f"
+        "sha256": "a27d9f8fe570cf3f6a38eab8c78df93e4b265d9c548b66ee6aedd683d7cf6895"
       }
     }
   },
