@@ -16,7 +16,7 @@ The site owner accepted the original browser evidence after a file-by-file compa
 
 ## Operating decision
 
-Release 939 preserved 24 of 24 details and completed two of three required edits in regular Firefox. One repeated instruction survived a paraphrase. The correction carries forward the reason once and checks the earlier instruction in context. [Firefox qualification record](https://github.com/howardhayden/folio/pull/325).
+Release 939 preserved all 24 details and completed two of three required edits. Release 942 withheld the next draft. The repair path now recognizes an unresolved paragraph edit and can correct it before independent review. [Regular Firefox qualification record](https://github.com/howardhayden/folio/pull/326).
 
 The editorial fit correction addresses three missed edits in a 696-word Firefox test. The standard Qwen route stopped accepting requests. The approved Parasail backup completed the short diagnostic with the same independent review. [Deployment and Firefox verification](https://github.com/howardhayden/folio/pull/324).
 
@@ -103,7 +103,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `c32abd42e597965b56c2b9eb4123403a55314a30fae4e498013c47ac8db9f838`
+**Qualified source-set SHA-256:** `960a1de83489133cb53993f2ef7b3cab5084ec492fe61463eaf0cb79acbe335b`
 
 **Artifact-set projection SHA-256:** `0e6767c605c1acde72b6b3513dc90e430723d8388b47169015a11e7b64403c00`
 
@@ -153,7 +153,7 @@ The earlier documentation publication moved dated provider wording into the rele
 
 The owner carried forward the original Safari and Brave observations for submission, privacy and result clearing. Separate regression tests cover long-job selection, the 32-, 48- and 64-call limits, and clearance-cookie handling in setup and admission. The workflow stages the candidate at zero percent, then switches traffic to it for the ordinary production check. The full passage in regular Firefox met the long-job acceptance criterion on release 850. Consecutive failures trigger restoration of the preceding live Worker. Only aggregate results are recorded. The résumé search update uses the existing browser and service evidence. Compared with Pages release 852, nine qualified files changed for résumé skills, search behavior, publication checks and tests. In that résumé search update, the converter and both Workers matched release 850 byte for byte.
 
-The current fingerprint is `c32abd42e597965b56c2b9eb4123403a55314a30fae4e498013c47ac8db9f838`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-consolidate-restatement-source-digests.json) covers all 267 paths. It lists 65 differences and contains file names and hashes.
+The current fingerprint is `960a1de83489133cb53993f2ef7b3cab5084ec492fe61463eaf0cb79acbe335b`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec01-editorial-fit-repair-source-digests.json) covers all 267 paths. It lists 65 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 

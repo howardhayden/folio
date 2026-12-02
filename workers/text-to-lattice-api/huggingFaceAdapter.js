@@ -44,7 +44,7 @@ import {
 import { isLatticeLongJobCallLimit, LATTICE_LONG_JOB_POLICY, LATTICE_PROVIDER_CALL_LIMIT } from "../../app/resume/lattice/remoteProtocol.js";
 import { rememberLatticeAnalysisRetentionDowngrade } from "../../app/resume/lattice/qualificationDiagnostics.js";
 import { rememberLatticeAnalysisPassageOrigins } from "../../app/resume/lattice/analysisProvenance.js";
-import { deterministicFindingRule, rememberRejectedResult, stageCorrectionRequestDiagnostic } from "../../app/resume/lattice/rejectionDiagnostics.js";
+import { deterministicFindingRule, LATTICE_LONG_DRAFT_REPAIR_RULES, rememberRejectedResult, stageCorrectionRequestDiagnostic } from "../../app/resume/lattice/rejectionDiagnostics.js";
 
 export { LATTICE_PROVIDER_CALL_LIMIT };
 
@@ -4270,7 +4270,7 @@ export function createHuggingFaceLatticeAdapter({
       if (providerCallLimit === LATTICE_LONG_JOB_POLICY.providerCallLimit && stageName === "repair"
         && request.verification === null && request.candidate?.passages?.length === request.batch.passages.length
         && request.deterministicFindings?.length && request.deterministicFindings.every(
-          finding => ["D10", "D13", "D14", "D47", "D48", "D49"].includes(deterministicFindingRule(finding))
+          finding => LATTICE_LONG_DRAFT_REPAIR_RULES.includes(deterministicFindingRule(finding))
             && ids.includes(finding.passageId))) {
         const affected = new Set(request.deterministicFindings.map(finding => finding.passageId));
         ids = ids.filter(id => affected.has(id));

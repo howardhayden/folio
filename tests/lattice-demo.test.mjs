@@ -3551,13 +3551,16 @@ test("a long sentence splits at a nearby coordination without separating a modif
   assert.ok(passages.every(p => p.wordCount <= 36));
 });
 
-test("long-job syntax repairs preserve neighboring drafts and still require the independent document check", async () => {
+test("long-job syntax and editorial repairs preserve neighboring drafts and still require the independent document check", async () => {
   const phrase = "separate envelopes hold the spare keys for each platform";
   const rest = Array.from({ length: 28 }, (_, i) => opaqueWords(20, "q" + i + "u"));
   for (const [original, broken, fixed, rule] of [
     ["The signal changed, so they were early.", "The signal changed, forcing they were early.", "They were early because the signal changed.", "D47"],
     ["We describe the oven in which we have baked.", "We describe the oven a stove not yet cleaned.", "We describe the oven we used for baking.", "D47"],
     [`At the desk, ${phrase}.`, `Behind the desk, ${phrase} ${phrase}.`, `At the desk, each platform has its spare keys in a separate envelope.`, "D48"],
+    ["Our decision, which we could reconsider if the pulley slipped, was to lower the basket.",
+      "Our plan, which we could revisit if the pulley slipped, was to lower the basket.",
+      "We decided to lower the basket. If the pulley slipped, we could reconsider.", "D49"],
   ]) {
     const plan = preflightLatticeInput([original, ...rest].join("\n\n"), { providerCallLimit: 32 });
     const first = plan.batches[0];
