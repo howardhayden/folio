@@ -107,6 +107,7 @@ import {
   rejectedErrorDiagnostic,
   rememberStageCorrectionRequest,
   deterministicFindingRule,
+  LATTICE_LONG_DRAFT_REPAIR_RULES,
 } from "./lattice/rejectionDiagnostics.js";
 
 export {
@@ -1833,8 +1834,9 @@ async function callNormalizedStage({
       if (repairLongDraft && attempt === 1 && attempts > 1) {
         const findings = deterministicBatchReview(request.batch, request.analysis, normalized);
         const rules = findings.map(deterministicFindingRule);
-        const correctable = rules.length && rules.every(rule => ["D10", "D13", "D14", "D47", "D48"].includes(rule));
-        const correctFirstDraft = stage !== "generation" || repairInitialCopies || rules.some(rule => ["D10", "D13", "D47", "D48"].includes(rule))
+        const correctable = rules.length && rules.every(rule => LATTICE_LONG_DRAFT_REPAIR_RULES.includes(rule));
+        // D14 alone follows the existing first-draft copy policy. Other eligible findings can use this correction immediately.
+        const correctFirstDraft = stage !== "generation" || repairInitialCopies || rules.some(rule => rule !== "D14")
           || findings.some(finding => request.sourceSpans?.some(group =>
             group.passageId === finding.passageId && shortLatticeDialogueFrame(group)));
         if (correctable && correctFirstDraft) {
