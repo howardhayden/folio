@@ -913,7 +913,7 @@ const sourceCarryCapture = Object.freeze({
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/dec02-writing-purpose-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/dec03-writing-kinds-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -921,12 +921,12 @@ const sourceCarryEditorialPage = Object.freeze({
   afterSha256: "35cb0ffbbbfe3371c09bb4623e9bddb5d529c6e62fc2458735d932f077d25d02",
 });
 const approvedPublicationFiles = Object.freeze({
-  ".github/workflows/pages.yml": { before: "c23120677b068f817ad2a1261e76db63bc3ac0013d2e7426d46d7cf0b52792fd", after: "b2b31714bf8776b7d9de7e1074384f2a702df30933a3cb6bcb712e903a6fcaeb" },
-  "app/content/projectDocuments.js": { before: "261c3150e2b68cc0c6944da91c29dca26544ec73126de52dbff195ed6a9c7251", after: "d1cc3bb9fb184581e2170cc16ef41290b26b5eb1b756c2911ac5e5b325efbb4d" },
-  "app/projects/[slug]/page.tsx": { before: "d9c197e75d35c3522104367272ab426f8c9bdec2253b7a619eecd2a47f4abf62", after: "4485e2cd784cff4682473dbebd8893a49c1c4096371b2e07d4360ca6d8bf18ad" },
+  ".github/workflows/pages.yml": { before: "c23120677b068f817ad2a1261e76db63bc3ac0013d2e7426d46d7cf0b52792fd", after: "4cc0c655ec45bf116b8ed257964e7dc56997729e6a4bb6ce5145073b205be344" },
+  "app/content/projectDocuments.js": { before: "261c3150e2b68cc0c6944da91c29dca26544ec73126de52dbff195ed6a9c7251", after: "afe19d510afc7d02c29ed21ab509dfa068efb36f9735a23a967441c5fac48e09" },
+  "app/projects/[slug]/page.tsx": { before: "d9c197e75d35c3522104367272ab426f8c9bdec2253b7a619eecd2a47f4abf62", after: "d1e523ebd2f3419dcb76111a9a9bde3719bd6839a0a2c2dbc30fedd2f2d1c32c" },
   "app/semantic/portfolio.js": { before: "7fcc144c8b57b75973b78ce43c9a407ac85d941d0ed8271c4e94b82c7195ffe6", after: "9027b89f2bdd166f076d784fab33d47d6e6933a6e38700f68d7cf8729c1c5fbf" },
-  "scripts/docs/build-text-to-lattice-documentation.mjs": { before: "69908da7315c7d07500b18196cfe76912d3c58560510aec7a3b3a1474f810afc", after: "ebd13676bf9fd47b2a8169e738ee547f4cda096f869937c2294ad91bac0fd7ae" },
-  "tests/lattice-deployment-workflow.test.mjs": { before: "3ff5d963b27488cac81ca7689636755ec9a6774dc8510387d688328fec541089", after: "5b6a11e971dbba42cc1ed82aa193625b4537383d94ff8556db15450097c0cf90" },
+  "scripts/docs/build-text-to-lattice-documentation.mjs": { before: "69908da7315c7d07500b18196cfe76912d3c58560510aec7a3b3a1474f810afc", after: "ca09271384d7a0b72affe6ecd300180d5f14a0f7b2b9d4277162909b0777150a" },
+  "tests/lattice-deployment-workflow.test.mjs": { before: "3ff5d963b27488cac81ca7689636755ec9a6774dc8510387d688328fec541089", after: "85b65faf343fdefa5fd723dd5d3e3560fb2b0c227ed1e57b1a6f664e29dd9e2e" },
   "app/resume/ProjectDescriptionDisclosure.tsx": { before: "5e75a6ab95b261ea2ff77c5012998f618126de1c59456acde2310b663b174e89", after: "cef3f61fa66e2ceeb91cb61f8d236751c9d6f2e4688062bb496741110541d832" },
   "app/resume/ResumeProjects.tsx": { before: "42b88aa9be93601a305f266f2948722f401dc17d712293fee6e6ea78bffa7db4", after: "dee11d6a81ef6e40167c9ec6b0b3f2b269e8bbce2ecea1b8e67a849a4e73a8a3" },
   "app/globals.css": { before: "c92afb6efeb29bdbb96462810cc458137e9ced07d89aab7023f07f701c55663f", after: "cefefec324c8ad824e125be7d465ce9ebbf3e645bc95e5a8754cb84de742f7b1" },
@@ -1005,7 +1005,7 @@ function approvedSourceCarry(register) {
   const carry = register?.authority?.browserEvidenceSourceCarry;
   const record = register?.authority?.browserEvidence;
   return carry?.format === "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    && carry.authorization === "production-evidence-writing-purpose-maintenance-20261202"
+    && carry.authorization === "production-evidence-writing-kinds-maintenance-20261203"
     && carry.capturedCommit === sourceCarryCapture.commit && record?.deployedCommit === carry.capturedCommit
     && carry.capturedSourceSetSha256 === sourceCarryCapture.source && record.qualifiedSourceSetSha256 === carry.capturedSourceSetSha256
     && carry.evidenceId === sourceCarryCapture.evidenceId && record.evidenceId === carry.evidenceId
@@ -1053,7 +1053,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
     ["format", "authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256", "proof"],
     "authority.browserEvidenceSourceCarry");
   if (carry.format !== "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    || carry.authorization !== "production-evidence-writing-purpose-maintenance-20261202"
+    || carry.authorization !== "production-evidence-writing-kinds-maintenance-20261203"
     || carry.capturedCommit !== sourceCarryCapture.commit || record.deployedCommit !== carry.capturedCommit
     || carry.capturedSourceSetSha256 !== sourceCarryCapture.source || record.qualifiedSourceSetSha256 !== carry.capturedSourceSetSha256
     || carry.evidenceId !== sourceCarryCapture.evidenceId || record.evidenceId !== carry.evidenceId

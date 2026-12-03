@@ -1795,7 +1795,14 @@ function indexHtml(data, releaseRegister) {
       : "The hosted API passed its release checks. The release register identifies the tested version, the remaining risks and the conditions for restoring the previous version.";
   const releaseEvidence = `<section class="panel"><p class="eyebrow">Release evidence</p><h2>Text to Lattice qualification</h2><p>${escapeHtml(releaseSummary)}</p><ul><li><a href="TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md">Release qualification</a></li><li><a href="TEXT-TO-LATTICE-RELEASE-REGISTER.json">Release decisions and evidence (JSON)</a></li><li><a href="LLAMA-USE-EVALUATION-CASES.json">Llama-use evaluation cases</a></li></ul></section>`;
   const writers = latticeReadingGuide.writerGuides.map((guide) => `<li>${writerLink(guide)}<p>${escapeHtml(guide.summary)}</p></li>`).join("");
-  const content = `<section class="panel" id="for-writers"><h2>For writers</h2><ul>${writers}</ul></section>
+  const writingKindLink = ({ href, label }) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
+  const writingKinds = latticeReadingGuide.writingKinds.map((kind) =>
+    `<li><strong>${writingKindLink(kind)}</strong><br>${kind.checks.map(writingKindLink).join(" · ")}</li>`
+  ).join("");
+  const content = `<section class="panel" id="for-writers"><h2>For writers</h2>
+  <p class="link-row"><a href="#by-kind">By kind of writing</a><a href="writing-guide.html#genre-examples">By reader task</a></p>
+  <ul>${writers}</ul><h3 id="by-kind">By kind of writing</h3>
+  <ul class="index-grid" aria-labelledby="by-kind">${writingKinds}</ul></section>
   <section id="for-engineers"><h2>For engineers</h2>${cards}</section>
   <section class="panel"><h2><a href="evidence.html">Evidence by claim</a></h2><p>Trace a claim to its source code, an automated test or a result observed in a browser. <a href="reading-guide.json">Download the linked reading guide (JSON)</a>.</p></section>
   ${releaseEvidence}

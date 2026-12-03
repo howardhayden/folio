@@ -94,7 +94,7 @@ const edgeArchitecture = {
 export const latticeApiOverview = "Text to Lattice starts with ordinary prose. Qwen identifies what the passage says and drafts a rewrite. Llama compares that draft with the source, while server code checks details such as quantities and protected quotations. A copied passage fails when a rewrite is required. Returning the original takes a separate decision that its wording already fits.";
 
 export const latticeReadingGuide = {
-  updated: PROJECT_DOCUMENTS_UPDATED,
+  updated: "2026-12-03",
   introduction: "Lattice evaluates proposed wording against a list of claims and relationships supplied by the application that uses it. Text to Lattice starts with ordinary prose. Its interface stays on GitHub Pages, while two Cloudflare edge Workers run on demand to enforce browser policy and decide when to call paid external models. This lets the portfolio operate without a dedicated API server.",
   projectUrl: "https://hah.dev/projects/lattice/",
   documentationUrl: documentationRoot + "index.html",
@@ -104,7 +104,7 @@ export const latticeReadingGuide = {
   writerGuides: [
     {
       id: "writing-guide", title: "Revising a passage with Text to Lattice",
-      summary: "Find an example by what your reader needs to do, from weighing evidence or following a rule to solving a problem or hearing a character’s voice.",
+      summary: "Find an example by the kind of writing you do or by what your reader needs to do.",
       htmlUrl: documentationRoot + "writing-guide.html",
       relatedReferences: ["lattice-concept-map.html", "lattice-skill-map.html", "text-to-lattice-service-blueprint.html"],
     },
@@ -120,6 +120,38 @@ export const latticeReadingGuide = {
       htmlUrl: documentationRoot + "writer-privacy.html",
       relatedReferences: ["text-to-lattice-security-model.html", "text-to-lattice-service-blueprint.html"],
     },
+  ],
+  writingKinds: [
+    { label: "Academic research and evaluation reports", href: "writing-guide.html#research-reports",
+      checks: [{ label: "Check who was counted", href: "reviewing-a-revision.html#check-quotations" }] },
+    { label: "Business memos and recommendations", href: "writing-guide.html#business-memos",
+      checks: [{ label: "Check whose view is endorsed", href: "reviewing-a-revision.html#check-stance" }] },
+    { label: "Captions and translation", href: "writing-guide.html#captions-and-translation",
+      checks: [{ label: "Check against the scene or source language", href: "reviewing-a-revision.html#check-medium" }] },
+    { label: "Correspondence and customer replies", href: "writing-guide.html#correspondence",
+      checks: [{ label: "Check who accepts responsibility", href: "reviewing-a-revision.html#check-stance" }] },
+    { label: "Fiction and memoir", href: "writing-guide.html#voice",
+      checks: [{ label: "Listen for the speaker’s voice", href: "reviewing-a-revision.html#check-voice" }] },
+    { label: "Grant proposals and fundraising", href: "writing-guide.html#grant-proposals",
+      checks: [{ label: "Check matching-gift terms", href: "reviewing-a-revision.html#matching-gifts" }] },
+    { label: "Journalism and oral history", href: "writing-guide.html#journalism",
+      checks: [{ label: "Check quotations and attribution", href: "reviewing-a-revision.html#check-quotations" },
+        { label: "Handle interview notes", href: "writer-privacy.html#entrusted-material" }] },
+    { label: "Legal briefs and contracts", href: "writing-guide.html#legal-writing",
+      checks: [{ label: "Distinguish an allegation from a finding", href: "reviewing-a-revision.html#legal-writing" },
+        { label: "Handle client material", href: "writer-privacy.html#legal-writing" }] },
+    { label: "Marketing and product descriptions", href: "writing-guide.html#marketing",
+      checks: [{ label: "Check offer conditions", href: "reviewing-a-revision.html#check-conditions" }] },
+    { label: "Opinion and advocacy", href: "writing-guide.html#opinion",
+      checks: [{ label: "Identify the writer’s position", href: "reviewing-a-revision.html#check-stance" }] },
+    { label: "Poetry, speeches and scripts", href: "writing-guide.html#performance",
+      checks: [{ label: "Read for pauses and repetition", href: "reviewing-a-revision.html#check-voice" }] },
+    { label: "Public notices and consent forms", href: "writing-guide.html#public-notices",
+      checks: [{ label: "Test the reader’s options", href: "reviewing-a-revision.html#check-conditions" }] },
+    { label: "Teaching materials and assessments", href: "writing-guide.html#learning",
+      checks: [{ label: "Try the prompt before reading the answer", href: "reviewing-a-revision.html#check-learning" }] },
+    { label: "Technical documentation and help text", href: "writing-guide.html#instructions",
+      checks: [{ label: "Match an instruction to the screen", href: "writing-guide.html#interface-copy" }] },
   ],
   subjects: [
     {
