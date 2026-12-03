@@ -709,6 +709,40 @@ test("Lattice reading paths resolve each subject and claim to visible documentat
   }
 });
 
+test("writers can enter by kind or reader task and reach the examples listed in the reading guide", async () => {
+  const catalog = JSON.parse(await readText(publicRoot, "reading-guide.json"));
+  const index = await readText(publicRoot, "index.html");
+  assert.deepEqual(catalog.writingKinds, latticeReadingGuide.writingKinds);
+  const pages = new Map();
+  for (const guide of catalog.writerGuides) {
+    const filename = new URL(guide.htmlUrl).pathname.split("/").at(-1);
+    const html = await readText(publicRoot, filename);
+    pages.set(filename, html);
+    assert.ok(html.includes('href="index.html#by-kind"'), filename);
+  }
+  assert.ok(index.includes('href="writing-guide.html#genre-examples"'));
+  assert.ok(index.includes('id="by-kind"'));
+  const examples = new Set();
+  for (const kind of catalog.writingKinds) {
+    assert.ok(!examples.has(kind.href), kind.label);
+    examples.add(kind.href);
+    assert.ok(kind.checks.length > 0, kind.label);
+    for (const { href, label } of [kind, ...kind.checks]) {
+      const [filename, anchor] = href.split("#");
+      assert.ok(anchor && pages.has(filename), href);
+      assert.equal(pages.get(filename).split(`id="${anchor}"`).length - 1, 1, href);
+      assert.ok(index.includes(`href="${href}">${label}</a>`), label);
+    }
+  }
+  for (const anchor of ["grant-proposals", "journalism", "legal-writing"]) {
+    assert.ok(examples.has(`writing-guide.html#${anchor}`), anchor);
+  }
+  const drafting = pages.get("writing-guide.html");
+  for (const task of ["evidence", "duties", "instructions", "decisions", "correspondence", "learning", "voice", "in-context"]) {
+    assert.ok(drafting.includes(`href="#${task}"`) && drafting.includes(`id="${task}"`), task);
+  }
+});
+
 test("the project and résumé explain the hosted service at their normal entry points", async () => {
   const project = await readText(rootUrl, "site/projects/lattice/index.html");
   const resume = await readText(rootUrl, "site/resume/index.html");
