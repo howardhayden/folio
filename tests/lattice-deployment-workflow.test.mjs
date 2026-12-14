@@ -2057,6 +2057,60 @@ test("active deployment selection binds the deploy JSONL before and after unchan
   assert.ok(!after.includes("--preceding-"), "no post-probe settling or provider retry");
 });
 
+test("December documentation recovery requires its exact active release and leaves Workers untouched", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
+  const base = "b1623cd5b06b24b8d7d4b9fc5a40ba6483d6be1f";
+  context.github.event.before = base;
+  context.github.event.head_commit.message = "Publish documentation [lattice-docs-dec14]";
+  const boundary = workflowJob(workflow, "publication-boundary");
+  const expression = boundary.match(/DOCS_DEC14: \$\{\{ (.+) \}\}/u)?.[1];
+  assert.ok(expression);
+  const selected = () => runInNewContext(expression, {
+    github: context.github,
+    contains: (text, marker) => text.includes(marker),
+  }, { timeout: 100 });
+  assert.equal(selected(), true);
+  assert.ok(boundary.includes("steps.editorial.outputs.selected == 'true' || steps.editorial.outputs.docs_dec14 == 'true'"));
+  const constraint = workflowStep(boundary, "Verify the December documentation recovery against its reviewed parent");
+  assert.ok(constraint.includes(base) && constraint.includes("dec14-docs-publication-source-digests.json"));
+  assert.ok(constraint.includes('git("rev-list", "--parents", "-1", "HEAD")'));
+  assert.ok(constraint.includes("!required.delete(path)") && constraint.includes("required.size * 2"));
+  assert.ok(boundary.includes("steps.editorial.outputs.long_prose_update == 'true' || steps.editorial.outputs.docs_dec14 == 'true'"));
+  const outputs = context.needs["publication-boundary"].outputs;
+  outputs.documentation_only = "true";
+  outputs.docs_dec14 = "true";
+  const deploy = workflowJob(workflow, "deploy");
+  const check = "Verify the existing service before publishing the December 14 documentation";
+  const smoke = workflowStep(deploy, check);
+  assert.ok(smoke.includes("if: needs.publication-boundary.outputs.docs_dec14 == 'true'"));
+  assert.ok(smoke.includes("run: node scripts/verify-text-to-lattice-api-production.mjs"));
+  assert.ok(smoke.includes('LATTICE_RETRY_MAINTENANCE_SMOKE: "false"'));
+  assert.ok(smoke.includes("LATTICE_CANARY_REQUEST_MODE: operative"));
+  assert.doesNotMatch(deploy, /continue-on-error|CLOUDFLARE_API_TOKEN|--prepare-release-smoke/u);
+  const steps = [check, "Retain the sanitized documentation service receipt",
+    "Require current main before deployment", "Deploy interactive Pages"].map((name) => deploy.indexOf(name));
+  assert.ok(steps.every((index, position) => index >= 0 && (!position || steps[position - 1] < index)));
+  assert.equal(workflowJobGuard(workflow, "deploy_text_to_lattice_services", context), false);
+  assert.equal(workflowJobGuard(workflow, "deploy", context), true);
+  assert.equal(workflowJobGuard(workflow, "deploy_held", context), false);
+  context.needs.build.result = "failure";
+  assert.equal(workflowJobGuard(workflow, "deploy", context), false);
+  context.needs["publication-boundary"].result = "failure";
+  outputs.long_prose_update = "true";
+  context.needs.deploy_text_to_lattice_services.outputs = { incumbent_version: "original", candidate_version: "candidate" };
+  assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), false);
+  assert.equal(workflowJobGuard(workflow, "restore_long_prose_incumbent", context), false);
+  context.github.event.before = "another parent";
+  assert.equal(selected(), false);
+  assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), true);
+  assert.equal(workflowJobGuard(workflow, "restore_long_prose_incumbent", context), true);
+  context.github.event.before = base;
+  context.github.event.head_commit.message = "ordinary release";
+  assert.equal(selected(), false);
+  assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), true);
+});
+
 test("the reviewed Chromebook diagram publication builds Pages without starting a service or held rollback", async () => {
   const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });

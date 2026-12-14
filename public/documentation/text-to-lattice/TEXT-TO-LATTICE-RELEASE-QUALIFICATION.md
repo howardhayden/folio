@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `b8b88bccaf56a2864f93a1b79dd74682ae013e0bc5a21c2b95ac7882f2944ca6`
+**Qualified source-set SHA-256:** `3aa9bdffd83b08801b7dcc76314e925009c85afc428496579a49839c93d781f4`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -74,7 +74,7 @@ Under the same origin-wide browser Web Lock, a bodyless same-origin `POST /api/l
 
 The December 14 review aligns the guides, engineering references, release records and links. The converter logic and both Worker implementations match release 953. The original browser traces support unchanged consent, submission and result clearing. Later Firefox comparisons cover editing behavior. The protected release workflow checks the deployed service before publishing. Prior versions and their individual decisions remain in the archive.
 
-The current fingerprint is `b8b88bccaf56a2864f93a1b79dd74682ae013e0bc5a21c2b95ac7882f2944ca6`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-source-digests.json) covers all 267 paths. It lists 68 differences and contains file names and hashes.
+The current fingerprint is `3aa9bdffd83b08801b7dcc76314e925009c85afc428496579a49839c93d781f4`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-publication-source-digests.json) covers all 267 paths. It lists 68 differences and contains file names and hashes.
 
 ### Captured identity and five immutable files
 
