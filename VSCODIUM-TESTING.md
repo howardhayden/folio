@@ -79,40 +79,28 @@ Open the URL Vite prints, normally `http://127.0.0.1:5173/`.
 
 ### Text to Lattice modal continuity
 
-1. Open `/resume/`, choose **Use Text to Lattice**, and enter disposable test
-   prose.
-2. Close and reopen the modal before submitting. The same input and current
-   process/result state should remain.
-3. During availability checking, model setup, conversion, clarification, or a
-   completed result, closing the modal is visibility-only. Reopening must show
-   the same input, request, post-request process, clarification, error, or
-   result. Only **Cancel** and **Start over** tear down that state.
-4. A capability failure should expose **Check again**. A stalled worker should
-   end with a visible error rather than a permanently full preparation bar.
-5. Confirm the modal owns an opaque white viewport at every scroll position;
-   no blurred Resume heading, Search label, or card text may bleed through.
-6. Confirm **Source text** uses the same borderless, faint lower-edge treatment
-   as Resume Search, scaled to the existing large textarea rather than styled
-   as a separate input family.
+1. Open `/resume/#text-to-lattice`. Check that **Source text** starts at one
+   line, takes focus by click or keyboard and can expand vertically. Use only
+   disposable, non-sensitive prose. Keep the confirmation unchecked.
+2. Check the count at 700 and 701 words. At 701, confirm the form reports
+   the limit and blocks processing without trimming the text. Return to a
+   short input. Confirm that editing clears any earlier confirmation.
+3. Switch between **Use the API**, **Service diagram** and **Network map**.
+   Close with Escape, then reopen from **Use Text to Lattice**. The source
+   should remain on the same page. Check keyboard focus, scrolling, the
+   opaque background and both disclosures at desktop and narrow widths.
+4. Confirm that no API request occurs during these checks. Reload, reopen
+   the dialog and verify that the input and result are empty.
 
-The complete Text to Lattice transaction intentionally depends on the deployed
-same-origin lease route, isolated verification origin, browser WebGPU support,
-and multi-gigabyte model downloads. A standalone Vite server has no production
-lease service. It now stops before making a nonexistent local lease request and
-explains that conversion requires the deployed `https://hah.dev` origin, so use
-it for interface/state testing; verify a terminal model result only after
-deploying this exact candidate through the repository's protected workflow. The
-first production lease response is a closed, versioned HTTP 200 challenge, not
-a lease grant: it establishes the signed visitor state and requests attestation
-before the retried request can receive a lease. A legacy HTTP 428 challenge is
-retained only for compatibility while Worker and Pages deployments overlap or
-roll back; the current client advertises and strictly validates the typed HTTP
-200 envelope.
+### Hosted behavior
 
-## Production evidence still required
+Local Vite serves the interface. The deployed site uses a Cloudflare Worker
+at `/api/lattice`. Use the [release qualification](docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md)
+to identify which live checks a change requires.
 
-After deployment, retain one supported-browser run that reaches a non-error
-terminal result, the 200 lease acquisition and 204 release, and a sanitized
-two-origin privacy trace. Also verify that no Cloudflare Web Analytics beacon is
-injected on either document origin. Do not weaken the Content Security Policy to
-permit the beacon.
+For an authorized hosted check, confirm that one content-free setup request
+precedes the single request carrying text. Compare the announced phase with
+the service diagram. Closing the dialog preserves the request. **Cancel**
+stops waiting, and **Start over** clears a completed result. Verify result
+focus and clearing on reload. Keep passages, outputs, cookies and raw
+network traces out of GitHub.

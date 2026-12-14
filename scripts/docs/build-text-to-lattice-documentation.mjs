@@ -10,6 +10,11 @@ import {
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  LATTICE_EDGE_EXTERNAL_CALL_LIMIT,
+  LATTICE_LONG_JOB_POLICY,
+  LATTICE_PROVIDER_CALL_LIMIT,
+} from "../../app/resume/lattice/remoteProtocol.js";
 import { latticeReadingGuide, projectDocuments } from "../../app/content/projectDocuments.js";
 import { verifyReleaseStatusState, verifyServicePhaseTransport, verifyCoreWeaveReviewSelection, verifyParasailGenerationSelection, verifyVeniceGenerationSelection, verifyStandardGenerationResumption } from "../verify-text-to-lattice-release.mjs";
 
@@ -281,6 +286,9 @@ function validateAtlas(data) {
   if (data?.format !== "TEXT_TO_LATTICE_DOCUMENTATION_ATLAS") fail("format is unsupported.");
   if (data?.schemaVersion !== 1) fail("schemaVersion must be 1.");
   requireString(data.revision, "revision");
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(data.documentationUpdated) || data.documentationUpdated < data.revision) {
+    fail("documentationUpdated must identify the documentation date independently of the release qualification revision.");
+  }
   requireString(data.title, "title");
   if (data.authority?.canonicalSource !== "docs/text-to-lattice/LATTICE-DOCUMENTATION-ATLAS.json") {
     fail("authority.canonicalSource does not name the stable register path.");
@@ -294,6 +302,7 @@ function validateAtlas(data) {
   if (data.historicalBoundary?.status !== "inactive"
     || !/WebLLM/iu.test(data.historicalBoundary?.supersededArchitecture ?? "")
     || !/same-origin \/api\/lattice[\s\S]*bodyless visitor-session setup[\s\S]*exactly one content-bearing POST/iu.test(data.historicalBoundary?.currentArchitecture ?? "")
+    || !/Hugging Face.*OpenRouter.*Parasail.*Qwen.*CoreWeave.*Llama/iu.test(data.historicalBoundary?.currentArchitecture ?? "")
     || !/do not satisfy the current remote-service release gates/iu.test(data.historicalBoundary?.evidencePolicy ?? "")) {
     fail("historicalBoundary must keep the WebLLM, Turnstile, and lease architecture explicit, inactive, and non-authorizing beside the current remote capability.");
   }
@@ -333,6 +342,9 @@ function validateAtlas(data) {
         url = new URL(source.url);
       } catch {
         fail(`source ${source.id} URL is invalid.`);
+      }
+      if (isRestrictedSource(source) !== (source.access === "restricted")) {
+        fail(`source ${source.id} must identify owner-only citations consistently in the atlas and reading views.`);
       }
       if (url.protocol !== "https:" || url.username || url.password) {
         fail(`source ${source.id} must use credential-free HTTPS.`);
@@ -633,6 +645,11 @@ function validateReleaseGateProjection(data, releaseRegister) {
     || activeCapability?.admission?.usesIpAddress !== false
     || activeCapability?.admission?.usesBrowserFingerprint !== false
     || activeCapability?.admission?.storesSubmittedContentOrResult !== false
+    || activeProvider?.defaultCallLimit !== LATTICE_PROVIDER_CALL_LIMIT
+    || activeProvider?.longJobPolicy?.minimumWords !== LATTICE_LONG_JOB_POLICY.minimumWords
+    || activeProvider?.longJobPolicy?.minimumBatches !== LATTICE_LONG_JOB_POLICY.minimumBatches
+    || activeProvider?.longJobPolicy?.providerCallLimit !== LATTICE_LONG_JOB_POLICY.providerCallLimit
+    || activeCapability?.admission?.deployedEdgeExternalCallsPerRequest !== LATTICE_EDGE_EXTERNAL_CALL_LIMIT
     || activeCapability?.admission?.maximumProviderCallsPerAdmittedRequest !== 64
     || activeCapability?.admission?.maximumProviderCallsFromAdmittedRequestsPerUtcDay !== 1_920
     || activeProvider?.endpoint !== "https://router.huggingface.co/v1/chat/completions"
@@ -789,7 +806,7 @@ function humanLabel(value) {
 
 function lifecycleGateNarrative(productionLifecycleGate) {
   if (productionLifecycleGate.status === "satisfied-in-production") {
-    return "GATE-06 records what Safari and Brave sent and displayed during the live test. After consent, each browser sent an empty setup request to hah.dev. An HTTP 204 response let it send the passage once to the same address. A Web Lock serialized those steps across tabs on that site. Both browsers received results through the named providers. This structured browser evidence describes application behavior. Hugging Face, OpenRouter, Parasail and CoreWeave apply their own processing policies. A change to routing, consent, session cookies, locking, models, response handling, caching, storage, progress reporting or result clearing reopens this check and triggers a return to documentation-only publication.";
+    return "GATE-06 records what Safari and Brave sent and displayed during the live test in run 729. After deliberate submission, each browser sent a bodyless same-origin POST /api/lattice. An HTTP 204 allowed one request containing the text under the same Web Lock. Both browsers displayed a result and cleared it on reload. The release register identifies which behavior this structured browser evidence still covers and which changes required separate service checks. A failure that invalidates the browser evidence reopens this check and triggers a return to documentation-only publication.";
   }
   if (productionLifecycleGate.status === "post-deployment-verification") {
     return "The interactive client is deployed only for immediate canonical-browser qualification and is not qualified. GATE-02 and GATE-03 carry current production evidence; GATE-06 remains in post-deployment verification until the required structured browser evidence passes. Any failed, incomplete, or delayed qualification requires immediate rollback to the held documentation-only artifact.";
@@ -801,9 +818,18 @@ function sourceMapFor(data) {
   return new Map(data.sources.map((source) => [source.id, source]));
 }
 
+function isRestrictedSource(source) {
+  return source.url === "https://github.com/howardhayden/lattice" || source.url?.startsWith("https://github.com/howardhayden/lattice/");
+}
+
 function reviewedSourceUrl(source) {
-  if (source.url === "https://github.com/howardhayden/lattice" || source.url?.startsWith("https://github.com/howardhayden/lattice/")) return null;
-  return source.url ?? "https://github.com/howardhayden/folio/blob/784cc7c62f20a073986bae09a174ca688fb6608f/" + source.path;
+  if (isRestrictedSource(source)) return null;
+  if (source.url) return source.url;
+  // Pin implementation evidence. Follow the published edition for the living documentation.
+  const revision = source.path.startsWith("docs/") || source.path.startsWith("app/content/") || source.path === "app/resume/projects.js"
+    ? "main"
+    : "5fcba24d67b98ac33e9697ea17336f51f7d52923";
+  return `https://github.com/howardhayden/folio/blob/${revision}/${source.path}`;
 }
 
 function markdownSourceRegister(data) {
@@ -824,6 +850,7 @@ function markdownFrontmatter(data, title) {
     "---",
     `title: ${title}`,
     `revision: ${data.revision}`,
+    `documentationUpdated: ${data.documentationUpdated}`,
     `authority: ${data.authority.canonicalSource}`,
     `generator: ${data.authority.builder}`,
     "---",
@@ -1135,6 +1162,7 @@ function htmlPage(data, { title, description, current, content, interactive = tr
 <meta name="description" content="${escapeHtml(document?.answer ?? description)}">
 <meta name="theme-color" content="#ffffff">
 <meta name="generator" content="${escapeHtml(data.authority.builder)}">
+<meta name="dcterms.modified" content="${escapeHtml(data.documentationUpdated)}">
 <link rel="canonical" href="${publicBaseUrl}${htmlFilename}">
 <link rel="alternate" type="application/json" href="${latticeReadingGuide.jsonUrl}">
 ${alternate}<title>${escapeHtml(title)} · Lattice documentation</title>
@@ -1483,9 +1511,10 @@ function skillHtml(data) {
 }
 
 const requestPathNotes = [
-  "Once the writer confirms, the browser sends an empty, same-origin POST /api/lattice to set up a session. An HTTP 204 response allows one content request. A Web Lock keeps other tabs on hah.dev from starting a submission at the same time.",
-  "Setup consumes no quota and sends nothing to a model. If the browser cannot complete setup, it keeps the draft on the device. If it sends the draft without a valid session cookie, the Worker returns HTTP 428 before admission or any provider call.",
-  "The Worker keeps HF_TOKEN on the server. Hugging Face routes through OpenRouter to Parasail for Qwen generation and to CoreWeave for Llama review. There is no automatic retry of a submission and no alternate provider or model fallback. Each provider applies its own processing policies.",
+  "Choosing Process with external service starts a bodyless same-origin POST /api/lattice. An HTTP 204 response allows one text request. A Web Lock serializes this sequence across tabs on hah.dev.",
+  "Setup uses no quota and sends nothing to a model. On the text request, a missing session cookie returns HTTP 428. An invalid signature or unexpected cookie returns HTTP 403. Both failures stop before admission and provider calls. The Worker ignores a valid Cloudflare clearance cookie.",
+  `Standard jobs allow ${LATTICE_PROVIDER_CALL_LIMIT} model calls. When the initial plan has at least ${LATTICE_LONG_JOB_POLICY.minimumWords} words and ${LATTICE_LONG_JOB_POLICY.minimumBatches} batches, the current client qualifies for ${LATTICE_LONG_JOB_POLICY.providerCallLimit} calls at the application level. The deployment limits outbound model calls to ${LATTICE_EDGE_EXTERNAL_CALL_LIMIT} per job. Review and repair share that budget.`,
+  "The Worker keeps HF_TOKEN on the server. The current form names the processing route and sends a matching notice with the text. Hugging Face routes through OpenRouter to Parasail for Qwen generation and CoreWeave for Llama review. An older tab keeps its disclosed route. There is no automatic retry of a submission and no alternate provider or model fallback.",
   "The browser receives phase names on the same request. It displays a result only after it receives a valid final message and the stream ends. The stream allows 128 phase messages and one final message in 262,144 UTF-8 bytes, with 512 bytes reserved for an error. JSON callers can request the standard response.",
   "Cancellation and the request deadline apply through the end of the stream. The browser reports the current phase without polling. hah.dev does not store draft text or revisions in application logs, analytics, queues or a content cache.",
 ];
@@ -1549,7 +1578,7 @@ function blueprintMarkdown(data) {
     "",
     ...requestPathNotes.flatMap((note) => [note, ""]),
     "",
-    "Repository tests support the as-built rows. They do not establish that the remote API, encrypted secret binding, provider behavior, response policy, application nonretention boundary, or canonical-browser lifecycle is deployed or observed in production.",
+    `See the [release register](${publicBaseUrl}${providerHistoryFile}) for the deployment checks, live browser observations and scope of the editorial review.`,
     "",
     ...markdownSourceRegister(data),
     ...markdownTerms(),
@@ -1606,7 +1635,7 @@ function blueprintHtml(data) {
   });
 }
 
-const gateArchiveGuide = "Current active evidence records what was tested for the hosted service. Historical inactive evidence describes earlier implementations. To inspect a decision, open the gates array in the release register and find the ID shown below. Each record includes the original requirement, dated observations and conditions for rollback.";
+const gateArchiveGuide = "Current active evidence records what was tested for the hosted service. Historical inactive evidence describes earlier implementations. To inspect a decision, open the gates array in the release register and find the ID shown below. Each record identifies its requirement, evidence, follow-up and any conditions for rollback.";
 
 function securityMarkdown(data) {
   const security = data.securityModel;

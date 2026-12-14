@@ -20,7 +20,7 @@ import {
 import {
   LOCAL_LATTICE_MODEL as HISTORICAL_LOCAL_LATTICE_MODEL,
 } from "../app/resume/lattice/modelContract.js";
-import { LATTICE_LONG_JOB_POLICY, LATTICE_PROVIDER_CALL_LIMIT } from "../app/resume/lattice/remoteProtocol.js";
+import { LATTICE_EDGE_EXTERNAL_CALL_LIMIT, LATTICE_LONG_JOB_POLICY, LATTICE_PROVIDER_CALL_LIMIT } from "../app/resume/lattice/remoteProtocol.js";
 import {
   HUGGING_FACE_CHAT_COMPLETIONS_URL,
   LATTICE_REMOTE_MODELS,
@@ -1055,9 +1055,12 @@ test("project and Text to Lattice implementation provenance stays source-aligned
   assert.deepEqual(textToLatticeContract.implementation.verifier, expectedVerifier);
   assert.deepEqual(textToLatticeContract.implementation.runtime, expectedRuntime);
   const publishedLimits = textToLatticeContract.securityAndPrivacy.inputHardening.limits;
-  assert.ok(publishedLimits.includes(
-    `${LATTICE_PROVIDER_CALL_LIMIT} provider calls per request, or ${LATTICE_LONG_JOB_POLICY.providerCallLimit} when the server plans at least ${LATTICE_LONG_JOB_POLICY.minimumBatches} work groups for ${LATTICE_LONG_JOB_POLICY.minimumWords} or more words`,
-  ));
+  const callBudget = publishedLimits.find((limit) => limit.includes("logical provider calls"));
+  for (const statement of [
+    `Standard jobs allow up to ${LATTICE_PROVIDER_CALL_LIMIT} logical provider calls`,
+    `at least ${LATTICE_LONG_JOB_POLICY.minimumWords} words and ${LATTICE_LONG_JOB_POLICY.minimumBatches} planned groups allows up to ${LATTICE_LONG_JOB_POLICY.providerCallLimit} at the application level`,
+    `at most ${LATTICE_EDGE_EXTERNAL_CALL_LIMIT} outbound provider calls per job`,
+  ]) assert.ok(callBudget?.includes(statement), statement);
   assert.equal(
     publishedLimits.some((limit) => /512 protocol-level model completions/iu.test(limit)),
     false,
@@ -1241,7 +1244,7 @@ test("the published Firefox release result agrees with the visible project page"
 });
 
 test("Text to Lattice dates agree across published surfaces without refreshing unrelated projects", async () => {
-  assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-12-02");
+  assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-12-14");
   assert.equal(textToLatticeContract.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   assert.equal(projects.find(({ id }) => id === "lattice")?.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   const [contractHtml, projectHtml, manifestText, resumeText, graphText, projectMarkdown, sitemap] = await Promise.all([
@@ -1253,8 +1256,8 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
     readFile(staticFileUrl("content/projects/lattice.md"), "utf8"),
     readFile(staticFileUrl("sitemap.xml"), "utf8"),
   ]);
-  assert.match(authoredDocument(contractHtml), /<time datetime="2026-12-02">2026-12-02<\/time>/iu);
-  assert.match(decodedText(projectHtml), /Last updated 2026-12-02/u);
+  assert.match(authoredDocument(contractHtml), /<time datetime="2026-12-14">2026-12-14<\/time>/iu);
+  assert.match(decodedText(projectHtml), /Last updated 2026-12-14/u);
   for (const html of [contractHtml, projectHtml]) {
     assert.ok(authoredDocument(html).includes("/documentation/text-to-lattice/writing-guide.html"));
   }

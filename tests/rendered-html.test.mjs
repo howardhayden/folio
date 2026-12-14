@@ -1455,13 +1455,15 @@ test("renders current projects and terminal resource manifests without documenta
   );
   assert.match(
     html,
-    /It separates meaning from expression by decomposing content into semantic atoms that candidate prose must preserve, then evaluates outputs/,
+    /Lattice checks proposed wording against facts, obligations and relationships supplied by an application\./u,
   );
   assert.match(
     html,
-    /href="https:\/\/github\.com\/howardhayden\/lattice"[^>]*target="_blank"[^>]*rel="noopener noreferrer"[^>]*aria-label="Source Repository, opens in a new tab"/,
+    /The Text to Lattice API starts with a writer’s prose\. One Cloudflare Worker restricts where the browser can send text\./u,
   );
+  assert.doesNotMatch(html, /href="https:\/\/github\.com\/howardhayden\/lattice[\/"]/u);
   for (const [label, filename] of [
+    ["Writing and engineering guides", "index.html"],
     ["Concept and Ecosystem Map", "lattice-concept-map.html"],
     ["System Skill Map", "lattice-skill-map.html"],
     ["Service Blueprint", "text-to-lattice-service-blueprint.html"],

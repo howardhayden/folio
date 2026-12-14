@@ -1085,7 +1085,7 @@ test("one-release source carry independently binds the unchanged original proof 
 test("one-release source carry pins the approved editorial page even when changed bytes are repinned", async () => {
   const pagePath = "app/projects/lattice/text-to-lattice/page.tsx";
   const beforeSha256 = "1c64e9eb0fad6de81fecd8702d4adc2a6167fbd68a98246d9b385f58002518c8";
-  const afterSha256 = "35cb0ffbbbfe3371c09bb4623e9bddb5d529c6e62fc2458735d932f077d25d02";
+  const afterSha256 = "820307020402f97cf5cf04cf03975b420fd1263e0a562c54ffc1af3c5bf2f74b";
   const accepted = await sourceCarryFixture();
   const acceptedProof = JSON.parse(accepted.proofBytes);
   const pageException = acceptedProof.exceptions.find(({ path }) => path === pagePath);
@@ -1296,6 +1296,23 @@ test("changed DeepInfra governance preserves exact OVH history and reopens produ
   assert.doesNotThrow(() => verifyLifecycleGateContract(gates("GATE-02"), gates("GATE-03"), gates("GATE-06"), phase.releasePhase));
 });
 
+test("the current release separates visitor policy from superseded gate wording", async () => {
+  const register = await releaseRegister();
+  const policy = register.operationalAssessment.operatingEnvelope;
+  const { admission, provider, providerRetentionBoundary } = register.artifactSet.activeCapability;
+  assert.equal(policy.qualifyingLong.applicationCalls, admission.maximumProviderCallsPerAdmittedRequest);
+  assert.equal(policy.qualifyingLong.deployedOutboundCalls, admission.deployedEdgeExternalCallsPerRequest);
+  assert.match(provider.generatorModel, /:parasail$/u);
+  assert.match(providerRetentionBoundary, /Parasail and CoreWeave/u);
+  assert.doesNotMatch(providerRetentionBoundary, /Previous .* disclosure/u);
+  const archive = register.evidenceAppendix.gateHistory953;
+  assert.deepEqual(archive.map(({ id }) => id), register.gates.map(({ id }) => id));
+  for (const gate of register.gates) {
+    assert.doesNotMatch([gate.requirement, gate.activeCurrentEvidence, gate.followUp].join(" "),
+      /Previous .* follows verbatim|Keep the public client held|DeepInfra-qualified Qwen/u);
+  }
+});
+
 test("CoreWeave governance preserves authenticated DeepInfra history and current phase", async () => {
   const register = await releaseRegister();
   assert.doesNotThrow(() => verifyHistoricalDeepInfraProviderEvidence(register));
@@ -1314,7 +1331,7 @@ test("CoreWeave governance preserves authenticated DeepInfra history and current
   changed.priorDeepInfraReviewRolesBeforeCoreWeaveMigration.provider.verifierModel += " altered";
   assert.throws(() => verifyHistoricalDeepInfraProviderEvidence(changed), /authenticated pre-CoreWeave/u);
   const evidence = structuredClone(register);
-  evidence.gates.find(({ id }) => id === "GATE-02").activeEvidence[0] += " altered";
+  evidence.evidenceAppendix.gateHistory953.find(({ id }) => id === "GATE-02").activeEvidence[0] += " altered";
   assert.throws(() => verifyHistoricalDeepInfraProviderEvidence(evidence), /historical DeepInfra active evidence/u);
   const missing = structuredClone(register);
   delete missing.priorDeepInfraReviewRolesBeforeCoreWeaveMigration;
@@ -1501,7 +1518,7 @@ test("manual Parasail generation preserves standard history and forbids request-
   history.priorStandardGenerationBeforeParasailBackup.provider.generatorModel += " changed";
   assert.throws(() => verifyParasailGenerationSelection(history), /historical standard-generation/u);
   const gateHistory = structuredClone(register);
-  gateHistory.gates.find(({ id }) => id === "GATE-02").requirement += " changed";
+  gateHistory.evidenceAppendix.gateHistory953.find(({ id }) => id === "GATE-02").requirement += " changed";
   assert.throws(() => verifyParasailGenerationSelection(gateHistory), /gate history/u);
 });
 
@@ -1537,11 +1554,11 @@ test("manual Venice third backup authenticates its decision and the preserved Pa
     assert.throws(() => verifyVeniceGenerationSelection(changed), /historical Parasail selection/u);
   }
   const gateHistory = structuredClone(register);
-  gateHistory.gates.find(({ id }) => id === "GATE-02").requirement += " changed";
+  gateHistory.evidenceAppendix.gateHistory953.find(({ id }) => id === "GATE-02").requirement += " changed";
   assert.throws(() => verifyVeniceGenerationSelection(gateHistory), /Parasail gate history/u);
 });
 
-test("the restored standard generator must match the active Worker and both CoreWeave review roles", async () => {
+test("the historical standard generator and current manual selection must retain both CoreWeave review roles", async () => {
   const register = JSON.parse(await readFile(registerPath, "utf8"));
   assert.doesNotThrow(() => verifyStandardGenerationResumption(register));
   for (const modify of [

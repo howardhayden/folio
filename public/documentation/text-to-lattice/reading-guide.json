@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-03",
+  "updated": "2026-12-14",
   "introduction": "Lattice evaluates proposed wording against a list of claims and relationships supplied by the application that uses it. Text to Lattice starts with ordinary prose. Its interface stays on GitHub Pages, while two Cloudflare edge Workers run on demand to enforce browser policy and decide when to call paid external models. This lets the portfolio operate without a dedicated API server.",
   "projectUrl": "https://hah.dev/projects/lattice/",
   "documentationUrl": "https://hah.dev/documentation/text-to-lattice/index.html",
@@ -316,11 +316,11 @@
         },
         {
           "label": "Response headers and their four document paths",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/workers/text-to-lattice-response-policy/worker.js#L1-L35"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-response-policy/worker.js#L1-L35"
         },
         {
           "label": "Same-origin connection policy test",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/tests/lattice-network-governance.test.mjs#L226-L235"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/tests/lattice-network-governance.test.mjs#L226-L235"
         },
         {
           "label": "Observed browser requests (JSON)",
@@ -332,7 +332,7 @@
       "id": "service-path",
       "subject": "text-to-lattice-api",
       "title": "Separate drafting from acceptance",
-      "observation": "Qwen analyzes the source and proposes wording. Server code checks protected details such as quantities, URLs and quoted dialogue. Llama compares the passage and candidate for changes in meaning. For ordinary prose, the service can also regroup complete sentences across paragraphs. Llama compares the proposed reading order with the original and the checked draft. The reader sees the new order only when it preserves meaning and better serves the document’s purpose.",
+      "observation": "Qwen analyzes the source and proposes wording. Server code checks protected details such as quantities, URLs and quoted dialogue. Llama compares the passage and candidate for changes in meaning. For ordinary prose, the service can also regroup complete sentences across paragraphs. Llama compares the proposed reading order with the original and the checked draft. The service adopts the new order only if the reviewer judges that it preserves meaning and better serves the document’s purpose.",
       "kind": "implementation",
       "sources": [
         {
@@ -341,15 +341,15 @@
         },
         {
           "label": "Final result and response-size checks",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/workers/text-to-lattice-api/worker.js#L1115-L1128"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-api/worker.js#L1182-L1195"
         },
         {
           "label": "Checks on protected details",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/app/resume/lattice/validators.js#L661-L845"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/app/resume/lattice/validators.js#L1101-L1419"
         },
         {
           "label": "Document certification decision",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/app/resume/latticeDemo.js#L2454-L2482"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/app/resume/latticeDemo.js#L2691-L2717"
         },
         {
           "label": "Service blueprint, review and classification",
@@ -366,19 +366,19 @@
       "sources": [
         {
           "label": "Four result states and their conditions",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/app/resume/latticeDemo.js#L3251-L3288"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/app/resume/latticeDemo.js#L3686-L3730"
         },
         {
           "label": "Rechecking a revised candidate",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/app/resume/latticeDemo.js#L4036-L4073"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/app/resume/latticeDemo.js#L4862-L4904"
         },
         {
           "label": "Copied repair and real repair compared in tests",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/tests/lattice-api-worker.test.mjs#L9870-L9886"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/tests/lattice-api-worker.test.mjs#L12193-L12209"
         },
         {
           "label": "Retained-original certification test",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/tests/lattice-demo.test.mjs#L2887-L2940"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/tests/lattice-demo.test.mjs#L4466-L4519"
         }
       ]
     },
@@ -391,15 +391,15 @@
       "sources": [
         {
           "label": "Worker phase and terminal records",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/workers/text-to-lattice-api/worker.js#L1174-L1247"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-api/worker.js#L1245-L1331"
         },
         {
           "label": "Client completion check",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/app/resume/lattice/remoteRequest.js#L451-L502"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/app/resume/lattice/remoteRequest.js#L454-L505"
         },
         {
           "label": "Streaming success, error and cancellation tests",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/tests/lattice-service-telemetry-worker.test.mjs"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/tests/lattice-service-telemetry-worker.test.mjs"
         }
       ]
     },
@@ -419,20 +419,28 @@
           "url": "https://hah.dev/projects/lattice/text-to-lattice/"
         },
         {
+          "label": "How the initial plan sets the call and time budgets",
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-api/worker.js#L1044-L1065"
+        },
+        {
+          "label": "Effective limit on outbound calls",
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-api/worker.js#L1119-L1124"
+        },
+        {
           "label": "How every edge request reaches the same quota object",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/workers/text-to-lattice-api/capacityClient.js#L43-L71"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-api/capacityClient.js#L47-L77"
         },
         {
           "label": "Transactional quota ledger",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/workers/text-to-lattice-api/capacityGate.js#L29-L76"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-api/capacityGate.js#L33-L86"
         },
         {
           "label": "Admission before provider work, including a failed ledger",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/tests/lattice-api-worker.test.mjs#L8334-L8424"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/tests/lattice-api-worker.test.mjs#L10662-L10752"
         },
         {
           "label": "Production admission policy",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/workers/text-to-lattice-api/capacityPolicy.js"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/workers/text-to-lattice-api/capacityPolicy.js"
         },
         {
           "label": "Consent boundary",
@@ -453,7 +461,7 @@
       "sources": [
         {
           "label": "Route ownership check",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/scripts/verify-text-to-lattice-route-inventory.mjs#L224-L262"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/scripts/verify-text-to-lattice-route-inventory.mjs#L224-L262"
         },
         {
           "label": "Deployment before browser capture (JSON)",
@@ -465,7 +473,7 @@
         },
         {
           "label": "Version and traffic assignment tests",
-          "url": "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/tests/lattice-deployment-evidence.test.mjs#L429-L462"
+          "url": "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/tests/lattice-deployment-evidence.test.mjs#L429-L462"
         }
       ]
     },
@@ -519,9 +527,13 @@
       "id": "production-publication",
       "subject": "text-to-lattice-api",
       "title": "The qualified build reached production",
-      "observation": "On November 23, the production service check returned HTTP 200 and accepted the original wording. The subsequent Pages recovery published the build from that check. The two runs record the service result and the publication separately.",
+      "observation": "On December 3, release 953 passed its production check. The API returned HTTP 200 and accepted the original wording. The November 23 records document the initial production check and subsequent Pages publication separately.",
       "kind": "production-receipt",
       "sources": [
+        {
+          "label": "Run 953, December 3 production check",
+          "url": "https://github.com/howardhayden/folio/actions/runs/47098836097"
+        },
         {
           "label": "Run 744, production service check",
           "url": "https://github.com/howardhayden/folio/actions/runs/45255468630"
