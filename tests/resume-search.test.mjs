@@ -28,7 +28,7 @@ test("Resume Search covers every canonical content class and preserves evidence 
     experiences: 8,
     skills: 9,
     education: 5,
-    evidence: 1695,
+    evidence: 1696,
   });
   for (const indexed of resumeSearchIndex.records) {
     assert.ok(indexed.record.evidence.length > 0, indexed.record.id);
@@ -642,8 +642,8 @@ test("Resume Search tracks project evidence for languages, frameworks, runtimes,
   const chorus = "resume-project-chorus";
   const evenward = "resume-project-evenward";
 
-  assert.deepEqual(projectIds("TypeScript"), [inKeeping, fog, chorus, evenward]);
-  assert.deepEqual(projectIds("TypScript"), [inKeeping, fog, chorus, evenward]);
+  assert.deepEqual(projectIds("TypeScript"), [lattice, inKeeping, fog, chorus, evenward]);
+  assert.deepEqual(projectIds("TypScript"), [lattice, inKeeping, fog, chorus, evenward]);
   assert.deepEqual(projectIds("React"), [inKeeping, fog, chorus, evenward]);
   assert.deepEqual(projectIds("Next.js"), [chorus, evenward]);
   assert.deepEqual(projectIds("Three.js"), [fog, evenward]);

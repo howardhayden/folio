@@ -31,7 +31,7 @@ The [`docs/search/ONTOLOGY-SEARCH.md`](docs/search/ONTOLOGY-SEARCH.md) contract 
 
 ## Lattice documentation
 
-For writers, start with [revising a passage](https://hah.dev/documentation/text-to-lattice/writing-guide.html), [reviewing a suggested change](https://hah.dev/documentation/text-to-lattice/reviewing-a-revision.html), or [deciding what you can share](https://hah.dev/documentation/text-to-lattice/writer-privacy.html).
+For writers, find an example [by kind of writing](https://hah.dev/documentation/text-to-lattice/index.html#by-kind) or [by reader task](https://hah.dev/documentation/text-to-lattice/writing-guide.html#genre-examples). The guides also cover [what you can share](https://hah.dev/documentation/text-to-lattice/writer-privacy.html) and [how to check a revision](https://hah.dev/documentation/text-to-lattice/reviewing-a-revision.html).
 
 For engineers, the [documentation index](https://hah.dev/documentation/text-to-lattice/) links the Lattice writing method, the hosted API’s request path, its security controls, and the evidence behind those claims. The [documentation atlas](docs/text-to-lattice/LATTICE-DOCUMENTATION-ATLAS.json) supplies the four technical maps in HTML and Markdown. Run `npm run docs:lattice` to regenerate the published references and `npm run docs:lattice:check` to verify them.
 

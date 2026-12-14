@@ -1,5 +1,5 @@
 import { SiteHeader } from "../../../components/SiteChrome";
-import { textToLatticeContract } from "../../../content/textToLatticeContent.js";
+import { latticeRequestDeadlines, textToLatticeContract } from "../../../content/textToLatticeContent.js";
 import { LATTICE_DOCUMENTATION_RESOURCES, projectBySlug } from "../../../resume/projects.js";
 import { JsonLd } from "../../../semantic/JsonLd";
 import { semanticMetadata } from "../../../semantic/metadata";
@@ -30,7 +30,7 @@ export default function TextToLatticePage() {
           <p>Last updated: <time dateTime={textToLatticeContract.lastUpdated}>{textToLatticeContract.lastUpdated}</time></p>
 
           <nav aria-label="Text to Lattice guides">
-            <p>Writing or revising? <a href="/documentation/text-to-lattice/writing-guide.html">Choose a passage</a>, <a href="/documentation/text-to-lattice/reviewing-a-revision.html">review a revision</a>, or <a href="/documentation/text-to-lattice/writer-privacy.html">decide what you can share</a>.</p>
+            <p>Find examples <a href="/documentation/text-to-lattice/index.html#by-kind">by kind of writing</a> or <a href="/documentation/text-to-lattice/writing-guide.html#genre-examples">by reader task</a>. Learn <a href="/documentation/text-to-lattice/writer-privacy.html">what you can share</a> and <a href="/documentation/text-to-lattice/reviewing-a-revision.html">how to review a revision</a>.</p>
           </nav>
 
           <section className="lattice-release-hold" aria-labelledby="text-to-lattice-release-status">
@@ -41,8 +41,8 @@ export default function TextToLatticePage() {
               </>
             ) : (
               <>
-                <p>Text to Lattice is live for non-sensitive passages up to 700 words. In a December 1 Firefox test, an independent reader checked all eight paragraphs of a revision. It made three requested edits and kept all 24 details on the checklist. <a href="https://github.com/howardhayden/folio/pull/326#issuecomment-7331303660">What the reviewer verified</a></p>
-                <p>On November 28, regular Firefox displayed the translation of a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including a final check of the complete translation. <a href="https://github.com/howardhayden/folio/pull/294">Firefox release evidence</a></p>
+                <p>Text to Lattice is live for non-sensitive passages up to 700 words. On December 1, an independent reader compared a 696-word passage with all eight paragraphs of the revision displayed in regular Firefox. The revision made three requested edits and kept all 24 details on the checklist. <a href="https://github.com/howardhayden/folio/pull/326#issuecomment-7331303660">What the reviewer verified</a></p>
+                <p>On November 28, regular Firefox displayed a revision of a 697-word passage in 4 minutes 12 seconds. The service used 31 provider calls, including a final check of the complete revision. <a href="https://github.com/howardhayden/folio/pull/294">Firefox release evidence</a></p>
                 <p>Safari and Brave also completed a confirmed request and cleared the result on reload. Compare the wording with your original before relying on it.</p>
                 <p>The site owner accepts occasional provider refusals and limits ordinary use to 30 submissions across the site and three from a browser that keeps its cookie, per UTC day. After you confirm, Hugging Face routes your passage through OpenRouter to Parasail for drafting and CoreWeave for review. The hah.dev application keeps no copy of your source or result.</p>
                 <p><a href="/resume/#text-to-lattice">Use Text to Lattice</a></p>
@@ -112,7 +112,7 @@ export default function TextToLatticePage() {
               <div className="project-readme-copy">
                 <ul>{security.api.rules.map((item) => <li key={item}>{item}</li>)}</ul>
                 <dl className="paper-meta">
-                  <div className="paper-meta-item"><dt>Request deadline</dt><dd>15 minutes for the API request and 20 minutes overall in the browser</dd></div>
+                  <div className="paper-meta-item"><dt>Request deadline</dt><dd>{latticeRequestDeadlines}</dd></div>
                   <div className="paper-meta-item"><dt>Daily availability</dt><dd>30 accepted transformations globally per UTC day; 3 per ordinary persistent browser cookie jar per UTC day</dd></div>
                   <div className="paper-meta-item"><dt>Quota identity</dt><dd>One opaque, signed, HttpOnly cookie scoped to <code>/api/lattice</code> until the next UTC day; no submitted content, IP identity, or browser fingerprint</dd></div>
                   <div className="paper-meta-item"><dt>Provider-call deadline</dt><dd>Five minutes for analysis, three minutes for verification and two minutes for drafting, certification and repair</dd></div>

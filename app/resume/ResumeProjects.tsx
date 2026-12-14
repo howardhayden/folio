@@ -527,7 +527,7 @@ function latticeFindingMessage(finding: { id: string }) {
   if (/(?:atom|meaning|semantic|missing|omission|fidelity)/u.test(id)) {
     return "Some source meaning was not preserved.";
   }
-  return "The result did not clear every meaning check.";
+  return "The result needs further review.";
 }
 
 function latticeVisibleFindings(result: LatticeResult): string[] {
@@ -1057,9 +1057,9 @@ export default function ResumeProjects() {
               Demonstration only: 30 content-bearing transformation requests are accepted globally
               per UTC day and 3 from one ordinary persistent browser cookie jar. hah.dev uses one
               opaque, HttpOnly quota cookie scoped only to <code>/api/lattice</code> until the next UTC
-              day; it contains no submitted text or result. Blocking or clearing cookies can reset the
-              per-cookie-jar count, but not the global limit. Availability also depends on bounded
-              provider capacity.
+              day. It contains no submitted text or result. Blocking cookies can prevent submission.
+              Clearing them can reset the browser count. The global limit still applies.
+              Availability also depends on provider capacity.
             </p>
               </div>
             </details>
@@ -1165,7 +1165,7 @@ export default function ResumeProjects() {
               <>
                 <h5 className="lattice-output-outcome">{latticeOutcomeLabel(latticeResult)}</h5>
                 {latticeResult.status === "review-required" ? (
-                  <p className="lattice-output-note">This draft did not clear every meaning check. Review it before relying on it.</p>
+                  <p className="lattice-output-note">A writing concern remains. Compare this draft with the original before using it.</p>
                 ) : null}
                 {latticeResult.status === "unable-to-attempt" ? (
                   <p className="lattice-output-note">Nothing was changed.</p>

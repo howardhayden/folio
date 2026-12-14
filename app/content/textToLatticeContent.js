@@ -1,3 +1,4 @@
+import { latticeProviderCallLimits } from "./projectDocuments.js";
 import { LOCAL_LATTICE_MODEL as HISTORICAL_LOCAL_LATTICE_MODEL } from "../resume/lattice/modelContract.js";
 import {
   LATTICE_FORMAT_CONTROL_LIMIT,
@@ -7,8 +8,17 @@ import {
   LATTICE_TOKEN_CODE_POINT_LIMIT,
   LATTICE_WORD_LIMIT,
 } from "../resume/lattice/inputPolicy.js";
-import { LATTICE_LONG_JOB_POLICY, LATTICE_PROVIDER_CALL_LIMIT } from "../resume/lattice/remoteProtocol.js";
-import { LATTICE_BATCH_LIMIT, LATTICE_PASSAGE_LIMIT } from "../resume/lattice/segments.js";
+import {
+  LATTICE_API_REQUEST_TIMEOUT_MS,
+  LATTICE_CLIENT_TIMEOUT_MS,
+  LATTICE_LONG_API_REQUEST_TIMEOUT_MS,
+  LATTICE_LONG_CLIENT_TIMEOUT_MS,
+  LATTICE_LONG_JOB_POLICY,
+  LATTICE_LONG_WAIT_PREFERENCE,
+  LATTICE_PROCESSING_NOTICE_HEADER,
+  LATTICE_REVIEW_PASSES_HEADER,
+} from "../resume/lattice/remoteProtocol.js";
+import { LATTICE_BATCH_LIMIT, LATTICE_EXECUTION_BATCH_LIMIT, LATTICE_PASSAGE_LIMIT } from "../resume/lattice/segments.js";
 import { LATTICE_USAGE_POLICY as HISTORICAL_LATTICE_USAGE_POLICY } from "../resume/lattice/usagePolicy.js";
 import { TEXT_TO_LATTICE_CONTENT_UPDATED } from "../resume/projects.js";
 
@@ -23,7 +33,7 @@ const REMOTE_VERIFIER_REVIEWED_REVISION = "6f6073b423013f6a7d4d9f39144961bfbfbc3
 const historicalUsagePolicy = Object.freeze({
   ...HISTORICAL_LATTICE_USAGE_POLICY,
   status: "historical-inactive",
-  purpose: "Historical, inactive browser-local lease profile retained for provenance only. After explicit confirmation, the current Text to Lattice capability sends one content-free cookie setup POST and then exactly one content-bearing transformation POST to the same-origin /api/lattice path, with a standard 30-transformation global UTC-day limit and 3-transformation ordinary-browser-cookie-jar UTC-day limit. Both daily limits are lifted during the operator-ended browser qualification.",
+  purpose: "Historical, inactive browser-local lease profile retained for provenance only. After explicit confirmation, the current Text to Lattice capability sends one content-free cookie setup POST and then exactly one content-bearing transformation POST to the same-origin /api/lattice path, with a standard 30-transformation global UTC-day limit and 3-transformation ordinary-browser-cookie-jar UTC-day limit. The original operator-ended browser qualification temporarily lifted both limits.",
   endpoint: "/api/lattice",
   requestBody: "The cookie setup POST has no body or Content-Type. The only content-bearing request body is exactly {text, requested_mode, schema_version: 1}. Former bodyless lease fields and lifecycle values below are historical and inactive.",
   sourceTransmission: "Both POSTs occur only after explicit confirmation. Only the second contains submitted text or can initiate external-provider processing.",
@@ -32,6 +42,8 @@ const historicalUsagePolicy = Object.freeze({
 
 export { TEXT_TO_LATTICE_CONTENT_UPDATED };
 
+export const latticeRequestDeadlines = `The browser allows ${LATTICE_CLIENT_TIMEOUT_MS / 60_000} minutes overall, or ${LATTICE_LONG_CLIENT_TIMEOUT_MS / 60_000} minutes for ${LATTICE_LONG_JOB_POLICY.minimumWords} words or more, including setup and transfer. The API allows ${LATTICE_API_REQUEST_TIMEOUT_MS / 60_000} minutes. It extends that to ${LATTICE_LONG_API_REQUEST_TIMEOUT_MS / 60_000} minutes only when the current form requests the longer wait and the server initially plans at least ${LATTICE_LONG_JOB_POLICY.minimumBatches} groups for ${LATTICE_LONG_JOB_POLICY.minimumWords} or more words.`;
+
 export const textToLatticeContract = Object.freeze({
   id: "text-to-lattice",
   name: "Text to Lattice",
@@ -39,26 +51,19 @@ export const textToLatticeContract = Object.freeze({
   lastUpdated: TEXT_TO_LATTICE_CONTENT_UPDATED,
   purpose: "Text to Lattice proposes revisions that make a passage easier to follow and checks whether the wording still conveys the original meaning.",
   heldReleaseNotes: Object.freeze([
-    "The public converter and its API are held. Text to Lattice is available here as documentation only.",
-    "The fixed CoreWeave review route passed a bounded backend check on November 20. That dated result does not qualify the current identifier-preservation correction or establish general output reliability.",
-    "Fourteen Firefox input checks passed on November 20. That day, a Safari submission reached review and a bounded revision, but no candidate cleared every required check. No transformed text was released.",
-    "The November 21 Safari check returned no accepted output, and the service was restored. The corrected source subsequently passed one bounded backend check without a rewrite. Safari and Brave qualification remains pending.",
-    "Successful Safari and Brave submission and reload evidence is still required before public release.",
-    "The November 13 backend check passed one case on the former OVHcloud review route. It retained the passage and did not exercise rewrite repair.",
-    "Release requires backend acceptance and hosted Safari and Brave evidence of submission, response handling, and reload.",
-    "Review each result for changes in meaning, including omissions.",
+    "The public converter and API are temporarily unavailable. These pages describe the service and its most recent published checks.",
   ]),
   input: `User-entered text from 1 through ${LATTICE_WORD_LIMIT} Unicode-aware words and no more than ${LATTICE_INPUT_SAFETY_LIMIT.toLocaleString("en-US")} UTF-16 code units. The browser validates these bounds before the explicit same-origin submission, and the server validates them again before provider work.`,
   output: "A result can offer a checked rewrite, keep the original when it fits, or flag a draft for your review. If the service cannot produce a usable result, it tells you. Compare any proposed wording with your original before using it.",
   usagePolicy: historicalUsagePolicy,
   process: Object.freeze([
-    "The browser checks the input size and identifies passage boundaries and the spaces between them.",
+    "The browser checks the word count, size and characters before sending any text.",
     "After confirmation the browser sends two POST requests to /api/lattice. The first sets up a cookie and contains no text. After a 204 response, the second carries the text, requested mode and schema version.",
-    "Qwen identifies who acts, what happens, in what order, and what the writer presents as certain, conditional or unknown.",
+    "The server divides the submission into passages and plans the work groups. Qwen identifies who acts, what happens, in what order, and what the writer presents as certain, conditional or unknown.",
     "The service chooses wording to suit the passage. Instructions foreground what to do, scenes foreground what someone experiences, and explanations foreground how the writer reached a conclusion.",
     "Qwen drafts on Parasail. Llama checks the draft on CoreWeave. Both services receive requests through Hugging Face and OpenRouter. The server also checks details such as quantities and protected quotations.",
     "If an analysis is incomplete or a draft fails a check, the service can repeat the analysis or request a repair within its call budget.",
-    "When the work spans several groups of passages, a final review checks the assembled draft for changes that a local comparison could miss, such as a belief attributed to the wrong person.",
+    "The service can regroup complete sentences across paragraphs when the reviewer judges that a different order better serves the purpose and preserves meaning. When required, a whole-document review checks for changes that separate comparisons could miss, such as a belief attributed to the wrong person.",
     "The browser displays the result or the reason processing stopped. A failed request ends there.",
   ]),
   implementation: Object.freeze({
@@ -138,16 +143,17 @@ export const textToLatticeContract = Object.freeze({
       summary: "Source text is bounded, treated as inert data, and rejected in the browser and again on the server when it does not clear the input contract.",
       limits: Object.freeze([
         `${LATTICE_WORD_LIMIT} source words, ${LATTICE_INPUT_SAFETY_LIMIT.toLocaleString("en-US")} source UTF-16 code units, and ${LATTICE_INPUT_UTF8_LIMIT.toLocaleString("en-US")} encoded bytes`,
-        `${LATTICE_PASSAGE_LIMIT} passages and ${LATTICE_BATCH_LIMIT} model work groups`,
+        `${LATTICE_PASSAGE_LIMIT} passages, ${LATTICE_BATCH_LIMIT} initial work groups and up to ${LATTICE_EXECUTION_BATCH_LIMIT} groups during processing`,
         `${LATTICE_GRAPHEME_CODE_POINT_LIMIT} Unicode code points in any grapheme, ${LATTICE_TOKEN_CODE_POINT_LIMIT} in any word-like token, and ${LATTICE_FORMAT_CONTROL_LIMIT} format controls in an entry`,
-        `${LATTICE_PROVIDER_CALL_LIMIT} provider calls per request, or ${LATTICE_LONG_JOB_POLICY.providerCallLimit} when the server plans at least ${LATTICE_LONG_JOB_POLICY.minimumBatches} work groups for ${LATTICE_LONG_JOB_POLICY.minimumWords} or more words`,
-        "2,048 requested output tokens per provider call. A standard request can reserve up to 65,536 tokens and a qualifying long request up to 131,072. The daily ceilings are 393,216 per cooperating browser cookie jar and 3,932,160 globally",
-        "65,536 request bytes; five minutes for analysis, three minutes for verification and two minutes for drafting, certification and repair; 15 minutes for a standard API request and 20 minutes overall in the browser, or 30 and 35 minutes for qualifying long requests; 262,144 provider-response bytes; and a bounded client response envelope",
-        "Standard service limits are 30 accepted transformation requests globally per UTC day and 3 from one ordinary persistent browser cookie jar per UTC day. Both daily limits are lifted during the operator-ended browser qualification.",
+        latticeProviderCallLimits,
+        "Each call requests up to 2,048 output tokens for analysis or verification, 800 for drafting or repair and 520 for certification.",
+        "The request body is limited to 65,536 bytes and each provider response to 262,144 bytes. Individual calls have five minutes for analysis, three for verification and two for drafting, certification or repair.",
+        latticeRequestDeadlines,
+        "Standard service limits are 30 accepted transformation requests globally per UTC day and 3 from one ordinary persistent browser cookie jar per UTC day. The original operator-ended browser qualification temporarily lifted both limits.",
       ]),
       isolation: Object.freeze([
         "Unpaired surrogates, unsupported control characters, pathological grapheme sequences, excess invisible format controls, excess passages, and excess work groups fail closed.",
-        "The browser runs complete source preflight before the explicit submission, and the Worker repeats preflight before creating any provider request.",
+        "The Worker repeats the browser’s size and character checks and verifies the passage and group limits before any provider request.",
         "The model receives escaped JSON inside a delimited inert-data message; task instructions remain in the system message, responses must satisfy closed JSON schemas, and deterministic validators reject unknown fields and failed preservation gates.",
         "The remote path disables clarification. Analyzer responses must contain an empty questions list; ambiguity and uncertainty remain source-grounded semantic records rather than follow-up prompts.",
         "If a candidate is withheld, the public result omits model atom identifiers and candidate-derived metadata and reports one host-authored failure state.",
@@ -158,12 +164,12 @@ export const textToLatticeContract = Object.freeze({
       summary: "After explicit confirmation, hah.dev sends prompts containing the submitted text to Hugging Face. Parasail serves the fixed Qwen3-235B-A22B-Instruct-2507 generator as the manually selected backup. Tabs with the earlier disclosure use DeepInfra. CoreWeave serves the Llama 3.3 70B Instruct verifier and certifier. Hugging Face routes both models through OpenRouter.",
       protections: Object.freeze([
         `The server uses only ${HUGGING_FACE_CHAT_COMPLETIONS_URL} for all stages, including verification, its bounded correction or reverification, and certification. User text cannot select a URL, provider, model, header, or credential.`,
-        `The generator is fixed to ${REMOTE_GENERATOR_ID}; verification and certification are fixed to ${REMOTE_VERIFIER_ID} with strict JSON-schema content and mandatory closed host decoding. There is no automatic provider or model fallback.`,
+        `The current form fixes generation to ${REMOTE_GENERATOR_ID}; verification and certification are fixed to ${REMOTE_VERIFIER_ID} with strict JSON-schema content and mandatory closed host decoding. There is no automatic provider or model fallback.`,
         "The Hugging Face token is a server-side encrypted Worker secret and is never sent to the browser. Browser Content Security Policy limits connect-src to the hah.dev origin.",
         "hah.dev provider fetches request no storage cache and reject redirects; this does not establish or control any external provider cache. Request, response, token, and time limits remain bounded. hah.dev deterministically validates every returned object against its closed contract, and invalid, incomplete, or unknown data fails closed. A schema-correction pass may call the same fixed model again within the pipeline budget and never switches providers.",
         "The hah.dev application does not persist source text, prompts, candidates, results, or raw provider bodies and does not write them to application logs or analytics. Responses use Cache-Control: no-store.",
       ]),
-      residualDisclosure: "This text leaves hah.dev for external processing. Hugging Face, OpenRouter, Parasail and CoreWeave process submitted text and ordinary connection metadata under their own policies. Hugging Face says it does not store routed prompts or responses and can keep non-content troubleshooting logs for up to 30 days. OpenRouter records request metadata and describes anonymous prompt categorization. Its safety screening and applicable endpoint policies can retain content for abuse prevention or legal reporting, including unflagged requests on Safety Retention endpoints. The settings Hugging Face uses on this route are unknown. Parasail keeps serverless inputs and outputs through delivery and may retain masked operational metadata. Its terms exclude using that content to train its models. DeepInfra, the standard generator, describes deletion of ordinary inputs and outputs after inference. Its terms allow temporary in-memory caching, operational metadata, and legal or elected-feature exceptions. With written authorization, DeepInfra may retain data to resolve a support issue. It deletes that data within 30 days after resolving the issue. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev. Do not submit classified, controlled, privileged, export-controlled, operationally sensitive, or otherwise restricted information. Browser extensions, security products, DNS providers, and networks selected by the visitor remain outside hah.dev's control.",
+      residualDisclosure: "This text leaves hah.dev for external processing. Hugging Face, OpenRouter, Parasail and CoreWeave process submitted text and ordinary connection metadata under their own policies. Hugging Face says it does not store routed prompts or responses and can keep non-content troubleshooting logs for up to 30 days. OpenRouter records request metadata and describes anonymous prompt categorization. Its safety screening and applicable endpoint policies can retain content for abuse prevention or legal reporting, including unflagged requests on Safety Retention endpoints. The settings Hugging Face uses on this route are unknown. Parasail keeps serverless inputs and outputs through delivery and may retain masked operational metadata. Its terms exclude using that content to train its models. For tabs that still show the earlier disclosure, DeepInfra describes deletion of ordinary inputs and outputs after inference. Its terms allow temporary in-memory caching, operational metadata, and legal or elected-feature exceptions. With written authorization, DeepInfra may retain data to resolve a support issue. It deletes that data within 30 days after resolving the issue. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External-provider retention, deletion and processing behavior are not guaranteed by hah.dev. Do not submit classified, controlled, privileged, export-controlled, operationally sensitive, or otherwise restricted information. Browser extensions, security products, DNS providers, and networks selected by the visitor remain outside hah.dev's control.",
       sources: Object.freeze([
         Object.freeze({ label: "Hugging Face Inference Providers chat completion", url: "https://huggingface.co/docs/inference-providers/en/tasks/chat-completion" }),
         Object.freeze({ label: "Hugging Face structured outputs", url: "https://huggingface.co/docs/inference-providers/en/guides/structured-output" }),
@@ -189,10 +195,11 @@ export const textToLatticeContract = Object.freeze({
         "Only https://hah.dev/api/lattice with no query or fragment accepts the transformation request. Other paths return 404; other methods return 405 with Allow: POST; unsupported media types, origins, JSON, fields, modes, and versions are rejected before provider work.",
         "requested_mode accepts only auto, operative, or experiential. It guides classification but cannot override safety, semantic fidelity, accessibility, or better-supported evidence.",
         "The client submits only after the user chooses Process with external service. Input edits, validation failures, modal opening, dismissal, and cancellation before submission cause neither the cookie setup nor the transformation request.",
-        "The same content-request response can stream only fixed phase names from actual engine work, followed by the existing checked result or error. Progress events contain no source, result, identifiers, or provider diagnostics and create no additional request. They mark work boundaries, not completion percentages, remaining time, or completed or billed model calls.",
+        "The response can stream numbered phase changes and keep the connection active with whitespace. Phase records describe the step underway without exposing text or provider diagnostics. The browser requires a checked result or error and the end of the stream. An HTTP 200 status or a full progress bar alone cannot confirm success.",
         "Under one browser-wide lock, the browser first sends a content-free setup POST with same-origin credentials, no body, and no Content-Type to create or preserve one browser-owned opaque quota cookie. Only after a 204 response does it send exactly one content-bearing transformation POST. The cookie is named __Secure-hah-lattice-api-visitor, is HttpOnly, Secure, SameSite=Strict, scoped only to /api/lattice, expires at the next UTC-day boundary, and contains no source, result, account, fingerprint, or provider credential.",
-        "In standard operation the service accepts at most 30 transformation requests globally per UTC day and 3 from one ordinary persistent cookie jar per UTC day. It does not use an IP address or browser fingerprint as a second identity. Blocking or clearing cookies, using private browsing, or changing profiles can reset the per-cookie-jar count, but not the global count.",
-        "The browser does not follow redirects, requests no storage cache, and has no provider origin in its connect-src policy. The setup POST has only its declared Accept header; the content-bearing POST has only Accept and Content-Type. The browser, not application JavaScript, manages the quota cookie.",
+        "In standard operation the service accepts at most 30 transformation requests globally per UTC day and 3 from one ordinary persistent cookie jar per UTC day. It does not use an IP address or browser fingerprint as a second identity. Blocking cookies can prevent submission. Clearing them or changing profiles can start a new browser count. The global count still applies.",
+        "The browser rejects redirects, requests no caching and has no provider origin in its connect-src policy.",
+        `The form sets Accept for setup. For the text request it sets Accept, Content-Type, ${LATTICE_PROCESSING_NOTICE_HEADER} and ${LATTICE_REVIEW_PASSES_HEADER}. At ${LATTICE_LONG_JOB_POLICY.minimumWords} words or more it also sets Prefer to ${LATTICE_LONG_WAIT_PREFERENCE}. The browser manages cookies. The Worker ignores Cloudflare’s cf_clearance cookie when counting submissions.`,
         "The Worker holds request data only for the bounded computation. Application code defines no database, object-store, cache, raw-content logger, analytics event, or background queue for source or result content.",
         "Success and error envelopes are closed and size-bounded. Timeouts, rate limits, upstream unavailability, malformed responses, and internal failures terminate with machine-readable errors; the browser does not retry automatically or route content elsewhere.",
       ]),
@@ -219,10 +226,10 @@ export const textToLatticeContract = Object.freeze({
     "hah.dev application code does not retain source text, prompts, candidates, results, or raw provider responses in storage, logs, caches, queues, or analytics. The bounded Worker and browser keep only transient in-memory state needed for the request and display.",
     "Hugging Face, OpenRouter, Parasail, CoreWeave, and their infrastructure process the submitted content under their own policies; hah.dev does not claim that its application-level no-retention rule governs those external systems.",
     "Provider endpoints, stage routing, the generator, and the verifier are fixed server-side. There is no automatic provider or model fallback, and a terminal failure requires another deliberate submission.",
-    "In standard operation the service admits at most 30 transformations globally per UTC day and 3 from one ordinary persistent cookie jar per UTC day. Both daily limits are lifted during the operator-ended browser qualification. Its API-scoped opaque HttpOnly cookie contains no submitted content and expires at the next UTC-day boundary; no IP or browser fingerprint is used as a second quota identity.",
+    "In standard operation the service admits at most 30 transformations globally per UTC day and 3 from one ordinary persistent cookie jar per UTC day. The original operator-ended browser qualification temporarily lifted both limits. Its API-scoped opaque HttpOnly cookie contains no submitted content and expires at the next UTC-day boundary; no IP or browser fingerprint is used as a second quota identity.",
     "The active remote runtime may differ in weights, tokenizer behavior, kernels, numerical behavior, and serving configuration from the historical pinned MLC/WebGPU artifacts; byte-for-byte equivalence is not claimed.",
     "Canonical hah.dev pages, manifests, Markdown, JSON-LD, the sitemap, and the tool contract remain readable without JavaScript or conversion availability.",
     "Independent verification is limited to languages supported by both configured model families; unsupported text fails closed or is withheld for review.",
-    "A review-required draft is an attempted translation, not a certification of semantic equivalence.",
+    "A draft labeled Review needed still requires an editorial decision. Compare its wording and meaning with the original.",
   ]),
 });

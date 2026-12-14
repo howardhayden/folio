@@ -5,7 +5,7 @@ import {
 } from "../resume/lattice/remoteProtocol.js";
 
 export const PROJECT_DOCUMENTS_VERSION = "hah-portfolio-project-documents.v3";
-export const PROJECT_DOCUMENTS_UPDATED = "2026-12-02";
+export const PROJECT_DOCUMENTS_UPDATED = "2026-12-14";
 
 const documentationRoot = "https://hah.dev/documentation/text-to-lattice/";
 
@@ -64,7 +64,7 @@ export function documentsForProject(projectId) {
   return projectDocuments.filter((document) => document.projectId === projectId);
 }
 
-const serviceSource = "https://github.com/howardhayden/folio/blob/a47ca0557d3678f5e5c64f8d5a9bc8e433b43b39/";
+const serviceSource = "https://github.com/howardhayden/folio/blob/5fcba24d67b98ac33e9697ea17336f51f7d52923/";
 const captureDirectory = documentationRoot + "browser-evidence/ttl-browser-20261123T143941Z-a495af12/";
 const browserBundle = captureDirectory + "TEXT-TO-LATTICE-BROWSER-EVIDENCE";
 
@@ -91,10 +91,12 @@ const edgeArchitecture = {
   ],
 };
 
-export const latticeApiOverview = "Text to Lattice starts with ordinary prose. Qwen identifies what the passage says and drafts a rewrite. Llama compares that draft with the source, while server code checks details such as quantities and protected quotations. A copied passage fails when a rewrite is required. Returning the original takes a separate decision that its wording already fits.";
+export const latticeApiOverview = "The Text to Lattice API starts with a writer’s prose. One Cloudflare Worker restricts where the browser can send text. A second checks the request and shared quota before paid processing begins. Qwen identifies what the passage says and drafts a rewrite. Llama compares that draft with the source, while server code checks details such as quantities and protected quotations.";
+
+export const latticeProviderCallLimits = `Standard jobs allow up to ${LATTICE_PROVIDER_CALL_LIMIT} logical provider calls. A qualifying long job of at least ${LATTICE_LONG_JOB_POLICY.minimumWords} words and ${LATTICE_LONG_JOB_POLICY.minimumBatches} planned groups allows up to ${LATTICE_LONG_JOB_POLICY.providerCallLimit} at the application level. This deployment can make at most ${LATTICE_EDGE_EXTERNAL_CALL_LIMIT} outbound provider calls per job.`;
 
 export const latticeReadingGuide = {
-  updated: "2026-12-03",
+  updated: PROJECT_DOCUMENTS_UPDATED,
   introduction: "Lattice evaluates proposed wording against a list of claims and relationships supplied by the application that uses it. Text to Lattice starts with ordinary prose. Its interface stays on GitHub Pages, while two Cloudflare edge Workers run on demand to enforce browser policy and decide when to call paid external models. This lets the portfolio operate without a dedicated API server.",
   projectUrl: "https://hah.dev/projects/lattice/",
   documentationUrl: documentationRoot + "index.html",
@@ -205,27 +207,27 @@ export const latticeReadingGuide = {
     },
     {
       id: "service-path", subject: "text-to-lattice-api", title: "Separate drafting from acceptance",
-      observation: "Qwen analyzes the source and proposes wording. Server code checks protected details such as quantities, URLs and quoted dialogue. Llama compares the passage and candidate for changes in meaning. For ordinary prose, the service can also regroup complete sentences across paragraphs. Llama compares the proposed reading order with the original and the checked draft. The reader sees the new order only when it preserves meaning and better serves the document’s purpose.",
+      observation: "Qwen analyzes the source and proposes wording. Server code checks protected details such as quantities, URLs and quoted dialogue. Llama compares the passage and candidate for changes in meaning. For ordinary prose, the service can also regroup complete sentences across paragraphs. Llama compares the proposed reading order with the original and the checked draft. The service adopts the new order only if the reviewer judges that it preserves meaning and better serves the document’s purpose.",
       kind: "implementation",
-      sources: [{ label: "Document organization and its independent check", url: "https://github.com/howardhayden/folio/blob/main/docs/lattice-resume-demo-requirements.md#automatic-organization-by-document-purpose" }, { label: "Final result and response-size checks", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1115-L1128" }, { label: "Checks on protected details", url: serviceSource + "app/resume/lattice/validators.js#L661-L845" }, { label: "Document certification decision", url: serviceSource + "app/resume/latticeDemo.js#L2454-L2482" }, { label: "Service blueprint, review and classification", url: documentationRoot + "text-to-lattice-service-blueprint.html#bp-07" }],
+      sources: [{ label: "Document organization and its independent check", url: "https://github.com/howardhayden/folio/blob/main/docs/lattice-resume-demo-requirements.md#automatic-organization-by-document-purpose" }, { label: "Final result and response-size checks", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1182-L1195" }, { label: "Checks on protected details", url: serviceSource + "app/resume/lattice/validators.js#L1101-L1419" }, { label: "Document certification decision", url: serviceSource + "app/resume/latticeDemo.js#L2691-L2717" }, { label: "Service blueprint, review and classification", url: documentationRoot + "text-to-lattice-service-blueprint.html#bp-07" }],
     },
     {
       id: "repair-and-outcomes", subject: "text-to-lattice-api", title: "A copied draft and an accepted original have different outcomes",
       observation: "A repair that merely copies the source fails when a rewrite is required. A separately reviewed original can pass if its wording already fits. A changed draft can be shown for human review when safety and meaning checks pass but issues such as clarity or register remain. A failed required check can leave the reader with no candidate text.",
       kind: "implementation-and-tests",
-      sources: [{ label: "Four result states and their conditions", url: serviceSource + "app/resume/latticeDemo.js#L3251-L3288" }, { label: "Rechecking a revised candidate", url: serviceSource + "app/resume/latticeDemo.js#L4036-L4073" }, { label: "Copied repair and real repair compared in tests", url: serviceSource + "tests/lattice-api-worker.test.mjs#L9870-L9886" }, { label: "Retained-original certification test", url: serviceSource + "tests/lattice-demo.test.mjs#L2887-L2940" }],
+      sources: [{ label: "Four result states and their conditions", url: serviceSource + "app/resume/latticeDemo.js#L3686-L3730" }, { label: "Rechecking a revised candidate", url: serviceSource + "app/resume/latticeDemo.js#L4862-L4904" }, { label: "Copied repair and real repair compared in tests", url: serviceSource + "tests/lattice-api-worker.test.mjs#L12193-L12209" }, { label: "Retained-original certification test", url: serviceSource + "tests/lattice-demo.test.mjs#L4466-L4519" }],
     },
     {
       id: "server-progress", subject: "text-to-lattice-api", title: "The progress indicator shows which step the server is running",
       observation: "The Worker reports named phases such as drafting, verification and repair over the original request. Phase updates carry no passage text. The browser waits for both the final result and the end of the response. An interrupted response cannot turn a progress indication into an accepted rewrite.",
       kind: "protocol-and-tests",
-      sources: [{ label: "Worker phase and terminal records", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1174-L1247" }, { label: "Client completion check", url: serviceSource + "app/resume/lattice/remoteRequest.js#L451-L502" }, { label: "Streaming success, error and cancellation tests", url: serviceSource + "tests/lattice-service-telemetry-worker.test.mjs" }],
+      sources: [{ label: "Worker phase and terminal records", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1245-L1331" }, { label: "Client completion check", url: serviceSource + "app/resume/lattice/remoteRequest.js#L454-L505" }, { label: "Streaming success, error and cancellation tests", url: serviceSource + "tests/lattice-service-telemetry-worker.test.mjs" }],
     },
     {
       id: "admission-and-consent", subject: "text-to-lattice-api", title: "Consent and admission bound each submission",
-      observation: `Typing stays local until the visitor confirms external processing. A shared Cloudflare Durable Object enforces the public daily limits of 30 jobs across the service and three for a browser that retains its quota cookie. The counters reset at midnight UTC. It reserves both allowances in one transaction and stores counts and opaque browser identifiers. Standard jobs allow up to ${LATTICE_PROVIDER_CALL_LIMIT} logical provider calls. A qualifying long job of at least ${LATTICE_LONG_JOB_POLICY.minimumWords} words and ${LATTICE_LONG_JOB_POLICY.minimumBatches} planned groups allows up to ${LATTICE_LONG_JOB_POLICY.providerCallLimit} at the application level. This deployment can make at most ${LATTICE_EDGE_EXTERNAL_CALL_LIMIT} outbound provider calls per job. External providers apply their own processing terms.`,
+      observation: `Typing stays local until the visitor confirms external processing. A shared Cloudflare Durable Object enforces the public daily limits of 30 jobs across the service and three for a browser that retains its quota cookie. The counters reset at midnight UTC. It reserves both allowances in one transaction and stores counts and opaque browser identifiers. ${latticeProviderCallLimits} External providers apply their own processing terms.`,
       kind: "policy-and-implementation",
-      sources: [{ label: "Current application and deployment limits", url: documentationRoot + "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md" }, { label: "API contract and processing terms", url: "https://hah.dev/projects/lattice/text-to-lattice/" }, { label: "How every edge request reaches the same quota object", url: serviceSource + "workers/text-to-lattice-api/capacityClient.js#L43-L71" }, { label: "Transactional quota ledger", url: serviceSource + "workers/text-to-lattice-api/capacityGate.js#L29-L76" }, { label: "Admission before provider work, including a failed ledger", url: serviceSource + "tests/lattice-api-worker.test.mjs#L8334-L8424" }, { label: "Production admission policy", url: serviceSource + "workers/text-to-lattice-api/capacityPolicy.js" }, { label: "Consent boundary", url: documentationRoot + "text-to-lattice-security-model.html#sec-01" }, { label: "Cloudflare Workers pricing", url: "https://developers.cloudflare.com/workers/platform/pricing/" }],
+      sources: [{ label: "Current application and deployment limits", url: documentationRoot + "TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md" }, { label: "API contract and processing terms", url: "https://hah.dev/projects/lattice/text-to-lattice/" }, { label: "How the initial plan sets the call and time budgets", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1044-L1065" }, { label: "Effective limit on outbound calls", url: serviceSource + "workers/text-to-lattice-api/worker.js#L1119-L1124" }, { label: "How every edge request reaches the same quota object", url: serviceSource + "workers/text-to-lattice-api/capacityClient.js#L47-L77" }, { label: "Transactional quota ledger", url: serviceSource + "workers/text-to-lattice-api/capacityGate.js#L33-L86" }, { label: "Admission before provider work, including a failed ledger", url: serviceSource + "tests/lattice-api-worker.test.mjs#L10662-L10752" }, { label: "Production admission policy", url: serviceSource + "workers/text-to-lattice-api/capacityPolicy.js" }, { label: "Consent boundary", url: documentationRoot + "text-to-lattice-security-model.html#sec-01" }, { label: "Cloudflare Workers pricing", url: "https://developers.cloudflare.com/workers/platform/pricing/" }],
     },
     {
       id: "edge-release-verification", subject: "text-to-lattice-api", title: "The browser evidence identifies the Workers that served the test",
@@ -247,9 +249,9 @@ export const latticeReadingGuide = {
     },
     {
       id: "production-publication", subject: "text-to-lattice-api", title: "The qualified build reached production",
-      observation: "On November 23, the production service check returned HTTP 200 and accepted the original wording. The subsequent Pages recovery published the build from that check. The two runs record the service result and the publication separately.",
+      observation: "On December 3, release 953 passed its production check. The API returned HTTP 200 and accepted the original wording. The November 23 records document the initial production check and subsequent Pages publication separately.",
       kind: "production-receipt",
-      sources: [{ label: "Run 744, production service check", url: "https://github.com/howardhayden/folio/actions/runs/45255468630" }, { label: "Pages publication receipt", url: "https://github.com/howardhayden/folio/actions/runs/45259201772" }, { label: "Machine-readable release register", url: documentationRoot + "TEXT-TO-LATTICE-RELEASE-REGISTER.json" }],
+      sources: [{ label: "Run 953, December 3 production check", url: "https://github.com/howardhayden/folio/actions/runs/47098836097" }, { label: "Run 744, production service check", url: "https://github.com/howardhayden/folio/actions/runs/45255468630" }, { label: "Pages publication receipt", url: "https://github.com/howardhayden/folio/actions/runs/45259201772" }, { label: "Machine-readable release register", url: documentationRoot + "TEXT-TO-LATTICE-RELEASE-REGISTER.json" }],
     },
   ],
   documents: [

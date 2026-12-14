@@ -1,8 +1,8 @@
-import { documentsForProject } from "../content/projectDocuments.js";
+import { documentsForProject, latticeReadingGuide } from "../content/projectDocuments.js";
 
 export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v12";
 export const PROJECT_CONTENT_UPDATED = "2026-09-23";
-export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-02";
+export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-14";
 
 const LATTICE_CARD_RESOURCE_LABELS = Object.freeze({
   "lattice-concept-map": "Concept and Ecosystem Map",
@@ -44,12 +44,12 @@ export const projects = Object.freeze([
     type: "SoftwareSourceCode",
     canonicalPath: "/projects/lattice/",
     lastUpdated: TEXT_TO_LATTICE_CONTENT_UPDATED,
-    url: "https://github.com/howardhayden/lattice",
+    url: latticeReadingGuide.documentationUrl,
     icon: "pen-fill",
     thesis: "Lattice makes linguistic register explicit, testable, and accountable to meaning.",
     summary: Object.freeze([
       "Lattice makes linguistic register explicit, testable, and accountable to meaning.",
-      "It separates meaning from expression by decomposing content into semantic atoms that candidate prose must preserve, then evaluates outputs in order of safety, semantic fidelity, accessibility, clarity, domain correctness, register fit, and ornament. Its Relational Systems Register connects embodied experience, relationships, institutions, causality, and ethical stakes through consequential detail, subtext, and systems-conscious realism, demonstrating that expressive language can remain distinctive without becoming semantically unaccountable.",
+      "Lattice checks proposed wording against facts, obligations and relationships supplied by an application. A reminder can sound friendlier while keeping its deadline. A sentence that turns a requirement into a suggestion changes what the reader must do. The engine checks meaning and accessibility before weighing tone or style.",
     ]),
     capabilities: Object.freeze([
       "Semantic atomization",
@@ -57,12 +57,12 @@ export const projects = Object.freeze([
       "Passage-level register selection",
       "Relational Systems Register",
     ]),
-    technologies: Object.freeze(["JavaScript", "Node.js", "npm", "Cloudflare Workers", "Hugging Face Inference Providers", "OpenRouter", "Parasail", "DeepInfra", "CoreWeave", "Wrangler"]),
-    evidence: Object.freeze(["https://github.com/howardhayden/lattice"]),
+    technologies: Object.freeze(["TypeScript", "JavaScript", "Node.js", "npm", "Cloudflare Workers", "Hugging Face Inference Providers", "OpenRouter", "Parasail", "DeepInfra", "CoreWeave", "Wrangler"]),
+    evidence: Object.freeze([latticeReadingGuide.evidenceUrl + "#meaning-contract"]),
     limitations: Object.freeze([
       "The hah.dev Text to Lattice demonstrator accepts at most 700 words and submits text only after explicit confirmation through the same-origin /api/lattice capability.",
       "Its exact request body is {text, requested_mode, schema_version: 1}; hah.dev does not retain or write the source or result to application storage, raw logs, caches, queues, or analytics.",
-      "In standard operation the demonstrator accepts at most 30 transformations globally per UTC day and 3 from one ordinary persistent browser cookie jar. Both daily limits are lifted during the operator-ended browser qualification. Its opaque HttpOnly quota cookie is scoped to /api/lattice, expires at the next UTC day, and contains no submitted content; no IP or browser fingerprint is used as a second quota identity.",
+      "In standard operation the demonstrator accepts at most 30 transformations globally per UTC day and 3 from one ordinary persistent browser cookie jar. The original operator-ended browser qualification temporarily lifted both limits. Its opaque HttpOnly quota cookie is scoped to /api/lattice, expires at the next UTC day, and contains no submitted content; no IP or browser fingerprint is used as a second quota identity.",
       "Parasail serves the fixed Qwen3-235B-A22B-Instruct-2507 generator as the manually selected backup. Tabs with the earlier disclosure use DeepInfra. CoreWeave serves the Llama 3.3 70B Instruct verifier and certifier. Hugging Face routes both models through OpenRouter. There is no automatic provider or model fallback, and the remote runtime is not asserted to be byte-for-byte equivalent to the historical MLC/WebGPU artifacts.",
       "Do not submit classified, controlled, privileged, export-controlled, operationally sensitive, or otherwise restricted information; external services process submitted content under their own policies.",
       "A review-required draft is not certified as semantically equivalent.",
@@ -75,7 +75,7 @@ export const projects = Object.freeze([
       Object.freeze({ relation: "governs-linguistic-register-for", target: "evenward", scope: "selected embodied guidance and care" }),
     ]),
     resources: Object.freeze([
-      Object.freeze({ label: "Lattice Source Repository", cardLabel: "Source Repository", url: "https://github.com/howardhayden/lattice", icon: "backpack4", opensInNewTab: true }),
+      Object.freeze({ label: "Lattice documentation", cardLabel: "Writing and engineering guides", url: latticeReadingGuide.documentationUrl, icon: "backpack4", opensInNewTab: false }),
       ...LATTICE_DOCUMENTATION_RESOURCES,
       LATTICE_RELEASE_QUALIFICATION_RESOURCE,
     ]),
