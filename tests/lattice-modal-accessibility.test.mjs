@@ -17,7 +17,9 @@ test("the interactive release keeps its established project launcher and native-
   assert.match(resumeProjectsSource, /project\.interaction === "lattice-demo" \? launchLattice : undefined/u);
   assert.match(resumeProjectsSource, /url\.hash !== "#text-to-lattice"/u);
   assert.match(resumeProjectsSource, /window\.location\.replace\("\/resume\/#text-to-lattice"\)/u);
-  assert.match(resumeProjectsSource, /window\.history\.replaceState[\s\S]*?openLattice\(trigger\)/u);
+  assert.match(resumeProjectsSource, /window\.history\.replaceState[\s\S]*?openLattice\(trigger, openNetwork \? "network" : "api"\)/u);
+  assert.match(resumeProjectsSource, /openFromLocation\(\);\s*window\.addEventListener\("hashchange", openFromLocation\)/u);
+  assert.match(resumeProjectsSource, /window\.removeEventListener\("hashchange", openFromLocation\)/u);
   assert.match(canonicalPageSource, /href="\/resume\/#text-to-lattice"[^>]*>Use Text to Lattice<\/a>/u);
 });
 

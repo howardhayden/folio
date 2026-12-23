@@ -1,7 +1,7 @@
 import { catPieces, DRAWING_COLUMNS as W, DRAWING_ROWS as H, DRAWING_SCALE as S, DRAWING_ORIGIN_COLUMN as ORIGIN } from './catDrawing.js';
 import { buildCatSkeleton, curvedArm, project } from './catSkeleton.js';
 import {catTorsoSurface} from './catAnatomy.js';
-const SHADE=' .,:;clodxkO0KXNM';
+import { SHADE } from "./asciiShade.js";
 const clamp=(n,a=0,b=1)=>Math.max(a,Math.min(b,n));
 const noise=(a,b)=>{const n=Math.sin(a*12.9898+b*78.233)*43758.5453;return (n-Math.floor(n))*2-1;};
 const surfaces={};

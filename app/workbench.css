@@ -1,0 +1,184 @@
+.home-intro, .desk-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 30px;
+}
+.home-intro {
+  align-items: center;
+  min-height: clamp(24rem, 46svh, 36rem);
+}
+.home-copy { grid-area: 1 / 2; max-width: 32rem; }
+.home-copy h1 {
+  font: 400 clamp(2.45rem, 3.7vw, 3.1rem)/1.15 var(--display);
+  margin: 0 0 1rem;
+}
+.home-copy p { margin: 0 0 .75rem; font-size: 1.09rem; text-wrap: pretty; }
+.home-copy p:last-child { margin: 0; }
+.home-intro #ascii {
+  pointer-events: none;
+  width: 94%;
+  aspect-ratio: 2.35;
+  min-height: 0;
+  grid-template-rows: minmax(0,1fr);
+  overflow: visible;
+  align-items: center;
+  padding-inline: 0;
+}
+.desk-directory, .home-end, .resume-contact, .project-context {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .8rem 1.65rem;
+  font: .875rem/1.6 var(--mono);
+}
+.desk-directory { padding-block: 1rem; }
+.desk-directory > a, .desk-directory > button {
+  color: var(--muted);
+  padding-block: .45rem;
+  white-space: nowrap;
+}
+.desk-directory > a::after { content: "/"; }
+.desk-directory a[aria-current],
+.home-desk:not([data-pane]):not(:has(#writing:target, #about:target, #qa-title:target)) a[href="#workbench"],
+.home-desk:not([data-pane]):has(#writing:target) a[href="#writing"],
+.home-desk:not([data-pane]):has(#about:target, #qa-title:target) a[href="#about"] {
+  color: var(--mark);
+  text-decoration: underline;
+  text-underline-offset: .35em;
+}
+.desk-surface { padding-top: 2rem; scroll-margin-top: 6rem; }
+.desk-surface:focus { outline: none; }
+@media screen {
+  @supports selector(:has(*)) {
+    .home-desk:not([data-pane]):has(#writing:target, #about:target, #qa-title:target) #workbench,
+    .home-desk:not([data-pane]) #writing:not(:target), .home-desk:not([data-pane]) #about:not(:target):not(:has(:target)) { display: none; }
+  }
+  /* Hidden answers keep their open state without reserving space
+     between the active panel and the footer. */
+  .desk-surface[inert] { display: none; }
+  .desk-pages, #bench-result { overflow-anchor: none; }
+  #bench-result { align-self: start; }
+  :is(.desk-pages, #bench-result)[data-icing] { overflow: clip; }
+}
+.desk-surface h2 { font: 400 1.45rem/1.3 var(--display); margin: 0 0 1rem; text-wrap: pretty; }
+.desk-tree { list-style: none; margin: 0; padding: 0; font: .875rem/1.5 var(--mono); }
+.desk-tree li {
+  display: grid;
+  grid-template-columns: 2ch minmax(0,1fr);
+  align-items: baseline;
+  column-gap: 1ch;
+}
+/* Paint the same Terminal characters in the directory and both menus. */
+.desk-tree li::before, .dropdown-menu .form-group::before {
+  content: "├─";
+  content: "├─" / "";
+  color: #6c757d;
+}
+.desk-tree li:last-child::before, .dropdown-menu .form-group:last-child::before {
+  content: "└─";
+  content: "└─" / "";
+}
+.desk-tree a { justify-self: start; padding-block: .54rem; }
+.bench-lines a, .thought-rail .thought-lines :is(a,button,summary) {
+  color: var(--mark);
+  cursor:pointer;
+  text-decoration:none;
+}
+.bench-lines a > .signal-fuzz, .thought-rail .thought-lines :is(a,button,summary) > .signal-fuzz {
+  text-decoration: underline dotted color-mix(in srgb, var(--mark) 58%, transparent);
+  text-underline-offset:.28em;
+  text-decoration-thickness:1px;
+}
+.thought-rail .thought-lines :is(a,button,summary):is(:hover,:focus-visible) { text-decoration:none; }
+:is(.thought-rail .thought-lines, .bench-lines) :is(a,button,summary):is([aria-current],[aria-pressed=true],:hover,:focus-visible) > .signal-fuzz {
+  text-decoration-style:solid;
+  text-decoration-color:var(--mark);
+}
+.bench-lines a[aria-current] { color: var(--mark); font-weight: 600; }
+.bench-pieces li { grid-template-columns: 2ch minmax(0,1fr) auto; }
+.bench-file { color: var(--muted); font-size: .8rem; }
+.desk-link { display: inline-block; margin-top: 1.2rem; font: .83rem/1.6 var(--mono); }
+.home-desk :is(a,button):hover:not(.bench-lines a), .home-end a:hover { color: var(--mark); text-decoration: underline; text-underline-offset: .25em; }
+.home-qa .desk-pair { row-gap: 0; }
+.home-qa summary { padding-block: .6rem; cursor: pointer; }
+.home-qa summary::marker { font-size: .75rem; color: var(--mark); }
+.home-qa .pulse-effect { text-align: left !important; }
+@media (prefers-reduced-motion: reduce) {
+  .home-qa .pulse-effect { animation: none; color: #950F22; }
+}
+.home-qa details p { margin-left: 1rem; max-width: 50ch; text-wrap: pretty; }
+.home-qa details:last-child p { margin-bottom: 0; }
+.home-end { padding-top: var(--page-start); font-size: .77rem; justify-content: space-between; }
+.home-end a { color: var(--muted); }
+.resume-contact {
+  justify-content: center;
+  margin: 1rem 0;
+  color: var(--muted);
+  font-size: .84rem;
+}
+.project-context { justify-content: space-between; margin: 0 0 2rem; }
+.page-view--resume .resume-title { margin-bottom: 0; }
+.semantic-page { overflow-wrap: anywhere; }
+.semantic-page:not([data-page-view=projects]) { max-width: min(100%,48rem); }
+.semantic-page h2:not(.card-title) { margin: 2.5rem 0 1.2rem; font: 1.4rem/1.3 var(--mono); }
+.semantic-page h3 { font-size: 1.25rem; margin-top: 1.45rem; }
+.semantic-page .paper-meta-item {
+  display: grid;
+  grid-template-columns: 13rem minmax(0,1fr);
+  font: .85rem/1.6 var(--mono);
+  gap: .4rem;
+}
+@media (max-width: 991.98px) {
+  .home-copy h1 { font-size: clamp(2.1rem,4.3vw,2.45rem); }
+  .home-copy p { font-size: 1rem; }
+  .home-intro { min-height: 22rem; }
+  .desk-tree { font-size: .82rem; }
+  .bench-pieces li { grid-template-columns: 2ch minmax(0,1fr) auto; }
+  .bench-file { font-size: .73rem; }
+}
+@media (max-width: 767.98px) {
+  .home-intro, .desk-pair { grid-template-columns: minmax(0, 1fr); row-gap: 2.7rem; }
+  .home-intro { padding-bottom: 1.3rem; min-height: 0; row-gap: 1.6rem; }
+  .home-copy { grid-area: 1 / 1; }
+  .home-intro #ascii { width: min(24rem,100%); justify-self: center; aspect-ratio: 2.55; }
+  .desk-directory { gap: 0; justify-content: space-between; font-size: clamp(.73rem,3.36vw,.875rem); }
+  .desk-surface { padding-top: 1.4rem; }
+  .desk-tree a { padding-block: .72rem; }
+  .desk-surface h2 { font-size: 1.35rem; margin-bottom: .7rem; }
+  .desk-link { margin-top: .75rem; }
+  .semantic-page .paper-meta-item { grid-template-columns: 1fr; gap: .15rem; }
+  .resume-contact { font-size: .78rem; gap: .65rem 1.1rem; }
+}
+@media (max-width: 360px) {
+  .bench-file { font-size: .7rem; }
+  .desk-tree { font-size: .78rem; }
+  .resume-contact { gap: .45rem .8rem; font-size: .72rem; }
+}
+@media print {
+  .desk-directory, .home-end { display: none; }
+}
+/* The original centred Shelf navigation needs a few extra pixels beside
+   Search on the narrowest phones. */
+@media (max-width: 380px) {
+  .site-header:has(#navbarDropdown) .navbar-nav { gap: .35rem; }
+  .site-header:has(#navbarDropdown) .navbar-nav > .nav-item > .nav-link,
+  .site-header:has(#navbarDropdown) .navbar-nav > .dropdown > .nav-btn {
+    font-size: clamp(.8rem, 4vw, .945rem);
+    padding-inline: .03rem;
+  }
+}
+
+.project-context a:last-child { margin-left: auto; }
+.project-context { justify-content: start; }
+@media print {
+  .terminal-caret, .teaching-manifest-caret,
+  .forest-output h3::after { display: none !important; }
+}
+.desk-tree .writing-sample {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .25rem .75rem;
+  justify-self: stretch;
+}

@@ -51,6 +51,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
       <SiteHeader />
       <main className="container mt-4 page-view semantic-page" data-page-view="project">
         <article data-project-id={project.id}>
+          <nav className="project-context" aria-label="Resume">
+            <a href="/resume/#projects-title">Timeline / Projects</a>
+          </nav>
           <h1>{project.name}</h1>
           <p className="lead">{overview[0]}</p>
           {overview.slice(1).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}

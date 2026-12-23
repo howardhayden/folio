@@ -1,0 +1,85 @@
+// A record can meet more than one question. These associations are editorial,
+// kept separate from the factual records in projects.js and data.ts.
+export const roles = {
+  research: "university-of-tartu-student-researcher",
+  library: "germantown-public-library-intern",
+  archives: "uw-madison-ischool-continuing-education",
+  navy: "united-states-navy-officer-candidate",
+  strategy: "kings-college-london-grand-strategy",
+  philosophy: "american-public-university-system-student",
+  custody: "madison-correctional-facility-corrections-officer",
+  degree: "miami-university-degree",
+  teaching: "miami-university-undergraduate-teaching-assistant",
+  schools: "dayton-area-school-consortium-substitute-teacher",
+  coordination: "madison-consolidated-schools-substitute-teacher",
+  luminary: "ohiolink-luminary",
+  volunteer: "kettering-health-network-volunteer",
+};
+
+export const thoughts = [
+  {
+    id: "verification",
+    title: "Evidence",
+    question: "What makes a claim worth trusting?",
+    projectIds: ["lattice", "chorus", "in-keeping", "ux-optimization-case-study"],
+    experienceIds: [roles.research, roles.library, roles.luminary, roles.navy],
+    terms: ["verification", "fact checking", "source credibility", "provenance", "trust", "integrity", "meaning", "bias", "belief", "epistemic", "validation", "reliable information", "changing minds", "research methods"],
+  },
+  {
+    id: "judgment",
+    title: "Judgment",
+    question: "How do you act on incomplete information?",
+    projectIds: ["fog-of-sea", "chorus", "medium", "chromebook-management"],
+    experienceIds: [roles.navy, roles.strategy, roles.philosophy, roles.custody],
+    terms: ["judgement", "uncertainty", "decision making", "incomplete data", "tradeoffs", "risk", "under pressure", "situational awareness", "fog of war", "operations", "constraints", "strategy", "conflicting signals"],
+  },
+  {
+    id: "continuity",
+    title: "Continuity",
+    question: "What will the next person need to know?",
+    projectIds: ["in-keeping", "chromebook-management", "lms-reimplementation-proposal", "comparative-database-design-and-data-analytics"],
+    experienceIds: [roles.library, roles.archives, roles.coordination],
+    terms: ["handoff", "handover", "recovery", "maintainability", "records management", "documentation", "institutional memory", "custody", "resilience", "preservation", "keeping systems running", "maintenance", "reliability", "business continuity"],
+  },
+  {
+    id: "civic",
+    title: "Access",
+    question: "Who gets left out of a public service?",
+    projectIds: ["finding-freedom-summer-traveling-exhibit", "information-studies-and-digital-citizenship", "ux-optimization-case-study", "lms-reimplementation-proposal"],
+    experienceIds: [roles.luminary, roles.research, roles.volunteer, roles.archives],
+    terms: ["accessibility", "public service", "inclusive design", "digital divide", "civic infrastructure", "participation", "inclusion", "barriers", "public institutions", "digital equity", "usability", "outreach"],
+  },
+  {
+    id: "attention",
+    title: "Practice",
+    question: "What can you learn by doing?",
+    projectIds: ["evenward", "fog-of-sea", "information-studies-and-digital-citizenship", "medium"],
+    experienceIds: [roles.degree, roles.teaching, roles.schools, roles.coordination, roles.navy, roles.custody],
+    terms: ["attention", "learning by doing", "training", "habits", "instruction", "teaching", "design for learning", "simulation", "self regulation", "experiential learning", "play", "education", "skill development", "pedagogy"],
+  },
+];
+
+export type Thought = (typeof thoughts)[number];
+
+export const shortNames: Record<string, string> = {
+  "comparative-database-design-and-data-analytics": "Database Design",
+  "finding-freedom-summer-traveling-exhibit": "Freedom Summer",
+  "lms-reimplementation-proposal": "MUDEC LMS",
+  "information-studies-and-digital-citizenship": "Digital Citizenship",
+  "ux-optimization-case-study": "Library UX",
+  "chromebook-management": "Chromebooks",
+  medium: "Essays",
+  [roles.research]: "Tartu",
+  [roles.library]: "Germantown",
+  [roles.archives]: "UW iSchool",
+  [roles.navy]: "USN OCS",
+  [roles.strategy]: "King’s College",
+  [roles.philosophy]: "APUS",
+  [roles.custody]: "Corrections",
+  [roles.degree]: "University",
+  [roles.teaching]: "Miami TA",
+  [roles.schools]: "Substitute teaching",
+  [roles.coordination]: "ISS coordination",
+  [roles.luminary]: "OhioLINK",
+  [roles.volunteer]: "Kettering",
+};

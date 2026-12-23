@@ -199,9 +199,16 @@ test("impossible fuzzy lengths are rejected before collision-universe scans", ()
       return Reflect.get(target, property, receiver);
     },
   });
+  const observedConcepts = compiled.conceptLexemes.map((lexeme) => new Proxy(lexeme, {
+    get(target, property, receiver) {
+      if (property === "editBudget") assert.fail("an impossible match read a concept collision budget");
+      return Reflect.get(target, property, receiver);
+    },
+  }));
   const largeImpossibleUniverse = Object.freeze(Array.from({ length: 4_096 }, () => observedLexeme));
   const instrumented = Object.freeze({
     ...compiled,
+    conceptLexemes: observedConcepts,
     evidenceLexemes: largeImpossibleUniverse,
   });
 

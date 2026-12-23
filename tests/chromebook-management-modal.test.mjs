@@ -93,14 +93,14 @@ test("nests the exception lifecycle inside the four keyboard-operable modal lens
   assert.doesNotMatch(component, /hidden=\{activeView !== view\.id\}/u, "hidden panels do not kill the state transition");
 });
 
-test("reuses Resume Search frost and fade for one persistent modal-state surface", async () => {
+test("reuses Shelf's filter in both directions on the persistent modal-state surface", async () => {
   const [component, css] = await Promise.all([
     readSource("../app/resume/ChromebookManagementViews.tsx"),
     readSource("../app/globals.css"),
   ]);
 
   assert.match(component, /type TransitionPhase = "stable" \| "outgoing" \| "incoming"/u);
-  assert.equal(FROSTED_STATE_DURATION_MS, 180);
+  assert.equal(FROSTED_STATE_DURATION_MS, 500);
   assert.match(component, /createFrostedStateTransition\(\{/u);
   for (const query of [
     "(prefers-reduced-motion: reduce)",
@@ -110,16 +110,16 @@ test("reuses Resume Search frost and fade for one persistent modal-state surface
     assert.ok(component.includes(`"${query}"`), `${query} disables timed replacement`);
   }
   assert.match(component, /controller\.dispose\(\)[\s\S]*?controllerRef\.current = null/u);
-  assert.match(component, /resume-search-surface resume-search-results--replacing chromebook-state-surface/u);
-  assert.match(component, /state\.frosted \? " resume-search-surface--frosted"/u);
+  assert.match(component, /className="chromebook-state-surface shelf-fog"\s+data-icing=\{state\.frosted \|\| undefined\}/u);
+  assert.match(component, /chromebook-exception-navigation shelf-fog[\s\S]*?data-icing=\{changingPath \|\| undefined\}/u);
   assert.match(component, /aria-busy=\{state\.transitioning\}[\s\S]*?aria-hidden=\{state\.transitioning \? "true" : undefined\}[\s\S]*?inert=\{state\.transitioning \? true : undefined\}/u);
   assert.match(component, /data-transition-phase=\{state\.phase\}[\s\S]*?tabIndex=\{0\}/u);
-  assert.match(css, /\.resume-search-surface \{[\s\S]*?transition: filter \.5s ease, opacity \.5s ease/u);
-  assert.match(css, /\.resume-search-results--replacing \{[\s\S]*?transition-duration: \.18s/u);
-  assert.match(css, /\.chromebook-state-surface\.resume-search-surface--frosted \{[\s\S]*?opacity: 0/u);
+  assert.match(css, /\.container,[^{}]*\.shelf-fog[^{}]*\{\s*transition: filter 0\.5s;\s*\}/u);
+  assert.match(css, /\.shelf-page-is-blurred,[^{}]*\.shelf-fog\[data-icing=true\][^{}]*\{\s*filter: blur\(5px\);\s*\}/u);
+  assert.doesNotMatch(css, /\.chromebook-state-surface[^{]*\{[^}]*opacity:\s*0/u);
 });
 
-test("keeps incoming content inert for the full fade and cancels rapid transition work", () => {
+test("keeps incoming content inert until the fog clears and cancels rapid transition work", () => {
   const createHarness = (duration = FROSTED_STATE_DURATION_MS) => {
     let nextHandle = 1;
     const timers = new Map();
@@ -180,15 +180,16 @@ test("keeps incoming content inert for the full fade and cancels rapid transitio
   assert.equal(transition.state.frosted, true);
   transition.runFrame();
   transition.runFrame();
-  assert.equal(transition.state.frosted, false, "the incoming surface now fades into view");
-  assert.equal(transition.state.phase, "incoming", "incoming content stays inert during its visible fade");
+  assert.equal(transition.state.frosted, false, "the incoming surface begins to clear");
+  assert.equal(transition.state.phase, "incoming", "incoming content stays inert while it clears");
   assert.equal(transition.runTimer(), FROSTED_STATE_DURATION_MS);
   assert.equal(transition.state.phase, "stable");
 
   const retarget = createHarness();
   retarget.controller.select("skills:normal-return");
+  const outgoingTimer = [...retarget.timers.keys()];
   retarget.controller.select("matrix:normal-return");
-  assert.equal(retarget.timers.size, 1, "retargeting cancels the obsolete outgoing timer");
+  assert.deepEqual([...retarget.timers.keys()], outgoingTimer, "retargeting keeps the original frost deadline");
   retarget.runTimer();
   assert.equal(retarget.state.displayed, "matrix:normal-return");
 
@@ -315,7 +316,8 @@ test("keeps action speech portable, claims bounded, and integration Chromebook-o
   assert.match(disclosure, /const hasChromebookViews = projectSlug === "chromebook-management"/u);
   assert.match(disclosure, /element\.tabIndex >= 0 && !element\.closest\("\[hidden\], \[aria-hidden='true'\]"\)/u);
   assert.match(disclosure, /<ChromebookManagementViews[\s\S]*?instanceId=\{projectId\}[\s\S]*?technologies=\{technologies\}/u);
-  for (const source of [resumeProjects, heldProjects, projectsPage]) {
+  assert.match(projectsPage, /<ResumeView \/>/u, "old bookmarks render Timeline with its original project disclosures");
+  for (const source of [resumeProjects, heldProjects]) {
     assert.match(source, /<ProjectDescriptionDisclosure[\s\S]*?projectSlug=\{project\.slug\}[\s\S]*?technologies=\{project\.technologies\}[\s\S]*?\/>/u);
   }
 });

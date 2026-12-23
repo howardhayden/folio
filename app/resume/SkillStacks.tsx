@@ -1,9 +1,12 @@
 "use client";
 
+import { useDialogMotion } from "../components/DisclosureMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LegacyIcon, type LegacyIconName } from "../components/LegacyIcon";
 import { TerminalBranchTree } from "../components/TerminalBranchTree";
 import { skillStacks } from "../data";
+import { proofFor, skillId } from "./skillEvidence";
+import { projectsTitle, selectProjects } from "./projectSelection";
 
 const iconByStackId: Record<string, LegacyIconName> = {
   "systems-architecture": "map",
@@ -19,18 +22,58 @@ const iconByStackId: Record<string, LegacyIconName> = {
 
 export type SkillStack = (typeof skillStacks)[number];
 
-export function SkillStackContent({ stack, contentId }: { stack: SkillStack; contentId: string }) {
+type SkillNavigation = (event: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
+
+function LinkedSkills({ items, onNavigate }: { items: string[]; onNavigate?: SkillNavigation }) {
+  return (
+    <ul className="tool-branch-list">
+      {items.map((label, index) => {
+        const proof = proofFor(label);
+        return (
+          <li key={label} className="tool-branch-node">
+            <div className="tool-branch-line">
+              <span className="tool-branch-prefix" aria-hidden="true">
+                {index === items.length - 1 ? "└─ " : "├─ "}
+              </span>
+              {proof ? (
+                <a
+                  className="tool-branch-label skill-proof-link"
+                  href={`/resume/?skill=${skillId(label)}#projects-title`}
+                  onClick={event => onNavigate?.(event, event.currentTarget.href)}
+                >
+                  <span className="skill-proof-name">{label}</span>
+                  <small>{proof.length} {proof.length === 1 ? "project" : "projects"}</small>
+                </a>
+              ) : (
+                <span className="tool-branch-label">{label}</span>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function SkillStackContent({ stack, contentId, links, onNavigate }: {
+  stack: SkillStack;
+  contentId: string;
+  links?: boolean;
+  onNavigate?: SkillNavigation;
+}) {
   return (
     <div className="skill-stack-details" id={contentId}>
       {stack.items.length > 0 ? (
-        <TerminalBranchTree branches={stack.items.map((label) => ({ label }))} />
+        links ? <LinkedSkills items={stack.items} onNavigate={onNavigate} />
+          : <TerminalBranchTree branches={stack.items.map((label) => ({ label }))} />
       ) : null}
       {stack.sections.map((section, index) => {
         const sectionTitleId = `${contentId}-section-${index + 1}`;
         return (
           <section className="skill-stack-group" aria-labelledby={sectionTitleId} key={section.label}>
-            <h4 id={sectionTitleId}>{section.label}</h4>
-            <TerminalBranchTree branches={section.items.map((label) => ({ label }))} />
+            <h4 id={sectionTitleId} className="signal-fuzz">{section.label}</h4>
+            {links ? <LinkedSkills items={section.items} onNavigate={onNavigate} />
+              : <TerminalBranchTree branches={section.items.map((label) => ({ label }))} />}
           </section>
         );
       })}
@@ -41,11 +84,12 @@ export function SkillStackContent({ stack, contentId }: { stack: SkillStack; con
 type SkillStackCardProps = Readonly<{
   stack: SkillStack;
   idPrefix?: string;
+  onNavigate?: SkillNavigation;
   onOpen?: (stackId: string, trigger: HTMLElement) => void;
 }>;
 
 /** The canonical skill card; Search uses a unique ID scope and native disclosure. */
-export function SkillStackCard({ stack, idPrefix = "skill-stack", onOpen }: SkillStackCardProps) {
+export function SkillStackCard({ stack, idPrefix = "skill-stack", onOpen, onNavigate }: SkillStackCardProps) {
   const titleId = `${idPrefix}-title-${stack.id}`;
   const contentId = `${idPrefix}-content-${stack.id}`;
   return (
@@ -74,7 +118,7 @@ export function SkillStackCard({ stack, idPrefix = "skill-stack", onOpen }: Skil
             <span>Read More</span>
             <span className="skill-stack-summary-context"> about {stack.title}</span>
           </summary>
-          <SkillStackContent stack={stack} contentId={contentId} />
+          <SkillStackContent stack={stack} contentId={contentId} links={!onOpen} onNavigate={onNavigate} />
         </details>
       </div>
     </article>
@@ -91,7 +135,16 @@ export default function SkillStacks() {
     [selectedStackId],
   );
 
-  const closeSkillStack = useCallback(() => setSelectedStackId(null), []);
+  const dismiss = useDialogMotion(dialogRef, Boolean(selectedStack));
+  const closeSkillStack = useCallback(() => dismiss(() => setSelectedStackId(null)), [dismiss]);
+
+  const followSkill: SkillNavigation = (event) => {
+    if (!selectProjects(event)) return;
+    // The link selected a different section. Restore focus at the new evidence
+    // instead of returning to a disclosure that is now below the viewport.
+    returnFocusRef.current = document.getElementById(projectsTitle);
+    closeSkillStack();
+  };
 
   const openSkillStack = (stackId: string, trigger: HTMLElement) => {
     returnFocusRef.current = trigger;
@@ -189,7 +242,7 @@ export default function SkillStacks() {
         className="modal resume-modal skill-stack-modal"
         role="presentation"
         hidden={!selectedStack}
-        onPointerDown={(event) => {
+        onClick={(event) => {
           if (event.target === event.currentTarget) closeSkillStack();
         }}
       >
@@ -203,12 +256,12 @@ export default function SkillStacks() {
             aria-keyshortcuts="Escape"
             tabIndex={-1}
           >
-            <div className="row justify-content-center stack-icon signal-fuzz" aria-hidden="true">
-              <LegacyIcon name={iconByStackId[selectedStack.id]} />
-            </div>
+            <button type="button" className="modal-dismiss" onClick={closeSkillStack}>Close</button>
             <h3 id={`skill-stack-modal-title-${selectedStack.id}`}>{selectedStack.title}</h3>
             <SkillStackContent
               stack={selectedStack}
+              links
+              onNavigate={followSkill}
               contentId={`skill-stack-modal-content-${selectedStack.id}`}
             />
           </div>

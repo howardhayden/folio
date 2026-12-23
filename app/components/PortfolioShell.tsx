@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { prepareForest } from "../resume/forest";
 import ResumeView from "../resume/ResumeView";
 import ShelfExplorer from "../shelf/ShelfExplorer";
 import ToolsView from "../tools/ToolsView";
 import { papers } from "../data";
 import HomeView from "./HomeView";
+import { selectionEvent } from "../resume/projectSelection";
+import { Leaving, useFog } from "./useFog";
 import { SiteHeader, type SiteRouteKey } from "./SiteChrome";
 import {
   normalizePortfolioView,
@@ -19,12 +22,17 @@ function viewFromLocation(fallback: PortfolioView): PortfolioView {
   if (hashView) return hashView;
 
   const queryView = normalizePortfolioView(new URLSearchParams(window.location.search).get("view"));
-  return queryView ?? fallback;
+  const page = window.location.pathname.replace(/(?:index(?:\.html)?)?\/?$/u, "").split("/").filter(Boolean)[0];
+  return queryView ?? normalizePortfolioView(page ?? "home") ?? fallback;
 }
 
 export default function PortfolioShell({ initialView = "home" }: { initialView?: PortfolioView }) {
-  const [activeView, setActiveView] = useState<PortfolioView>(initialView);
+  const [destination, setActiveView] = useState<PortfolioView>(initialView);
+  const { shown: activeView, icing } = useFog(destination);
   const hasMountedRef = useRef(false);
+  useEffect(() => {
+    if (destination === "resume" && activeView !== destination && icing) return prepareForest();
+  }, [destination, activeView, icing]);
 
   const navigateToView = useCallback((route: SiteRouteKey, event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (
@@ -37,11 +45,14 @@ export default function PortfolioShell({ initialView = "home" }: { initialView?:
     ) return;
 
     event.preventDefault();
-    const nextLocation = `/#${route}`;
-    const currentLocation = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const nextLocation = event.currentTarget.getAttribute("href")!;
+    const currentLocation = window.location.pathname + window.location.search + window.location.hash;
     if (currentLocation !== nextLocation) window.history.pushState(null, "", nextLocation);
+    if (route === "resume") window.dispatchEvent(new Event(selectionEvent));
+    if (route === "home" && route === activeView) window.dispatchEvent(new Event("hah-desk"));
     setActiveView(route);
-  }, []);
+    if (route === activeView) window.scrollTo({ top:0 });
+  }, [activeView]);
 
   useEffect(() => {
     const synchronizeView = () => setActiveView(viewFromLocation(initialView));
@@ -66,7 +77,7 @@ export default function PortfolioShell({ initialView = "home" }: { initialView?:
       return;
     }
 
-    window.scrollTo(0, 0);
+    if (window.location.hash !== "#timeline") window.scrollTo(0, 0);
     const focusFrame = window.requestAnimationFrame(() => {
       document.querySelector<HTMLElement>(`main[data-page-view="${activeView}"]`)
         ?.focus({ preventScroll: true });
@@ -75,17 +86,19 @@ export default function PortfolioShell({ initialView = "home" }: { initialView?:
   }, [activeView]);
 
   return (
-    <div className="portfolio-shell" data-portfolio-shell="true" data-active-view={activeView}>
-      {activeView === "shelf" ? (
-        <ShelfExplorer papers={papers} onNavigate={navigateToView} />
-      ) : (
-        <>
-          <SiteHeader current={activeView} onNavigate={navigateToView} />
-          {activeView === "resume" ? <ResumeView /> : null}
-          {activeView === "tools" ? <ToolsView /> : null}
-          {activeView === "home" ? <HomeView /> : null}
-        </>
-      )}
+    <div className="portfolio-shell" data-portfolio-shell="true" data-active-view={activeView} data-icing={icing || undefined}>
+      <Leaving.Provider value={destination !== activeView}>
+        {activeView === "shelf" ? (
+          <ShelfExplorer papers={papers} onNavigate={navigateToView} />
+        ) : (
+          <>
+            <SiteHeader current={activeView} onNavigate={navigateToView} />
+            {activeView === "resume" ? <ResumeView /> : null}
+            {activeView === "tools" ? <ToolsView /> : null}
+            {activeView === "home" ? <HomeView follow={event => navigateToView("resume", event)} /> : null}
+          </>
+        )}
+      </Leaving.Provider>
     </div>
   );
 }

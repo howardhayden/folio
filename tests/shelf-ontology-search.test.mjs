@@ -12,6 +12,18 @@ import {
 const blank = () => ({ language: "", publisher: "", author: "", collection: "" });
 const titles = (items) => items.map(({ title }) => title);
 
+test("The Pressure Cooker keeps its numbered Shelf entry across combined filters", () => {
+  const title = "The Pressure Cooker: Forging Naval Officers Through Marine Leadership";
+  assert.equal(papers[30].title, "Nippon Sangoku: The Three Nations of the Rising Sun");
+  assert.equal(papers[31].title, title);
+  assert.equal(papers[31].date, "2015-11-17");
+  const filters = { language: "English", publisher: "Lulu.com", author: "John Crouch", collection: "Personal Resilience" };
+  const matches = filterShelfPapers(papers, filters);
+  assert.deepEqual(titles(matches), [title]);
+  assert.equal(papers.indexOf(matches[0]) + 1, 32);
+  assert.deepEqual(filterShelfPapers(papers, { ...filters, collection: "Societal Resilience" }), []);
+});
+
 test("Shelf compiles one collision universe per existing input", () => {
   const indexes = compileShelfSearchIndexes(papers);
   assert.deepEqual(Object.keys(indexes), [...SHELF_SEARCH_FIELDS]);
@@ -126,15 +138,42 @@ test("Shelf applies generic progressive correction independently across every fi
     "Charles/Cara is a distinct corrected-surface tie and must fail closed");
 });
 
-test("Shelf Search applies the same five-pixel fog to its stable trigger without changing its footprint", async () => {
-  const [source, css] = await Promise.all([
+test("Shelf Search keeps the trigger readable and reveals the same borderless menu as Timeline", async () => {
+  const [source, css, motion] = await Promise.all([
     readFile(new URL("../app/shelf/ShelfExplorer.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/disclosure-motion.css", import.meta.url), "utf8"),
   ]);
-
-  assert.match(source, /aria-expanded=\{open\}[\s\S]*?<span className="signal-fuzz signal-fuzz--nav">Search<\/span>/u);
-  assert.match(css, /\.nav-btn#navbarDropdown \.signal-fuzz--nav \{[\s\S]*?display: inline-block;[\s\S]*?transition: filter \.5s ease, opacity \.5s ease/u);
-  assert.match(css, /\.nav-btn#navbarDropdown::after \{[\s\S]*?transition: filter \.5s ease, opacity \.5s ease/u);
-  assert.match(css, /\.nav-btn#navbarDropdown\[aria-expanded="true"\] \.signal-fuzz--nav,\s*\.nav-btn#navbarDropdown\[aria-expanded="true"\]::after \{[\s\S]*?filter: blur\(5px\);[\s\S]*?opacity: 0/u);
-  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)[\s\S]*?\.nav-btn#navbarDropdown\[aria-expanded="true"\] \.signal-fuzz--nav,\s*\.nav-btn#navbarDropdown\[aria-expanded="true"\]::after \{[\s\S]*?filter: none;[\s\S]*?opacity: 1/u);
+  assert.ok(source.includes('aria-controls="shelf-filters" aria-expanded={open}'));
+  assert.ok(source.includes('id="shelf-filters"'));
+  assert.ok(source.includes('inert={!open}'));
+  assert.doesNotMatch(css, /#navbarDropdown[^{}]*\{[^}]*filter: blur/u);
+  const dropdown = css.slice(css.indexOf(".forest-switch > .dropdown .dropdown-menu,"));
+  const menu = dropdown.split("}")[0];
+  assert.ok(menu.includes("border: 0;") && menu.includes("box-shadow: none;"));
+  const row = dropdown.match(/\.dropdown-menu \.shelf-search-entry \{([^}]*)\}/u)?.[1] ?? "";
+  for (const declaration of ["border: 0;", "box-shadow: none;", "text-align: left;", "calc(var(--branch-indent) + 2.5ch)"]) assert.ok(row.includes(declaration));
+  const paper = css.match(/^\.modal-content,\s*dialog,\s*\[role="dialog"\]\[aria-modal="true"\],\s*\.dropdown-menu \.form-group \{([^}]*)\}/mu)?.[1] ?? "";
+  assert.ok(css.includes("--dialog-paper: rgb(255 255 255 / 94%);"));
+  assert.ok(paper.includes("background-color: var(--dialog-paper);"));
+  assert.ok(paper.includes("border-radius: var(--dialog-radius);"));
+  assert.ok(menu.includes("background: transparent;") && row.includes("background: transparent;"),
+    "Only individual rows paint the dialog background, leaving the gaps open");
+  assert.ok(source.includes('className="filter-prompt" aria-hidden="true"'));
+  const tree = await readFile(new URL("../app/components/terminal-motion.css", import.meta.url), "utf8");
+  const directory = await readFile(new URL("../app/workbench.css", import.meta.url), "utf8");
+  assert.match(directory, /\.desk-tree li::before, \.dropdown-menu \.form-group::before \{\s*content: "├─"/u);
+  assert.match(directory, /\.desk-tree li:last-child::before, \.dropdown-menu \.form-group:last-child::before \{\s*content: "└─"/u);
+  const joint = dropdown.split(".form-group::before {")[1].split("}")[0];
+  assert.doesNotMatch(joint, /content:|height: 1px/u, "Keep actual text for the shared branch shadow");
+  assert.ok(joint.includes("margin-left: calc(.5px - .5ch)") && joint.includes("line-height: var(--row-height)"));
+  const emphasis = tree.split(".form-group[data-preview]::before,")[1].split("}")[0];
+  assert.ok(emphasis.includes(".tool-branch-prefix,") && emphasis.includes(".shelf-manifest-prefix,"));
+  assert.ok(emphasis.includes("text-shadow: .045em 0 currentColor;"));
+  assert.doesNotMatch(tree, /font-weight: 700/u, "The stroke belongs on the branch, preserving the label font");
+  assert.ok(tree.includes(".form-group:has(~ [data-preview])::after"));
+  assert.ok(tree.includes("input:focus)[data-block]) + .filter-prompt::after"));
+  assert.ok(css.includes(".form-group:is([data-preview],:focus-within,:has([aria-current])) .terminal-menu-label,"));
+  assert.ok(dropdown.includes('margin-top: var(--branch-gap)'));
+  assert.ok(motion.includes("clip-path: inset(0 0 100%)") && motion.includes("clip-path: inset(0)"));
 });

@@ -38,8 +38,10 @@ export function AsciiDrawing() {
     const stage=stageRef.current,body=bodyRef.current,hair=hairRef.current;
     if(!stage||!body||!hair)return;
     const bodyRows=Array.from(body.children),hairRows=Array.from(hair.children);
+    const desk=stage.closest("main")?.querySelector(".home-desk");
     const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
     const fine=window.matchMedia("(any-hover: hover) and (any-pointer: fine)");
+    let visible=typeof IntersectionObserver==="undefined";
     let motion=new CatMotion(),raf=0,lastTime=0,activeTime=0,lastFrame=-FRAME_MS,lastSample=0,count=0;
     let lastPoint:{x:number;y:number}|null=null;
     const draw=(pose:Parameters<typeof renderCatFrame>[0])=>{
@@ -59,8 +61,13 @@ export function AsciiDrawing() {
       stage.dataset.asciiPlayCount=String(motion.taps);
     };
     const tick=(timestamp:number)=>{
-      raf=0;if(document.hidden||reduced.matches)return;
-      if(!stage.getClientRects().length){lastTime=0;raf=requestAnimationFrame(tick);return;}
+      raf=0;if(!visible||document.hidden||reduced.matches)return;
+      // The cat and desk can share a compositor tile on narrow screens.
+      // Hold the character clock through both legs of a desk transition.
+      if(stage.closest("[data-icing=true],[data-fog-moving]")
+        || desk?.querySelector("[data-icing=true],[data-fog-moving]")){
+        lastTime=0;raf=requestAnimationFrame(tick);return;
+      }
       const dt=lastTime?Math.min(80,timestamp-lastTime):0;
       lastTime=timestamp;activeTime+=dt;
       // Regenerate on a deliberate character clock. Joints still evolve with
@@ -74,7 +81,7 @@ export function AsciiDrawing() {
     };
     const start=()=>{
       cancelAnimationFrame(raf);lastTime=0;raf=0;
-      if(!document.hidden&&!reduced.matches)raf=requestAnimationFrame(tick);
+      if(visible&&!document.hidden&&!reduced.matches)raf=requestAnimationFrame(tick);
     };
     const preferences=()=>{
       motion=new CatMotion();activeTime=0;lastFrame=-FRAME_MS;lastSample=0;
@@ -83,7 +90,7 @@ export function AsciiDrawing() {
       start();
     };
     const move=(event:PointerEvent)=>{
-      if(reduced.matches||!fine.matches||event.pointerType==="touch")return;
+      if(!visible||reduced.matches||!fine.matches||event.pointerType==="touch")return;
       const rect=stage.getBoundingClientRect();
       if(rect.width<=0||rect.height<=0)return;
       const distance=lastPoint?Math.hypot(event.clientX-lastPoint.x,event.clientY-lastPoint.y):0;
@@ -91,6 +98,14 @@ export function AsciiDrawing() {
       motion.move(pointerInDrawing(event.clientX,event.clientY,rect),activeTime,distance);
     };
     const leave=()=>{if(motion.inside)motion.leave(activeTime);lastPoint=null;};
+    const observer=typeof IntersectionObserver==="undefined"?null:new IntersectionObserver(entries=>{
+      const latest=entries[entries.length-1];
+      if(visible===latest.isIntersecting)return;
+      visible=latest.isIntersecting;
+      if(!visible)leave();
+      start();
+    });
+    observer?.observe(stage);
     window.addEventListener("pointermove",move,{passive:true});
     window.addEventListener("blur",leave);
     document.addEventListener("pointerleave",leave);
@@ -98,6 +113,7 @@ export function AsciiDrawing() {
     reduced.addEventListener("change",preferences);fine.addEventListener("change",preferences);
     preferences();
     return()=>{
+      observer?.disconnect();
       cancelAnimationFrame(raf);window.removeEventListener("pointermove",move);window.removeEventListener("blur",leave);
       document.removeEventListener("pointerleave",leave);document.removeEventListener("visibilitychange",start);
       reduced.removeEventListener("change",preferences);fine.removeEventListener("change",preferences);

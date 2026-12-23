@@ -1,11 +1,15 @@
 "use client";
 
+import { createPortal } from "react-dom";
+import { useFog } from "../components/useFog";
+import { useDialogMotion } from "../components/DisclosureMotion";
 import {
   useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
   type Ref,
@@ -28,6 +32,7 @@ import { mayRevealLatticeOutput } from "./lattice/outputProtection.js";
 import { projects } from "./projects.js";
 import ProjectDescriptionDisclosure from "./ProjectDescriptionDisclosure";
 import ProjectResources from "./ProjectResources";
+import ProjectBrowser from "./ProjectBrowser";
 import { TerminalProgressBar } from "../components/TerminalProgressBar";
 import { RovingStateTabs, TerminalStateDiagram } from "./ChromebookManagementViews";
 import { latticeServiceViewState } from "./lattice/serviceView.js";
@@ -207,6 +212,8 @@ type ResumeProject = (typeof projects)[number];
 
 type ResumeProjectCardProps = Readonly<{
   project: ResumeProject;
+  highlightLabel?: string;
+  reading?: string;
   headingPrefix?: string;
   disclosureId?: string;
   latticeLaunchRef?: Ref<HTMLAnchorElement>;
@@ -217,6 +224,8 @@ type ResumeProjectCardProps = Readonly<{
 /** The canonical Resume project card, shared verbatim with Resume Search. */
 export function ResumeProjectCard({
   project,
+  highlightLabel,
+  reading,
   headingPrefix = "project",
   disclosureId = project.id,
   latticeLaunchRef,
@@ -245,6 +254,7 @@ export function ResumeProjectCard({
               onClick={onLatticeLaunch}
             >
               <ProjectIcon icon={project.icon as ProjectIconName} />
+              <span>Use Text to Lattice</span>
             </a>
           ) : latticeProject ? (
             <a
@@ -282,7 +292,7 @@ export function ResumeProjectCard({
         </h3>
 
         <ProjectDescriptionDisclosure
-          hook={project.summary[0]}
+          hook={reading ?? project.summary[0]}
           paragraph={project.summary[1]}
           projectId={disclosureId}
           projectName={project.name}
@@ -290,10 +300,12 @@ export function ResumeProjectCard({
           technologies={project.technologies}
         />
 
-        <ProjectResources projectName={project.name} resources={project.resources ?? []} />
+        <ProjectResources projectName={project.name} highlightLabel={highlightLabel} resources={project.resources ?? []} />
 
         <p className="card-text">
-          <small>{project.publication.label}</small>
+          <small>{linksToAuthoritativeSource
+            ? <a href={project.canonicalPath} aria-label={project.name + " project record, " + project.publication.label}>{project.publication.label}</a>
+            : project.publication.label}</small>
         </p>
       </div>
     </article>
@@ -452,8 +464,9 @@ const networkSteps = [
   },
 ];
 
-function LatticeNetworkDiagram() {
-  const [step, setStep] = useState(networkSteps[0]);
+function LatticeNetworkDiagram({ active }: { active: boolean }) {
+  const [requestedStep, setStep] = useState(networkSteps[0]);
+  const { shown: step, icing } = useFog(requestedStep, !active);
   const node = (area: string, name: string, detail: string) => (
     <div className="lattice-map-node" style={{ gridArea: area }} data-traced={step.route.includes(area)}>
       <strong>{name}</strong><small>{detail}</small>
@@ -478,9 +491,10 @@ function LatticeNetworkDiagram() {
           if (next) setStep(next);
         }}
         panelId="lattice-map-step-panel"
-        selected={step.id}
+        selected={requestedStep.id}
       />
-      <div id="lattice-map-step-panel" role="tabpanel" aria-labelledby={`lattice-map-step-${step.id}-tab`}>
+      <div id="lattice-map-step-panel" role="tabpanel" aria-labelledby={`lattice-map-step-${requestedStep.id}-tab`}
+        className={active ? "shelf-fog" : undefined} data-icing={icing || undefined} aria-busy={icing}>
         <p className="lattice-map-explanation">{step.explanation}</p>
         <div className="lattice-map-grid" role="img" aria-label="GitHub Pages delivers the page through Cloudflare’s page Worker to your browser. Your browser exchanges text and results only with the API Worker on hah.dev. The API Worker checks a shared counter that holds no passage text. Only admitted requests reach Hugging Face and OpenRouter, which route drafting to Qwen on Parasail and review to Llama on CoreWeave. The result returns through the API Worker to your browser.">
           {node("pages", "GitHub Pages", "Serves the résumé")}
@@ -535,7 +549,12 @@ function latticeVisibleFindings(result: LatticeResult): string[] {
   return [...new Set<string>(findings.map(latticeFindingMessage))].slice(0, 5);
 }
 
+const subscribeDocument = () => () => {};
+const onClient = () => true;
+const onServer = () => false;
+
 export default function ResumeProjects() {
+  const mounted = useSyncExternalStore(subscribeDocument, onClient, onServer);
   const [latticeOpen, setLatticeOpen] = useState(false);
   const [latticeInput, setLatticeInput] = useState("");
   const [latticeUseConfirmed, setLatticeUseConfirmed] = useState(false);
@@ -543,7 +562,11 @@ export default function ResumeProjects() {
   const [latticeInputInvalid, setLatticeInputInvalid] = useState(false);
   const [latticeResult, setLatticeResult] = useState<LatticeResult | null>(null);
   const [latticePhase, setLatticePhase] = useState<LatticePhase>("idle");
-  const [latticeView, setLatticeView] = useState<LatticeView>("api");
+  // A direct map link opens straight into its destination. Subsequent tab
+  // choices update the tab stop immediately and exchange views under the fog.
+  const [tab, setTab] = useState<{ id: LatticeView; direct: boolean }>({ id: "api", direct: true });
+  const setLatticeView = (id: LatticeView) => setTab({ id, direct: false });
+  const { shown: latticeView, icing } = useFog(tab.id, tab.direct || !latticeOpen);
   const [latticeLastActivePhase, setLatticeLastActivePhase] = useState<LatticePhase | null>(null);
   const [latticeServicePhase, setLatticeServicePhase] = useState<string | null>(null);
   const latticeDialogRef = useRef<HTMLDivElement>(null);
@@ -611,12 +634,13 @@ export default function ResumeProjects() {
     };
   }, []);
 
+  const dismiss = useDialogMotion(latticeDialogRef, latticeOpen);
   const closeLattice = useCallback(() => {
     // Closing is visibility-only. Cancel and Start over are the explicit
     // teardown controls; input, active work, and any eventual result remain
     // mounted for the next open.
-    setLatticeOpen(false);
-  }, []);
+    dismiss(() => setLatticeOpen(false));
+  }, [dismiss]);
 
   useEffect(() => {
     latticeCloseRef.current = closeLattice;
@@ -832,7 +856,7 @@ export default function ResumeProjects() {
 
   const openLattice = useCallback((trigger: HTMLAnchorElement, view?: LatticeView) => {
     latticeTriggerRef.current = trigger;
-    if (view) setLatticeView(view);
+    if (view) setTab({ id: view, direct: true });
     setLatticeOpen(true);
     setLatticePhase((current) => current === "idle" ? "ready" : current);
   }, []);
@@ -851,24 +875,23 @@ export default function ResumeProjects() {
   }, [openLattice]);
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const legacyQueryLaunch = url.searchParams.get("tool") === "text-to-lattice";
-    if (legacyQueryLaunch) {
-      window.location.replace("/resume/#text-to-lattice");
-      return;
+    function openFromLocation() {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("tool") === "text-to-lattice") {
+        window.location.replace("/resume/#text-to-lattice");
+        return;
+      }
+      const openNetwork = url.hash === "#text-to-lattice-network";
+      if (url.hash !== "#text-to-lattice" && !openNetwork) return;
+      const trigger = latticeDirectLaunchRef.current;
+      if (!trigger) return;
+      url.hash = "#project-lattice";
+      window.history.replaceState(window.history.state, "", url);
+      openLattice(trigger, openNetwork ? "network" : "api");
     }
-    const openNetwork = url.hash === "#text-to-lattice-network";
-    if (url.hash !== "#text-to-lattice" && !openNetwork) return;
-    const trigger = latticeDirectLaunchRef.current;
-    if (!trigger) return;
-    url.hash = "#project-lattice";
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${url.pathname}${url.search}${url.hash}`,
-    );
-    if (openNetwork) openLattice(trigger, "network");
-    else openLattice(trigger);
+    openFromLocation();
+    window.addEventListener("hashchange", openFromLocation);
+    return () => window.removeEventListener("hashchange", openFromLocation);
   }, [openLattice]);
 
   const updateLatticeInput = (value: string) => {
@@ -973,253 +996,252 @@ export default function ResumeProjects() {
     nativeEvent.dataTransfer?.clearData();
   };
 
-  return (
-    <>
-      <section className="container" aria-labelledby="projects-title">
-        <h2 className="text-center skill-stack-heading" id="projects-title">
-          Projects
-        </h2>
-
-        <div className="folio-card-grid">
-          {projects.map((project) => (
-            <ResumeProjectCard
-              project={project}
-              latticeLaunchRef={project.id === "lattice" ? latticeDirectLaunchRef : undefined}
-              onLatticeLaunch={"interaction" in project && project.interaction === "lattice-demo" ? launchLattice : undefined}
-              key={project.id}
-            />
-          ))}
-        </div>
-        <p className="project-record-link"><a href="/projects/">All canonical project records</a></p>
-        <noscript>
-          <p className="lattice-noscript-note">
-            Text to Lattice is unavailable here. <a href="/projects/lattice/text-to-lattice/">Read the tool details</a>.
-          </p>
-        </noscript>
-      </section>
-
+  // A fixed dialog must stay outside the filter applied to Timeline.
+  const dialog = (
+    <div
+      className="modal resume-modal lattice-modal"
+      role="presentation"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeLattice();
+      }}
+      hidden={!latticeOpen}
+    >
       <div
-        className="modal resume-modal lattice-modal"
-        role="presentation"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) closeLattice();
-        }}
-        hidden={!latticeOpen}
+        ref={latticeDialogRef}
+        className="modal-content lattice-modal-content"
+        id="lattice-demo-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lattice-demo-title"
+        aria-describedby="lattice-demo-description lattice-processing-summary"
+        aria-keyshortcuts="Escape"
+        tabIndex={-1}
       >
-        <div
-          ref={latticeDialogRef}
-          className="modal-content lattice-modal-content"
-          id="lattice-demo-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="lattice-demo-title"
-          aria-describedby="lattice-demo-description lattice-processing-summary"
-          aria-keyshortcuts="Escape"
-          tabIndex={-1}
-        >
-          <h3 id="lattice-demo-title">Text to Lattice</h3>
+        <h3 id="lattice-demo-title">Text to Lattice</h3>
 
-          <RovingStateTabs
-            className="chromebook-view-tabs"
-            idPrefix="lattice-view"
-            items={[{ id: "api", label: "Use the API" }, { id: "diagram", label: "Service diagram" }, { id: "network", label: "Network map" }]}
-            label="Text to Lattice views"
-            onSelect={(view) => { if (view === "api" || view === "diagram" || view === "network") setLatticeView(view); }}
-            panelId="lattice-view-panel"
-            selected={latticeView}
-          />
-          <span className="chromebook-visually-hidden" role="status" aria-live="polite">{progressText}</span>
-          <div id="lattice-view-panel" role="tabpanel" aria-labelledby={`lattice-view-${latticeView}-tab`}>
-          <div className="lattice-api-view" hidden={latticeView !== "api"}>
+        <RovingStateTabs
+          className="chromebook-view-tabs"
+          idPrefix="lattice-view"
+          items={[{ id: "api", label: "Use the API" }, { id: "diagram", label: "Service diagram" }, { id: "network", label: "Network map" }]}
+          label="Text to Lattice views"
+          onSelect={(view) => { if (view === "api" || view === "diagram" || view === "network") setLatticeView(view); }}
+          panelId="lattice-view-panel"
+          selected={tab.id}
+        />
+        <span className="chromebook-visually-hidden" role="status" aria-live="polite">{progressText}</span>
+        <div id="lattice-view-panel" role="tabpanel" aria-labelledby={`lattice-view-${tab.id}-tab`}
+          className="shelf-fog" data-icing={icing || undefined} aria-busy={icing}
+          aria-hidden={icing || undefined} inert={icing || undefined}>
+        <div className="lattice-api-view" hidden={latticeView !== "api"}>
 
-          <div className="lattice-modal-introduction">
-            <p id="lattice-demo-description" className="lattice-modal-description">
-              Enter up to {LATTICE_WORD_LIMIT} words. One model drafts and another checks the meaning against your source. Follow their progress in the terminal. It can show a rewrite, keep your original, flag a draft for review, or explain why it withheld the text.
-            </p>
-            <details className="lattice-disclosure">
-              <summary id="lattice-processing-summary">External processing, privacy and limits</summary>
-              <div className="lattice-disclosure-content">
-            <p id="lattice-external-privacy" className="lattice-local-note">
-              This text leaves hah.dev for processing by the configured external Hugging Face inference service only when you choose <strong>Process with external service</strong>. hah.dev does not retain your sample or result. Do not submit classified, controlled, privileged, export-controlled, operationally sensitive, or otherwise restricted information. <a href="/projects/lattice/text-to-lattice/#text-to-lattice-privacy">Privacy details</a>.
-            </p>
-            <p id="lattice-model-disclosure" className="lattice-local-note">
-              Long passages can receive a third review when earlier checks find unresolved wording or meaning. A qualifying long job can run for up to 30 minutes, with five more minutes for browser setup and transfer.
-              Model-assisted result: Qwen3-235B-A22B-Instruct-2507 drafts and Llama 3.3 70B Instruct checks through the configured external service. Hugging Face routes requests through OpenRouter to Parasail for the draft and CoreWeave for review. OpenRouter records metadata and may categorize prompts or retain content for safety or legal purposes. Hugging Face’s settings for this route are unknown. Parasail keeps serverless inputs and outputs through delivery and may retain masked operational metadata. Its terms exclude using that content to train its models. The standard DeepInfra route deletes ordinary inputs and outputs after inference, with support, legal and temporary caching exceptions. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External processing policies are separate from hah.dev’s application no-retention rule. Known limits: the models and automated checks can alter or omit meaning, introduce bias, or fail to catch unsafe content. Review every result before relying on it. <a href={LLAMA_3_3_PUBLIC_TERMS.licenseUrl}>Built with Llama</a>.
-            </p>
-            <p className="lattice-usage-note" id="lattice-demonstration-profile">
-              Demonstration profile: after explicit confirmation, the browser sends one
-              content-free cookie setup POST and then exactly one content-bearing POST to
-              <code> /api/lattice</code>. Only the second includes your text or can initiate
-              external-provider processing. The browser does not contact model providers directly,
-              and a failed request is not retried automatically.
-            </p>
-            <p className="lattice-usage-note" id="lattice-usage-policy">
-              Demonstration only: 30 content-bearing transformation requests are accepted globally
-              per UTC day and 3 from one ordinary persistent browser cookie jar. hah.dev uses one
-              opaque, HttpOnly quota cookie scoped only to <code>/api/lattice</code> until the next UTC
-              day. It contains no submitted text or result. Blocking cookies can prevent submission.
-              Clearing them can reset the browser count. The global limit still applies.
-              Availability also depends on provider capacity.
-            </p>
-              </div>
+        <div className="lattice-modal-introduction">
+          <p id="lattice-demo-description" className="lattice-modal-description">
+            Enter up to {LATTICE_WORD_LIMIT} words. One model drafts and another checks the meaning against your source. Follow their progress in the terminal. It can show a rewrite, keep your original, flag a draft for review, or explain why it withheld the text.
+          </p>
+          <details className="lattice-disclosure">
+            <summary id="lattice-processing-summary">External processing, privacy and limits</summary>
+            <div className="lattice-disclosure-content">
+          <p id="lattice-external-privacy" className="lattice-local-note">
+            This text leaves hah.dev for processing by the configured external Hugging Face inference service only when you choose <strong>Process with external service</strong>. hah.dev does not retain your sample or result. Do not submit classified, controlled, privileged, export-controlled, operationally sensitive, or otherwise restricted information. <a href="/projects/lattice/text-to-lattice/#text-to-lattice-privacy">Privacy details</a>.
+          </p>
+          <p id="lattice-model-disclosure" className="lattice-local-note">
+            Long passages can receive a third review when earlier checks find unresolved wording or meaning. A qualifying long job can run for up to 30 minutes, with five more minutes for browser setup and transfer.
+            Model-assisted result: Qwen3-235B-A22B-Instruct-2507 drafts and Llama 3.3 70B Instruct checks through the configured external service. Hugging Face routes requests through OpenRouter to Parasail for the draft and CoreWeave for review. OpenRouter records metadata and may categorize prompts or retain content for safety or legal purposes. Hugging Face’s settings for this route are unknown. Parasail keeps serverless inputs and outputs through delivery and may retain masked operational metadata. Its terms exclude using that content to train its models. The standard DeepInfra route deletes ordinary inputs and outputs after inference, with support, legal and temporary caching exceptions. CoreWeave describes zero data retention by default for serverless inference. Optional tracing can record requests. The tracing setting for this route is unknown. External processing policies are separate from hah.dev’s application no-retention rule. Known limits: the models and automated checks can alter or omit meaning, introduce bias, or fail to catch unsafe content. Review every result before relying on it. <a href={LLAMA_3_3_PUBLIC_TERMS.licenseUrl}>Built with Llama</a>.
+          </p>
+          <p className="lattice-usage-note" id="lattice-demonstration-profile">
+            Demonstration profile: after explicit confirmation, the browser sends one
+            content-free cookie setup POST and then exactly one content-bearing POST to
+            <code> /api/lattice</code>. Only the second includes your text or can initiate
+            external-provider processing. The browser does not contact model providers directly,
+            and a failed request is not retried automatically.
+          </p>
+          <p className="lattice-usage-note" id="lattice-usage-policy">
+            Demonstration only: 30 content-bearing transformation requests are accepted globally
+            per UTC day and 3 from one ordinary persistent browser cookie jar. hah.dev uses one
+            opaque, HttpOnly quota cookie scoped only to <code>/api/lattice</code> until the next UTC
+            day. It contains no submitted text or result. Blocking cookies can prevent submission.
+            Clearing them can reset the browser count. The global limit still applies.
+            Availability also depends on provider capacity.
+          </p>
+            </div>
+          </details>
+        </div>
+
+        <form className="lattice-form" onSubmit={runLattice} noValidate>
+          <div className="lattice-source-field">
+            <label className="lattice-input-label" htmlFor="lattice-demo-input">
+              Source text
+            </label>
+            <textarea
+              ref={latticeInputRef}
+              className="form-control shelf-search-entry resume-search-input lattice-input"
+              id="lattice-demo-input"
+              value={latticeInput}
+              rows={1}
+              dir="auto"
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="off"
+              autoComplete="off"
+              disabled={busy}
+              aria-describedby={`lattice-word-count${latticeInputInvalid && latticeError ? " lattice-input-error" : ""}`}
+              aria-errormessage={latticeInputInvalid ? "lattice-input-error" : undefined}
+              aria-invalid={latticeInputInvalid ? "true" : undefined}
+              onChange={(event) => updateLatticeInput(event.currentTarget.value)}
+            />
+            <div className="lattice-input-meta">
+              <small id="lattice-word-count" className={overLimit ? "text-red" : undefined}>{wordCount} of {LATTICE_WORD_LIMIT} words</small>
+            </div>
+          </div>
+          <div className="lattice-use-confirmation">
+            <input
+              id="lattice-use-confirmation"
+              type="checkbox"
+              checked={latticeUseConfirmed}
+              required
+              disabled={busy || wordCount === 0 || overLimit || latticeInputInvalid}
+              onChange={(event) => {
+                const confirmed = event.currentTarget.checked;
+                setLatticeUseConfirmed(confirmed);
+                if (confirmed && latticeError === LATTICE_USE_CONFIRMATION_ERROR) setLatticeError("");
+              }}
+            />
+            <label className="lattice-use-confirmation-label" htmlFor="lattice-use-confirmation">
+              I confirm that this source is in one of the supported languages, I am authorized to send it through Hugging Face and OpenRouter to Parasail for generation and CoreWeave for review, and this conversion has a lawful purpose and will not materially further conduct prohibited by the Llama 3.3 Acceptable Use Policy or the service terms of Parasail, DeepInfra or CoreWeave.
+            </label>
+            <details className="lattice-disclosure lattice-use-confirmation-detail">
+              <summary>Supported languages and use policies</summary>
+              <small id="lattice-use-confirmation-detail" className="lattice-disclosure-content">
+              Supported languages: English, German, French, Italian, Portuguese, Hindi, Spanish, and Thai. See the <a href={LLAMA_3_3_PUBLIC_TERMS.acceptableUseUrl}>Llama 3.3 Acceptable Use Policy</a>, <a href="https://www.parasail.io/legal/terms-of-service">Parasail terms of service</a>, <a href="https://deepinfra.com/terms">DeepInfra terms of service</a>, and <a href="https://docs.coreweave.com/policies/terms-of-service">CoreWeave terms of service</a>.
+              </small>
             </details>
           </div>
-
-          <form className="lattice-form" onSubmit={runLattice} noValidate>
-            <div className="lattice-source-field">
-              <label className="lattice-input-label" htmlFor="lattice-demo-input">
-                Source text
-              </label>
-              <textarea
-                ref={latticeInputRef}
-                className="form-control shelf-search-entry resume-search-input lattice-input"
-                id="lattice-demo-input"
-                value={latticeInput}
-                rows={1}
-                dir="auto"
-                spellCheck={false}
-                autoCorrect="off"
-                autoCapitalize="off"
-                autoComplete="off"
-                disabled={busy}
-                aria-describedby={`lattice-word-count${latticeInputInvalid && latticeError ? " lattice-input-error" : ""}`}
-                aria-errormessage={latticeInputInvalid ? "lattice-input-error" : undefined}
-                aria-invalid={latticeInputInvalid ? "true" : undefined}
-                onChange={(event) => updateLatticeInput(event.currentTarget.value)}
-              />
-              <div className="lattice-input-meta">
-                <small id="lattice-word-count" className={overLimit ? "text-red" : undefined}>{wordCount} of {LATTICE_WORD_LIMIT} words</small>
-              </div>
-            </div>
-            <div className="lattice-use-confirmation">
-              <input
-                id="lattice-use-confirmation"
-                type="checkbox"
-                checked={latticeUseConfirmed}
-                required
-                disabled={busy || wordCount === 0 || overLimit || latticeInputInvalid}
-                onChange={(event) => {
-                  const confirmed = event.currentTarget.checked;
-                  setLatticeUseConfirmed(confirmed);
-                  if (confirmed && latticeError === LATTICE_USE_CONFIRMATION_ERROR) setLatticeError("");
-                }}
-              />
-              <label className="lattice-use-confirmation-label" htmlFor="lattice-use-confirmation">
-                I confirm that this source is in one of the supported languages, I am authorized to send it through Hugging Face and OpenRouter to Parasail for generation and CoreWeave for review, and this conversion has a lawful purpose and will not materially further conduct prohibited by the Llama 3.3 Acceptable Use Policy or the service terms of Parasail, DeepInfra or CoreWeave.
-              </label>
-              <details className="lattice-disclosure lattice-use-confirmation-detail">
-                <summary>Supported languages and use policies</summary>
-                <small id="lattice-use-confirmation-detail" className="lattice-disclosure-content">
-                Supported languages: English, German, French, Italian, Portuguese, Hindi, Spanish, and Thai. See the <a href={LLAMA_3_3_PUBLIC_TERMS.acceptableUseUrl}>Llama 3.3 Acceptable Use Policy</a>, <a href="https://www.parasail.io/legal/terms-of-service">Parasail terms of service</a>, <a href="https://deepinfra.com/terms">DeepInfra terms of service</a>, and <a href="https://docs.coreweave.com/policies/terms-of-service">CoreWeave terms of service</a>.
-                </small>
-              </details>
-            </div>
-            {latticeError ? (
-              <p className="lattice-input-error" id="lattice-input-error" role="alert">
-                {latticeError}{!latticeInputInvalid ? <> <a href="/projects/lattice/text-to-lattice/">Tool details</a>.</> : null}
-              </p>
-            ) : null}
-            <div className="lattice-actions">
-              <button className="lattice-run-button" type="submit" disabled={primaryUnavailable}>
-                Process with external service
-              </button>
-              {latticeResult ? (
-                <button className="lattice-cancel-button" type="button" onClick={startLatticeOver} disabled={busy}>
-                  Start over
-                </button>
-              ) : null}
-            </div>
-          </form>
-
-          <div className={`lattice-progress teaching-manifest-entry--${serviceState.tone}`}>
-            <span className="teaching-manifest-percent progress-label signal-fuzz" aria-hidden="true">{progressText}</span>
-            <div
-              role={busy ? "progressbar" : undefined}
-              aria-label={busy ? "Request phase" : undefined}
-              aria-valuetext={busy ? progressText : undefined}
-            >
-              <TerminalProgressBar percent={serviceState.widthPercent} />
-            </div>
-          </div>
-
-          <section
-            ref={latticeOutputRef}
-            className="lattice-output"
-            aria-labelledby="lattice-output-title"
-            tabIndex={-1}
-            onCopy={blockLatticeOutputTransfer}
-            onCut={blockLatticeOutputTransfer}
-            onDragStart={blockLatticeOutputTransfer}
-            onContextMenu={blockLatticeOutputTransfer}
-          >
-            <h4 id="lattice-output-title">Result</h4>
-            <p className="lattice-output-register">
-              {latticeResult
-                ? latticeResult.layerLabel
-                : ""}
+          {latticeError ? (
+            <p className="lattice-input-error" id="lattice-input-error" role="alert">
+              {latticeError}{!latticeInputInvalid ? <> <a href="/projects/lattice/text-to-lattice/">Tool details</a>.</> : null}
             </p>
-            <p className="lattice-result-announcement" role="status" aria-live="polite">
-              {latticeResult ? latticeResultAnnouncement(latticeResult) : ""}
-            </p>
-            {latticeResult ? (
-              <>
-                <h5 className="lattice-output-outcome">{latticeOutcomeLabel(latticeResult)}</h5>
-                {latticeResult.status === "review-required" ? (
-                  <p className="lattice-output-note">A writing concern remains. Compare this draft with the original before using it.</p>
-                ) : null}
-                {latticeResult.status === "unable-to-attempt" ? (
-                  <p className="lattice-output-note">Nothing was changed.</p>
-                ) : null}
-                {latticeResult.status === "conformant-for-context" ? (
-                  <p className="lattice-output-note">The source already fit the selected register.</p>
-                ) : null}
-                {latticeResult.text ? (
-                  <div className="lattice-output-protection">
-                    <pre
-                      className="lattice-output-text"
-                      dir="auto"
-                      data-nosnippet=""
-                      draggable={false}
-                    >{latticeResult.text}</pre>
-                  </div>
-                ) : null}
-                {latticeVisibleFindings(latticeResult).length ? (
-                  <details className="lattice-output-findings">
-                    <summary>Why this result</summary>
-                    <ul>
-                      {latticeVisibleFindings(latticeResult).map((message, index) => (
-                        <li key={`${message}-${index}`}>{message}</li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-              </>
-            ) : (
-              <p className="lattice-output-placeholder">Your result will appear here.</p>
-            )}
-            <p className="lattice-output-privacy-curtain" aria-hidden="true">Return to this window to view the result.</p>
-          </section>
-          </div>
-          <div className="lattice-service-view" hidden={latticeView !== "diagram"}>
-            <LatticeServiceDiagram state={serviceState} />
-            <p className="chromebook-view-note">The highlight follows the live request. Repair can revisit earlier phases; bar position identifies the phase, not time remaining.</p>
-          </div>
-          <div className="lattice-service-view" hidden={latticeView !== "network"}>
-            <LatticeNetworkDiagram />
-          </div>
-          </div>
+          ) : null}
           <div className="lattice-actions">
-            {busy ? (
-              <button ref={latticeCancelButtonRef} className="lattice-cancel-button" type="button" onClick={cancelLattice} disabled={latticePhase === "canceling"}>
-                {latticePhase === "canceling" ? "Canceling…" : "Cancel"}
+            <button className="lattice-run-button" type="submit" disabled={primaryUnavailable}>
+              Process with external service
+            </button>
+            {latticeResult ? (
+              <button className="lattice-cancel-button" type="button" onClick={startLatticeOver} disabled={busy}>
+                Start over
               </button>
             ) : null}
-            <button className="lattice-cancel-button" type="button" onClick={closeLattice} aria-label={taskContinuesWhileClosed ? "Close; current task continues" : latticeResult ? "Close" : "Cancel"}>
-              {taskContinuesWhileClosed || latticeResult ? "Close" : "Cancel"}
-            </button>
+          </div>
+        </form>
+
+        <div className={`lattice-progress teaching-manifest-entry--${serviceState.tone}`}>
+          <span className="teaching-manifest-percent progress-label signal-fuzz" aria-hidden="true">{progressText}</span>
+          <div
+            role={busy ? "progressbar" : undefined}
+            aria-label={busy ? "Request phase" : undefined}
+            aria-valuetext={busy ? progressText : undefined}
+          >
+            <TerminalProgressBar percent={serviceState.widthPercent} />
           </div>
         </div>
+
+        <section
+          ref={latticeOutputRef}
+          className="lattice-output"
+          aria-labelledby="lattice-output-title"
+          tabIndex={-1}
+          onCopy={blockLatticeOutputTransfer}
+          onCut={blockLatticeOutputTransfer}
+          onDragStart={blockLatticeOutputTransfer}
+          onContextMenu={blockLatticeOutputTransfer}
+        >
+          <h4 id="lattice-output-title">Result</h4>
+          <p className="lattice-output-register">
+            {latticeResult
+              ? latticeResult.layerLabel
+              : ""}
+          </p>
+          <p className="lattice-result-announcement" role="status" aria-live="polite">
+            {latticeResult ? latticeResultAnnouncement(latticeResult) : ""}
+          </p>
+          {latticeResult ? (
+            <>
+              <h5 className="lattice-output-outcome">{latticeOutcomeLabel(latticeResult)}</h5>
+              {latticeResult.status === "review-required" ? (
+                <p className="lattice-output-note">A writing concern remains. Compare this draft with the original before using it.</p>
+              ) : null}
+              {latticeResult.status === "unable-to-attempt" ? (
+                <p className="lattice-output-note">Nothing was changed.</p>
+              ) : null}
+              {latticeResult.status === "conformant-for-context" ? (
+                <p className="lattice-output-note">The source already fit the selected register.</p>
+              ) : null}
+              {latticeResult.text ? (
+                <div className="lattice-output-protection">
+                  <pre
+                    className="lattice-output-text"
+                    dir="auto"
+                    data-nosnippet=""
+                    draggable={false}
+                  >{latticeResult.text}</pre>
+                </div>
+              ) : null}
+              {latticeVisibleFindings(latticeResult).length ? (
+                <details className="lattice-output-findings">
+                  <summary>Why this result</summary>
+                  <ul>
+                    {latticeVisibleFindings(latticeResult).map((message, index) => (
+                      <li key={`${message}-${index}`}>{message}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </>
+          ) : (
+            <p className="lattice-output-placeholder">Your result will appear here.</p>
+          )}
+          <p className="lattice-output-privacy-curtain" aria-hidden="true">Return to this window to view the result.</p>
+        </section>
+        </div>
+        <div className="lattice-service-view" hidden={latticeView !== "diagram"}>
+          <LatticeServiceDiagram state={serviceState} />
+          <p className="chromebook-view-note">The highlight follows the live request. Repair can revisit earlier phases; bar position identifies the phase, not time remaining.</p>
+        </div>
+        <div className="lattice-service-view" hidden={latticeView !== "network"}>
+          <LatticeNetworkDiagram active={latticeOpen && !icing && latticeView === "network"} />
+        </div>
+        </div>
+        <div className="lattice-actions">
+          {busy ? (
+            <button ref={latticeCancelButtonRef} className="lattice-cancel-button" type="button" onClick={cancelLattice} disabled={latticePhase === "canceling"}>
+              {latticePhase === "canceling" ? "Canceling…" : "Cancel"}
+            </button>
+          ) : null}
+          <button className={taskContinuesWhileClosed || latticeResult ? "modal-dismiss" : "lattice-cancel-button"} type="button" onClick={closeLattice} aria-label={taskContinuesWhileClosed ? "Close; current task continues" : latticeResult ? "Close" : "Cancel"}>
+            {taskContinuesWhileClosed || latticeResult ? "Close" : "Cancel"}
+          </button>
+        </div>
       </div>
+    </div>
+  );
+  return (
+    <>
+      <ProjectBrowser>
+        {(project, highlightLabel, reading) => (
+          <ResumeProjectCard
+            project={project}
+            highlightLabel={highlightLabel}
+            reading={reading}
+            latticeLaunchRef={project.id === "lattice" ? latticeDirectLaunchRef : undefined}
+            onLatticeLaunch={"interaction" in project && project.interaction === "lattice-demo" ? launchLattice : undefined}
+          />
+        )}
+      </ProjectBrowser>
+      <noscript>
+        <p className="lattice-noscript-note">
+          Text to Lattice is unavailable here. <a href="/projects/lattice/text-to-lattice/">Read the tool details</a>.
+        </p>
+      </noscript>
+      {mounted ? createPortal(dialog, document.body) : dialog}
     </>
   );
 }

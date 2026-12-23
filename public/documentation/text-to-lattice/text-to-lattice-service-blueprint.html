@@ -49,7 +49,7 @@ h3 { color: var(--ink); }
 .doc-nav, .link-row, .button-row { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.4rem; }
 .doc-nav a, .button-link, .link-row a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem .85rem; border: 1px solid var(--line); border-radius: 999px; background: white; text-decoration: none; }
 .doc-nav a[aria-current="page"] { border-color: var(--red); color: var(--red); }
-main { width: min(76rem, calc(100% - 2rem)); margin: 0 auto; padding: 2.2rem 0 5rem; }
+main { width: min(76rem, calc(100% - 2rem)); margin: 0 auto; padding: 2.5rem 0 5rem; }
 .panel { margin: 0 0 1.35rem; padding: clamp(1rem, 3vw, 1.65rem); border: 1px solid var(--line); border-radius: .2rem; background: rgba(255, 255, 255, .96); }
 .panel > :first-child { margin-top: 0; }
 .boundary { border-left: .25rem solid var(--red); }
@@ -120,6 +120,11 @@ tbody th { color: var(--red); }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { * { box-shadow: none !important; } .panel, .record, .index-card, .toolbar, .table-wrap, .radar-wrap, .overview-wrap, .boundary-list li { border-color: CanvasText; } .radar-ring, .radar-axis, .radar-shape, .overview-line, .overview-node { stroke: CanvasText; } .radar-shape, .overview-node { fill: Canvas; } .radar-point { fill: CanvasText; stroke: Canvas; } .overview-title, .overview-caption { fill: CanvasText; } }
 @media print { html, body, .site-header, .panel, .record, .index-card { background: white; color: #111; } .doc-nav, .toolbar, .skip-link, .button-row, .no-script { display: none !important; } main { width: 100%; } .record-grid, .index-grid { display: block; } .record, .index-card { break-inside: avoid; margin-bottom: .8rem; } details, details:not([open]) > :not(summary) { display: block !important; } .table-wrap, .radar-wrap, .overview-wrap { overflow: visible; } table { min-width: 0; font-size: 8pt; } a { color: #111; } }
+
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-interactive-register] .record-grid { transition: filter 500ms; }
+  [data-interactive-register][aria-busy="true"] .record-grid { filter: blur(5px); }
+}
 </style>
 </head>
 <body>
@@ -279,16 +284,39 @@ tbody th { color: var(--red); }
   var root = document.querySelector("[data-interactive-register]");
   if (!root) return;
   var records = Array.from(root.querySelectorAll("[data-record]"));
+  var groups = Array.from(root.querySelectorAll(".record-grid"));
   var search = root.querySelector("[data-doc-search]");
   var filters = Array.from(root.querySelectorAll("[data-filter-key]"));
   var status = root.querySelector("[data-doc-status]");
+  var actions = Array.from(root.querySelectorAll("[data-expand], [data-collapse], [data-download-visible]"));
+  var timer = null;
+  var pending = null;
+  var anchor = null;
   var normalize = function (value) {
     return String(value || "").normalize("NFKC").toLocaleLowerCase("und");
   };
+  function setBusy(busy) {
+    root.setAttribute("aria-busy", String(busy));
+    groups.forEach(function (group) { group.inert = busy; });
+    actions.forEach(function (action) { action.disabled = busy; });
+  }
+  function showMatches() {
+    window.clearTimeout(timer);
+    timer = null;
+    var count = 0;
+    records.forEach(function (record, index) {
+      record.hidden = !pending[index];
+      if (!record.hidden) count += 1;
+    });
+    pending = null;
+    if (status) status.textContent = count + " of " + records.length + " records visible.";
+    setBusy(false);
+    if (anchor && anchor.id === window.location.hash.slice(1)) anchor.scrollIntoView();
+    anchor = null;
+  }
   var apply = function () {
     var query = normalize(search && search.value).trim();
-    var count = 0;
-    records.forEach(function (record) {
+    pending = records.map(function (record) {
       var matchesSearch = !query || normalize(record.textContent).indexOf(query) !== -1;
       var matchesFilters = filters.every(function (filter) {
         var selected = filter.value;
@@ -296,10 +324,18 @@ tbody th { color: var(--red); }
         var values = String(record.dataset[filter.dataset.filterKey] || "").split(" ");
         return values.indexOf(selected) !== -1;
       });
-      record.hidden = !(matchesSearch && matchesFilters);
-      if (!record.hidden) count += 1;
+      return matchesSearch && matchesFilters;
     });
-    if (status) status.textContent = count + " of " + records.length + " records visible.";
+    var changed = records.some(function (record, index) { return record.hidden === pending[index]; });
+    if (!changed || !root.offsetHeight || document.hidden || !window.matchMedia ||
+        window.matchMedia("(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)").matches) {
+      showMatches();
+    } else if (timer === null) {
+      // Keep the toolbar live. Further keystrokes replace the pending matches
+      // without extending the time the register takes to ice over.
+      setBusy(true);
+      timer = window.setTimeout(showMatches, 500);
+    }
   };
   function clearFilters() {
     if (search) search.value = "";
@@ -310,9 +346,12 @@ tbody th { color: var(--red); }
     var target = document.getElementById(window.location.hash.slice(1));
     if (!target) return;
     var record = target.closest("[data-record]");
-    if (record && record.hidden) clearFilters();
     for (var node = target; node; node = node.parentElement) {
       if (node.tagName === "DETAILS") node.open = true;
+    }
+    if (record && (record.hidden || (pending && !pending[records.indexOf(record)]))) {
+      anchor = target;
+      clearFilters();
     }
   }
   revealRecord();

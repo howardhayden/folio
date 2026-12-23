@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -50,6 +51,12 @@ for (const { source, output: filename } of staticSourceCopies) {
   await mkdir(dirname(destination), { recursive: true });
   await cp(sourcePath, destination);
 }
+
+// The explorer shares TypeScript modules with the website. Node 22.13 needs
+// the flag explicitly, so scope it to the export instead of the whole build.
+execFileSync(process.execPath, [
+  "--experimental-strip-types", resolve(root, "scripts/terminal/export.mjs"), resolve(output, "terminal"),
+], { stdio: "inherit" });
 
 await writeFile(resolve(output, "CNAME"), `${(await readFile(resolve(root, "CNAME"), "utf8")).trim()}\n`);
 await writeFile(resolve(output, ".nojekyll"), "");

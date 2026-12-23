@@ -9,7 +9,7 @@ export const DRAWING_ROWS = 136;
 export const DRAWING_ORIGIN_COLUMN = 9;
 export const CAT_TAIL_SPINE = [[18.5, 56], [18.6, 61], [18.7, 65], [18, 70],
   [16.8, 75.4], [14.8, 80], [14.6, 83.3], [16.2, 85.4], [18.9, 84.2]];
-const SHADE = " .,:;clodxkO0KXNM";
+import { SHADE } from "./asciiShade.js";
 const clamp = (v, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, v));
 const noise = (r, c, seed = 0) => {
   const value = Math.sin((r + 1) * 12.9898 + (c + 1) * 78.233 + seed * 37.719) * 43758.5453;

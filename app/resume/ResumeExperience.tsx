@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
-import { LegacyIcon } from "../components/LegacyIcon";
+import { useDialogMotion } from "../components/DisclosureMotion";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import ForestTimeline from "./ForestTimeline";
 import { TerminalProgressBar } from "../components/TerminalProgressBar";
 import { timeline } from "../data";
 import { resumeEducationOverview } from "../content/siteContent.js";
@@ -25,19 +26,18 @@ function shouldInterceptResumeModalLink(event: ReactMouseEvent<HTMLAnchorElement
     && !event.altKey;
 }
 
-export default function ResumeExperience() {
+export default function ResumeExperience({ children }: { children: ReactNode }) {
   const [selected, setSelected] = useState<ModalId>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const mainTimeline = useMemo(() => timeline.filter((entry) => !["OhioLINK Luminary", "Undergraduate Teaching Assistant", "Volunteer"].includes(entry.role)), []);
-  const blurred = selected ? " resume-content-is-blurred" : "";
 
   const openModal = (modal: Exclude<ModalId, null>, trigger: HTMLElement) => {
     returnFocusRef.current = trigger;
     setSelected(modal);
   };
 
-  const closeModal = () => setSelected(null);
+  const dismiss = useDialogMotion(dialogRef, Boolean(selected));
+  const closeModal = useCallback(() => dismiss(() => setSelected(null)), [dismiss]);
 
   useEffect(() => {
     document.body.classList.toggle("resume-modal-open", Boolean(selected));
@@ -103,84 +103,67 @@ export default function ResumeExperience() {
       returnFocusRef.current = null;
       if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
     };
-  }, [selected]);
+  }, [closeModal, selected]);
 
   return (
     <>
-      <div className={`container${blurred}`}>
-        <h2 className="text-center" style={{ marginBottom: "-6vh" }}>Timeline</h2>
-        <section className="design-section-container" aria-label="Career timeline">
-          <div className="timeline">
-            {mainTimeline.map((entry, index) => {
-              const className = `timeline-entry ${index % 2 ? "left" : "right"}`;
-              const detailLink = entry.role === "Officer Candidate" ? {
-                href: resumeDetails.officer.canonicalPath,
-                onActivate: (trigger: HTMLAnchorElement) => openModal("officer", trigger),
-              } : undefined;
+      <ForestTimeline projectCards={children} renderRecord={(entry, index) => {
+        const className = `timeline-entry ${index % 2 ? "left" : "right"}`;
+        const detailLink = entry.role === "Officer Candidate" ? {
+          href: resumeDetails.officer.canonicalPath,
+          onActivate: (trigger: HTMLAnchorElement) => openModal("officer", trigger),
+        } : undefined;
+        const role = universityChronology.find((record) => record.id === entry.id);
 
-              return (
-                <article className={className} data-record-id={entry.id} id={entry.id} key={`${entry.period}-${entry.organization}`}>
-                  <TimelineEntry
-                    entry={entry}
-                    detailLink={detailLink}
-                  />
-                </article>
-              );
-            })}
+        return (
+          <article className={className} data-record-id={entry.id} id={entry.id} tabIndex={-1}>
+            <TimelineEntry entry={entry} detailLink={detailLink} />
+            {role?.detail && (
+              <UniversityLink
+                record={role}
+                onActivate={(trigger) => openModal(role.detail!, trigger)}
+                label={role.detail === "teaching" ? "Courses supported" : "Program details"}
+              />
+            )}
+          </article>
+        );
+      }}>
+        <section className="university-section" id="miami-university-degree" aria-labelledby="resume-university-title">
+          <h3 className="text-red text-center signal-fuzz" id="resume-university-title" tabIndex={-1}>University</h3>
+          <p className="lead text-center university-graduation">
+            Graduated <time dateTime="2023-05">{resumeEducationOverview.graduated}</time>
+          </p>
+          <div className="university-chronology">
+            <ol className="university-quarter-scale" aria-label="Four equal quarters of the degree">
+              {[1, 2, 3, 4].map((quarter) => (
+                <li aria-label={`Degree quarter ${quarter}`} data-degree-quarter={quarter} key={quarter}>
+                  <span aria-hidden="true">Q{quarter}</span>
+                </li>
+              ))}
+            </ol>
+            <ul className="university-chronology-list" aria-label="University degree, roles, and activities">
+              {universityChronology.map((record) => (
+                <UniversityChronologyEntry
+                  key={record.id}
+                  onActivate={record.detail ? (trigger) => openModal(record.detail!, trigger) : undefined}
+                  record={record}
+                />
+              ))}
+            </ul>
           </div>
         </section>
-      </div>
-
-      <section className={`container university-section${blurred}`} aria-labelledby="resume-university-title">
-        <h2 className="text-red text-center signal-fuzz" id="resume-university-title">
-          <LegacyIcon name="graduation-cap" /> &nbsp;University&nbsp; <LegacyIcon name="graduation-cap" />
-        </h2>
-        <p className="lead text-center university-graduation">
-          Graduated <time dateTime="2023-05">{resumeEducationOverview.graduated}</time>
-        </p>
-        <div className="university-chronology">
-          <ol className="university-quarter-scale" aria-label="Four equal quarters of the degree">
-            {[1, 2, 3, 4].map((quarter) => (
-              <li aria-label={`Degree quarter ${quarter}`} data-degree-quarter={quarter} key={quarter}>
-                <span aria-hidden="true">Q{quarter}</span>
-              </li>
-            ))}
-          </ol>
-          <ul className="university-chronology-list" aria-label="University degree, roles, and activities">
-            {universityChronology.map((record) => (
-              <UniversityChronologyEntry
-                key={record.id}
-                onActivate={record.detail ? (trigger) => openModal(record.detail!, trigger) : undefined}
-                record={record}
-              />
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <div className={`container${blurred}`}>
-        <section className="design-section-container" aria-label="Earlier experience">
-          <div className="timeline">
-            <article className="timeline-entry right" data-record-id="kettering-health-network-volunteer" id="kettering-health-network-volunteer">
-              <h3>Volunteer</h3>
-              <TimelineManifest
-                period="March 2019 – August 2019"
-                organization="Kettering Health Network"
-                details={[]}
-              />
-            </article>
-          </div>
-        </section>
-      </div>
+      </ForestTimeline>
 
       {(Object.entries(resumeDetails) as [ModalKey, (typeof resumeDetails)[ModalKey]][]).map(([id, content]) => (
-        <div className="modal resume-modal" role="presentation" onPointerDown={closeModal} hidden={selected !== id} key={id}>
-          <div ref={selected === id ? dialogRef : undefined} className="modal-content" id={`resume-modal-${id}`} role="dialog" aria-modal="true" aria-labelledby={`resume-modal-title-${id}`} aria-keyshortcuts="Escape" tabIndex={-1} onPointerDown={(event) => event.stopPropagation()}>
+        <div className="modal resume-modal" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) closeModal(); }} hidden={selected !== id} key={id}>
+          <div ref={selected === id ? dialogRef : undefined} className="modal-content" id={`resume-modal-${id}`} role="dialog" aria-modal="true" aria-labelledby={`resume-modal-title-${id}`} aria-keyshortcuts="Escape" tabIndex={-1}>
+            <button type="button" className="modal-dismiss" onClick={closeModal}>Close</button>
             <h3 id={`resume-modal-title-${id}`}>{content.title}</h3>
             {content.subtitle && <p className="lead text-center">{content.subtitle}</p>}
             <p className="small text-center">{content.period}</p>
             {id === "undergrad" ? <UndergraduateDetails /> : content.details.map((detail) => (
-              <p key={detail}>{id === "ohiolink" && detail.startsWith("Won Poster") ? <small>{detail}</small> : detail}</p>
+              <p key={detail}>{id === "ohiolink" && detail.startsWith("Won Poster") ? <small>{detail}</small>
+                : id === "ohiolink" || id === "teaching" ? <span className="university-detail">{detail}</span> : detail}</p>
             ))}
             {id === "teaching" && <CourseChart />}
           </div>
@@ -232,7 +215,7 @@ function TimelineEntry({
         ) : entry.role}
       </h3>
       <TimelineManifest
-        period={entry.period}
+        period={entry.engagementKind === "volunteer" ? entry.period.replace("—", "–") : entry.period}
         organization={entry.organization}
         details={entry.details}
       />
@@ -316,20 +299,9 @@ function UniversityChronologyEntry({
   const quarterLabel = geometry.endQuarter && geometry.endQuarter !== geometry.startQuarter
     ? `Q${geometry.startQuarter}–Q${geometry.endQuarter}`
     : `Q${geometry.startQuarter}`;
-  const title = detail && onActivate ? (
-    <a
-      aria-controls={`resume-modal-${record.detail}`}
-      aria-haspopup="dialog"
-      href={detail.canonicalPath}
-      onClick={(event) => {
-        if (!shouldInterceptResumeModalLink(event)) return;
-        event.preventDefault();
-        onActivate(event.currentTarget);
-      }}
-    >
-      {record.label}
-    </a>
-  ) : record.label;
+  const title = detail && onActivate
+    ? <UniversityLink record={record} onActivate={onActivate} label={record.label} />
+    : record.label;
 
   return (
     <li
@@ -339,7 +311,7 @@ function UniversityChronologyEntry({
     >
       <article aria-labelledby={titleId}>
         <div className="university-chronology-heading">
-          <h3 className="progress-label" id={titleId}>{title}</h3>
+          <h4 className="progress-label" id={titleId}>{title}</h4>
           <p className="university-chronology-period">
             <time dateTime={record.start}>{record.startLabel}</time>
             {record.end && record.endLabel ? (
@@ -367,6 +339,31 @@ function UniversityChronologyEntry({
   );
 }
 
+function UniversityLink({
+  record, label, onActivate,
+}: {
+  record: UniversityChronologyRecord;
+  label: string;
+  onActivate: (trigger: HTMLAnchorElement) => void;
+}) {
+  if (!record.detail) return label;
+  const detail = resumeDetails[record.detail];
+  return (
+    <a
+      aria-controls={`resume-modal-${record.detail}`}
+      aria-haspopup="dialog"
+      href={detail.canonicalPath}
+      onClick={(event) => {
+        if (!shouldInterceptResumeModalLink(event)) return;
+        event.preventDefault();
+        onActivate(event.currentTarget);
+      }}
+    >
+      {label}
+    </a>
+  );
+}
+
 function CourseChart() {
   const courses = [
     { label: resumeDetails.teaching.courses[0], manifest: "technology-ethics-global-society", percent: 20, tone: "red-orange" },
@@ -376,7 +373,7 @@ function CourseChart() {
 
   return (
     <figure className="teaching-manifest" aria-labelledby="teaching-manifest-title">
-      <figcaption id="teaching-manifest-title">
+      <figcaption id="teaching-manifest-title" className="signal-fuzz">
         <span aria-hidden="true">teaching.support</span>
         <span className="sr-only">Courses supported and their share of the Teaching Assistant appointment</span>
       </figcaption>

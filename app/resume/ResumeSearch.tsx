@@ -4,40 +4,23 @@ import {
   useCallback,
   useEffect,
   useRef,
+  useMemo,
   useState,
   type MouseEvent,
   type ReactNode,
 } from "react";
 import { skillStacks, timeline } from "../data.ts";
-import { searchOntology, type SearchHit } from "../search/ontologySearch.ts";
+import { UnderFog, useFog } from "../components/useFog";
+import { selectionEvent } from "./projectSelection";
+import { searchResume, type ResumeResult, type ResumeResults } from "./thoughtSearch";
 import { projects } from "./projects.js";
 import { TimelineManifest } from "./ResumeExperience";
 import { ResumeProjectHeldCard } from "./ResumeProjectsHeld";
 import {
   RESUME_SEARCH_CLASS_ORDER,
   resumeSearchEmptyMessage,
-  resumeSearchIndex,
 } from "./resumeSearchOntology.ts";
 import { SkillStackCard } from "./SkillStacks";
-
-type Surface =
-  | "canonical"
-  | "search-pre-in"
-  | "search-results-in"
-  | "search-in"
-  | "search"
-  | "search-pre-out"
-  | "search-canonical-out"
-  | "search-reopen"
-  | "search-out";
-type ResultPhase = "stable" | "outgoing" | "incoming";
-
-const FROST_DURATION_MS = 500;
-const RESULT_DURATION_MS = 180;
-
-type ExitSearchOptions = Readonly<{
-  destination?: URL;
-}>;
 
 type FollowResult = (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 
@@ -55,52 +38,45 @@ function ResumeSearchResultCard({
   hit,
   followResult,
 }: {
-  hit: SearchHit;
+  hit: ResumeResult;
   followResult: FollowResult;
 }) {
   const { record } = hit;
   const project = PROJECT_BY_SEARCH_ID.get(record.id);
   if (project) {
     return (
-      <ResumeProjectHeldCard
-        project={project}
-        headingPrefix="resume-search-project"
-        disclosureId={`resume-search-${project.id}`}
-        onNavigate={followResult}
-      />
+      <div className="thought-project">
+        <ResumeProjectHeldCard
+          project={project}
+          highlightLabel={hit.highlightLabel}
+          headingPrefix="resume-search-project"
+          disclosureId={`resume-search-${project.id}`}
+          onNavigate={followResult}
+        />
+      </div>
     );
   }
 
   const stack = SKILL_BY_SEARCH_ID.get(record.id);
-  if (stack) return <SkillStackCard stack={stack} idPrefix="resume-search-skill-stack" />;
+  if (stack) return <SkillStackCard stack={stack} idPrefix="resume-search-skill-stack" onNavigate={followResult} />;
 
   const entry = TIMELINE_BY_SEARCH_ID.get(record.id);
   const headingId = `resume-search-card-${record.id}`;
   return (
-    <article className="card resume-search-record-card" aria-labelledby={headingId}>
-      <div className="card-body">
-        <h3 className="card-title tools-card-title row justify-content-center" id={headingId}>
-          <a className="signal-fuzz" href={record.href} onClick={(event) => followResult(event, record.href)}>
-            {record.title}
-          </a>
-        </h3>
-        <TimelineManifest
-          period={record.summary ?? ""}
-          organization={record.subtitle ?? ""}
-          secondaryLabel={entry ? "Organization" : "Program"}
-          details={entry?.details ?? []}
-        />
-      </div>
+    <article className="forest-output" aria-labelledby={headingId}>
+      <h3 id={headingId}>
+        <a className="signal-fuzz" href={record.href} onClick={(event) => followResult(event, record.href)}>
+          {record.title}
+        </a>
+      </h3>
+      <TimelineManifest
+        period={record.summary ?? ""}
+        organization={record.subtitle ?? ""}
+        secondaryLabel={entry ? "Organization" : "Program"}
+        details={entry?.details ?? []}
+      />
     </article>
   );
-}
-
-function motionDuration(milliseconds: number) {
-  return [
-    "(prefers-reduced-motion: reduce)",
-    "(prefers-reduced-transparency: reduce)",
-    "(forced-colors: active)",
-  ].some((query) => window.matchMedia(query).matches) ? 0 : milliseconds;
 }
 
 function canonicalRoutePath(pathname: string) {
@@ -108,192 +84,64 @@ function canonicalRoutePath(pathname: string) {
   return `${withoutIndex}/`;
 }
 
-function setTimer(target: { current: number | null }, callback: () => void, milliseconds: number) {
-  if (target.current !== null) window.clearTimeout(target.current);
-  target.current = window.setTimeout(() => {
-    target.current = null;
-    callback();
-  }, motionDuration(milliseconds));
-}
-
-function cancelFrame(target: { current: number | null }) {
-  if (target.current === null) return;
-  window.cancelAnimationFrame(target.current);
-  target.current = null;
-}
-
 export default function ResumeSearch({ children }: { children: ReactNode }) {
-  const [surface, setSurface] = useState<Surface>("canonical");
+  const [active, setActive] = useState(false);
   const [query, setQuery] = useState("");
-  const [displayedQuery, setDisplayedQuery] = useState("");
-  const [hits, setHits] = useState<readonly SearchHit[]>([]);
-  const [resultPhase, setResultPhase] = useState<ResultPhase>("stable");
-  const [searching, setSearching] = useState(false);
-  const [failure, setFailure] = useState("");
-  const surfaceTimer = useRef<number | null>(null);
-  const surfaceFrame = useRef<number | null>(null);
-  const resultTimer = useRef<number | null>(null);
-  const requestSequence = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const surfaceRef = useRef<Surface>(surface);
   const suppressFocusActivation = useRef(false);
+  const destinationRef = useRef<URL | null>(null);
+  // Keep one real sheet beneath the input. An empty open search ices over
+  // the original content exactly as Shelf does, with no blank white overlay.
+  const requested = active && query.trim() ? "find/" + query : "resume";
+  const { shown, icing } = useFog(requested, false, active);
+  const displayedQuery = shown === "resume" ? "" : shown.slice(5);
+  const resultsVisible = shown !== "resume";
+  const searching = requested !== shown;
+  const frosted = icing || (active && requested === "resume");
+  const canonicalInert = resultsVisible || frosted;
+  const resultsInert = !resultsVisible || frosted;
 
-  const changeSurface = useCallback((nextSurface: Surface) => {
-    // Transition callbacks and input events can land before React commits the
-    // preceding state. Keep the imperative state machine current immediately
-    // so a quick close/reopen always reverses the transition that is actually
-    // running rather than the last rendered one.
-    surfaceRef.current = nextSurface;
-    setSurface(nextSurface);
-  }, []);
+  const { hits, line, failure } = useMemo<ResumeResults & { failure?: string }>(() => {
+    if (!resultsVisible) return { hits: [] };
+    try {
+      return searchResume(displayedQuery);
+    } catch {
+      return { hits: [], failure: "Search could not complete. Shorten the query and try again." };
+    }
+  }, [displayedQuery, resultsVisible]);
 
-  const active = surface !== "canonical";
-  const resultsVisible = surface !== "canonical";
-  const canonicalInert = surface !== "canonical";
-  const resultsInert = surface !== "search" || resultPhase !== "stable";
-  const canonicalFrosted = ["search-in", "search", "search-pre-out", "search-reopen"].includes(surface);
-  const canonicalDormant = surface === "search";
-  const resultsFrosted = surface === "search-pre-in"
-    || surface === "search-out"
-    || resultPhase === "outgoing";
-  const canonicalOverlay = ["search-in", "search", "search-pre-out", "search-canonical-out", "search-reopen"].includes(surface);
-  const resultsOverlay = ["search-pre-in", "search-results-in", "search-out"].includes(surface);
-  const closing = ["search-pre-out", "search-canonical-out", "search-out"].includes(surface);
-  const closeVisible = active && surface !== "search-out";
-  const closeInteractive = active && !closing;
-
-  const activate = useCallback(() => {
+  const activate = () => {
     if (suppressFocusActivation.current) return;
-    const startingSurface = surfaceRef.current;
-    if (!["canonical", "search-pre-out", "search-canonical-out", "search-out"].includes(startingSurface)) return;
-    if (surfaceTimer.current !== null) {
-      window.clearTimeout(surfaceTimer.current);
-      surfaceTimer.current = null;
-    }
-    cancelFrame(surfaceFrame);
+    destinationRef.current = null;
+    setActive(true);
+  };
 
-    if (motionDuration(FROST_DURATION_MS) === 0) {
-      changeSurface("search");
-      return;
-    }
-
-    if (startingSurface === "search-pre-out") {
-      changeSurface("search");
-      return;
-    }
-    if (startingSurface === "search-canonical-out") {
-      changeSurface("search-reopen");
-      setTimer(surfaceTimer, () => changeSurface("search"), FROST_DURATION_MS);
-      return;
-    }
-
-    const frostCanonical = () => {
-      changeSurface("search-in");
-      setTimer(surfaceTimer, () => changeSurface("search"), FROST_DURATION_MS);
-    };
-
-    if (startingSurface === "search-out") {
-      // Reverse the outgoing result fog from its computed value, then restore
-      // the canonical frost only after the result surface is fully visible.
-      changeSurface("search-results-in");
-      setTimer(surfaceTimer, frostCanonical, FROST_DURATION_MS);
-      return;
-    }
-
-    // Match Shelf's choreography in two real, painted stages: reveal Search
-    // through the five-pixel fog, then frost the Resume beneath it.
-    changeSurface("search-pre-in");
-    surfaceFrame.current = window.requestAnimationFrame(() => {
-      surfaceFrame.current = null;
-      changeSurface("search-results-in");
-      setTimer(surfaceTimer, frostCanonical, FROST_DURATION_MS);
-    });
-  }, [changeSurface]);
-
-  const focusSearchInputWithoutOpening = useCallback(() => {
-    // Focus events fire synchronously when focus() moves the active element.
-    // Suppress only that restoration event so closing Search can return focus
-    // to its control without immediately opening Search again.
+  const closeSearch = useCallback(() => {
     suppressFocusActivation.current = true;
     try {
       inputRef.current?.focus({ preventScroll: true });
     } finally {
       suppressFocusActivation.current = false;
     }
+    setActive(false);
+    setQuery("");
   }, []);
 
-  const exitSearch = useCallback((options: ExitSearchOptions = {}) => {
-    const startingSurface = surfaceRef.current;
-    if (startingSurface === "canonical") return;
-    if (["search-pre-out", "search-canonical-out", "search-out"].includes(startingSurface)) return;
-    requestSequence.current += 1;
-    setSearching(false);
-    setFailure("");
-    setResultPhase("stable");
-    // The input is outside both animated surfaces. Move focus there before the
-    // results become inert, then move it to a destination after restoration.
-    focusSearchInputWithoutOpening();
-    if (surfaceTimer.current !== null) {
-      window.clearTimeout(surfaceTimer.current);
-      surfaceTimer.current = null;
-    }
-    cancelFrame(surfaceFrame);
-
-    const finish = () => {
-      setDisplayedQuery("");
-      setHits([]);
-      setQuery("");
-      setResultPhase("stable");
-      changeSurface("canonical");
-      if (!options.destination) {
-        focusSearchInputWithoutOpening();
-        return;
-      }
-      window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
-        const destination = options.destination;
-        if (!destination) return;
-        window.history.pushState(null, "", `${destination.pathname}${destination.search}${destination.hash}`);
-        const target = document.getElementById(decodeURIComponent(destination.hash.slice(1)));
-        if (!target) return;
-        if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
-        target.focus({ preventScroll: true });
-        target.scrollIntoView({ block: "start" });
-      }));
-    };
-
-    if (motionDuration(FROST_DURATION_MS) === 0) {
-      finish();
-      return;
-    }
-    if (startingSurface === "search-pre-in") {
-      changeSurface("search-out");
-      surfaceFrame.current = window.requestAnimationFrame(() => {
-        surfaceFrame.current = null;
-        finish();
-      });
-      return;
-    }
-    if (startingSurface === "search-results-in") {
-      changeSurface("search-out");
-      setTimer(surfaceTimer, finish, FROST_DURATION_MS);
-      return;
-    }
-    // Exact reverse: restore the Resume through its five-pixel frost first,
-    // then fog Search away. Flow ownership changes only while the opaque
-    // Search surface masks it, so neither document can extend the other's
-    // stable scroll height.
-    changeSurface("search-pre-out");
-    surfaceFrame.current = window.requestAnimationFrame(() => {
-      surfaceFrame.current = null;
-      changeSurface("search-canonical-out");
-      setTimer(surfaceTimer, () => {
-        changeSurface("search-out");
-        setTimer(surfaceTimer, finish, FROST_DURATION_MS);
-      }, FROST_DURATION_MS);
+  useEffect(() => {
+    const destination = destinationRef.current;
+    if (!destination || active || resultsVisible) return;
+    destinationRef.current = null;
+    window.history.pushState(null, "", destination.href);
+    window.dispatchEvent(new Event(selectionEvent));
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(decodeURIComponent(destination.hash.slice(1)));
+      if (!target) return;
+      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll:true });
+      target.scrollIntoView({ block:"start" });
     });
-  }, [changeSurface, focusSearchInputWithoutOpening]);
-
-  const closeSearch = useCallback(() => exitSearch(), [exitSearch]);
+    return () => cancelAnimationFrame(frame);
+  }, [active, resultsVisible]);
 
   const followResult = useCallback((event: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (
@@ -307,10 +155,11 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
     const destination = new URL(href, window.location.href);
     const currentPath = canonicalRoutePath(window.location.pathname);
     const destinationPath = canonicalRoutePath(destination.pathname);
-    if (!destination.hash || currentPath !== destinationPath) return;
+    if (!destination.hash || destination.origin !== location.origin || currentPath !== destinationPath) return;
     event.preventDefault();
-    exitSearch({ destination });
-  }, [exitSearch]);
+    destinationRef.current = destination;
+    closeSearch();
+  }, [closeSearch]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -328,73 +177,15 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [active, closeSearch]);
 
-  useEffect(() => () => {
-    if (surfaceTimer.current !== null) window.clearTimeout(surfaceTimer.current);
-    if (resultTimer.current !== null) window.clearTimeout(resultTimer.current);
-    cancelFrame(surfaceFrame);
-  }, []);
-
-  useEffect(() => {
-    const sequence = requestSequence.current + 1;
-    requestSequence.current = sequence;
-    if (!query.trim() || query === displayedQuery) return;
-    const delay = displayedQuery ? RESULT_DURATION_MS : 0;
-    setTimer(resultTimer, () => {
-      window.queueMicrotask(() => {
-        if (sequence !== requestSequence.current) return;
-        try {
-          const nextHits = searchOntology(resumeSearchIndex, query);
-          if (sequence !== requestSequence.current) return;
-          setHits(nextHits);
-          setDisplayedQuery(query);
-          setSearching(false);
-          setResultPhase("incoming");
-          setTimer(resultTimer, () => setResultPhase("stable"), RESULT_DURATION_MS);
-        } catch {
-          if (sequence !== requestSequence.current) return;
-          setHits([]);
-          setDisplayedQuery(query);
-          setSearching(false);
-          setFailure("Search could not complete. Shorten the query and try again.");
-          setResultPhase("incoming");
-          setTimer(resultTimer, () => setResultPhase("stable"), RESULT_DURATION_MS);
-        }
-      });
-    }, delay);
-  }, [displayedQuery, query]);
-
-  const updateQuery = (nextQuery: string) => {
-    requestSequence.current += 1;
-    if (resultTimer.current !== null) {
-      window.clearTimeout(resultTimer.current);
-      resultTimer.current = null;
-    }
-    setQuery(nextQuery);
-    setFailure("");
-    if (!nextQuery.trim()) {
-      setSearching(false);
-      setDisplayedQuery("");
-      setHits([]);
-      setResultPhase("stable");
-      return;
-    }
-    if (nextQuery === displayedQuery) {
-      setSearching(false);
-      setResultPhase("stable");
-      return;
-    }
-    setSearching(true);
-    if (displayedQuery) setResultPhase("outgoing");
-  };
-
   const groupedHits = new Map(RESUME_SEARCH_CLASS_ORDER.map((recordClass) => [
     recordClass,
     hits.filter(({ record }) => record.class === recordClass),
   ]));
   const status = failure
-    || (!searching && displayedQuery && hits.length === 0
+    || (!searching && displayedQuery && !line && hits.length === 0
       ? resumeSearchEmptyMessage(displayedQuery)
       : "");
+  const lineHref = line ? `/resume/?line=${line.id}#timeline` : "";
 
   return (
     <>
@@ -416,7 +207,7 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
               onPointerDown={activate}
               onFocus={activate}
               onChange={(event) => {
-                updateQuery(event.target.value);
+                setQuery(event.target.value);
                 activate();
               }}
             />
@@ -428,7 +219,7 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
               disabled={!query}
               tabIndex={query ? 0 : -1}
               onClick={() => {
-                updateQuery("");
+                setQuery("");
                 inputRef.current?.focus({ preventScroll: true });
               }}
             >
@@ -437,11 +228,11 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
           </div>
           <button
             type="button"
-            className={`button-reset resume-search-close signal-fuzz${closeVisible ? "" : " resume-search-close--hidden"}`}
+            className={`button-reset resume-search-close signal-fuzz${active ? "" : " resume-search-close--hidden"}`}
             aria-label="Close Resume search"
-            aria-hidden={closeVisible ? undefined : "true"}
-            disabled={!closeInteractive}
-            tabIndex={closeInteractive ? 0 : -1}
+            aria-hidden={active ? undefined : "true"}
+            disabled={!active}
+            tabIndex={active ? 0 : -1}
             onClick={closeSearch}
           >
             Close
@@ -449,17 +240,15 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
         </div>
       </section>
 
-      <div className={`resume-search-stage${canonicalOverlay ? " resume-search-stage--clip-canonical" : ""}`}>
-        <div
-          className={`resume-search-surface resume-search-canonical${canonicalFrosted ? " resume-search-surface--frosted" : ""}${canonicalOverlay ? " resume-search-surface--overlay" : ""}${canonicalDormant ? " resume-search-surface--dormant" : ""}`}
+      <div className="resume-search-stage resume-search-surface shelf-fog" data-icing={frosted || undefined}>
+        <div className="resume-search-canonical" hidden={resultsVisible}
           inert={canonicalInert ? true : undefined}
           aria-hidden={canonicalInert ? "true" : undefined}
         >
-          {children}
+          <UnderFog.Provider value={frosted || resultsVisible}>{children}</UnderFog.Provider>
         </div>
-
         <section
-          className={`container resume-search-surface resume-search-results${resultsFrosted ? " resume-search-surface--frosted" : ""}${resultsOverlay ? " resume-search-surface--overlay" : ""}${resultPhase !== "stable" ? " resume-search-results--replacing" : ""}`}
+          className="container resume-search-results"
           id="resume-search-results"
           aria-label="Resume search results"
           aria-busy={searching}
@@ -468,13 +257,20 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
           aria-hidden={resultsInert ? "true" : undefined}
         >
           {status ? <p className="resume-search-status" role="status">{status}</p> : null}
+          {line && (
+            <p className="resume-search-status">
+              <a className="signal-fuzz" href={lineHref} onClick={event => followResult(event, lineHref)}>
+                {line.title} · {line.question}
+              </a>
+            </p>
+          )}
           {!failure && displayedQuery ? RESUME_SEARCH_CLASS_ORDER.map((recordClass) => {
             const classHits = groupedHits.get(recordClass) ?? [];
             if (!classHits.length) return null;
             return (
               <section className="resume-search-group" aria-labelledby={`resume-search-${recordClass.toLocaleLowerCase("en-US")}`} key={recordClass}>
-                <h2 className="text-center" id={`resume-search-${recordClass.toLocaleLowerCase("en-US")}`}>{recordClass}</h2>
-                <div className={recordClass === "Skills" ? "skill-stack-grid" : "folio-card-grid"}>
+                <h2 className="list-heading" id={`resume-search-${recordClass.toLocaleLowerCase("en-US")}`}>{recordClass}</h2>
+                <div className={recordClass === "Skills" ? "skill-stack-grid" : "resume-search-hits thought-register"}>
                   {classHits.map((hit) => (
                     <ResumeSearchResultCard
                       hit={hit}

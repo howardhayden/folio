@@ -46,7 +46,8 @@ export function shuffleShelfPapers(items, seed, previousOrder = []) {
 
   if (shuffled.length > 1) {
     const currentKeys = shuffled.map(paperKey);
-    const matchingPreviousKeys = previousOrder.filter((key) => currentKeys.includes(key));
+    const present = new Set(currentKeys);
+    const matchingPreviousKeys = previousOrder.filter((key) => present.has(key));
     if (matchingPreviousKeys.length === currentKeys.length
       && matchingPreviousKeys.every((key, index) => key === currentKeys[index])) {
       shuffled.push(shuffled.shift());

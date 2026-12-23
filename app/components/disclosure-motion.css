@@ -1,0 +1,80 @@
+/* A tab stop for keyboard and assistive technology. Pointer and touch users
+   can dismiss anywhere on the surrounding surface. */
+.resume-modal .modal-dismiss {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  margin: 0 0 .25rem;
+  background: var(--paper);
+  color: var(--mark);
+  font: .85rem/1.5 var(--mono);
+  padding: .22rem .5rem;
+  border: 0;
+  cursor: pointer;
+}
+.resume-modal .modal-dismiss:not(:focus-visible) {
+  height: 1px;
+  width: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.resume-modal .modal-dismiss:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.modal.resume-modal { overscroll-behavior: contain; }
+.modal.resume-modal[data-dismissing] > .modal-content { pointer-events: none; }
+/* Begin clearing the existing fog as the panel recedes. Its original filter
+   strength, timing, and transparency preferences stay in globals.css. */
+.resume-modal-open:has(.resume-modal[data-dismissing]) :is(
+  main > .container, main.container, .resume-search-canonical > .container,
+  .resume-search-results, .resume-content-is-blurred
+) { filter: none; }
+
+/* Keep the summary at its intrinsic height. The browser groups all remaining
+   children in one grid item, including the last paragraph's bottom margin.
+   It uses the same geometry while moving and at rest, even as text rewraps. */
+@media screen {
+  @supports selector(details::details-content) {
+    details {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+    details::details-content { min-height: 0; }
+    details[data-disclosure-motion],
+    details[data-disclosure-motion]::details-content {
+      transition: none;
+      interpolate-size: numeric-only;
+    }
+    details[data-disclosure-motion]::details-content { overflow: clip; }
+
+    /* Let the disclosure move the following rows without pulling their
+       scroll container along. Restore normal anchoring on completion. */
+    :root:has(details[data-disclosure-motion]),
+    .modal:has(details[data-disclosure-motion]) { overflow-anchor: none; }
+  }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* Reveal the menu from its fixed top edge. The text never rides a
+     fractional translation, including when a close reverses halfway. */
+  :is(.site-header, .forest-switch) .dropdown-toggle::after {
+    transition: transform 240ms cubic-bezier(.22,1,.36,1);
+  }
+  :is(.site-header, .forest-switch) .dropdown .dropdown-menu {
+    display: block;
+    visibility: hidden;
+    pointer-events: none;
+    clip-path: inset(0 0 100%);
+    transition: clip-path 280ms cubic-bezier(.22,1,.36,1), visibility 0s linear 280ms;
+  }
+  :is(.site-header, .forest-switch) .dropdown .dropdown-menu.show {
+    visibility: visible;
+    pointer-events: auto;
+    clip-path: inset(0);
+    transition-delay: 0s;
+  }
+}

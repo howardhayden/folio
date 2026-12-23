@@ -1,0 +1,277 @@
+/* Set the cursor against the type. Headings use the cap height and
+   baseline of Jost, while terminal rows occupy a single fixed pitch. */
+.terminal-caret, .teaching-manifest-fill .teaching-manifest-caret,
+:where(.dropdown-menu :is([data-preview] > input, input:focus)[data-block]) + .filter-prompt::after,
+:is(.thought-rail, .bench-lines) :is(a, button):is([aria-current],[aria-pressed=true],:hover,:focus-visible)::after,
+:where(.trail-chooser .dropdown-menu) :where([data-preview] > button, button:focus-visible, button[aria-current])::after,
+:where(.tool-branch-line, .shelf-manifest-line, .timeline-manifest:not(.chromebook-blueprint-lanes) .timeline-manifest-line):where(:hover,:focus-within) > span:last-child::after,
+:where(.tool-branch-line:is(:hover,:focus-within)) .skill-proof-name::after,
+:where(.teaching-manifest-entry:is(:hover,:focus-within)) .teaching-manifest-key::after,
+:where(#resume-modal-undergrad) p:has(kbd):where(:hover,:focus-within)::after,
+p:hover > .university-detail::after,
+[data-mode=map] .forest-stop[data-selected=true] .timeline-entry h3::after,
+.trace-project h3::after {
+  content: "";
+  display: inline-block;
+  width: .42em;
+  height: .7em;
+  width: .6cap;
+  height: 1cap;
+  margin-inline-start: .14em;
+  vertical-align: baseline;
+  flex: none;
+  pointer-events: none;
+  /* Sample the lettering's grain over solid ink. Only the blink switches
+     the whole cell off, independently of the grain's faster cadence. */
+  background-color: var(--cell-ink, currentColor);
+  background-image: var(--signal-grain);
+  background-size: var(--signal-grain-size);
+  box-shadow: none;
+
+  @media screen and (prefers-reduced-motion: no-preference) {
+    opacity: var(--beam-ink, 1);
+    animation: beam-blink 1.05s steps(1, end) infinite,
+               static .4s steps(1, end) infinite;
+  }
+  @media (forced-colors: active) {
+    background: CanvasText;
+    forced-color-adjust: none;
+    animation: none;
+  }
+  @media print { display: none; }
+}
+/* Ease the weight of the large solid area beside the name. */
+.terminal-caret {
+  --cell-ink: color-mix(in srgb, currentColor 87%, var(--paper));
+}
+.teaching-manifest-fill .teaching-manifest-caret {
+  --cell-ink: var(--teaching-caret-fill);
+  width: min(6px, 100%);
+  height: auto;
+  margin: 0;
+  inset: 0 0 0 auto;
+}
+/* This bar ends on the light side of its scale. Reverse the ink. */
+.teaching-manifest-entry--storm-gray .teaching-manifest-caret {
+  --cell-ink: #454b52;
+}
+/* A single block follows the active row. Reserve no extra advance when
+   a pointer or keyboard moves it away from the committed selection. */
+.thought-rail .thought-lines :is(a,button)::after { margin-left: -.5ch; }
+.bench-lines a::after, .trail-chooser .dropdown-menu button::after, .filter-prompt::after { margin-inline-start: .5ch; }
+:is(.thought-rail, .bench-lines, .trail-chooser .dropdown-menu) :is(a,button):is(:hover,:focus-visible)::after { margin-inline-end:-1.5ch; }
+.dropdown-menu:has([data-preview]) .form-group:not([data-preview]) :is(button,.filter-prompt)::after,
+.trail-chooser .dropdown-menu:has(:focus-visible):not(:has([data-preview])) button:not(:focus-visible)::after,
+:is(.thought-rail,.bench-lines):has(:is(a,button):is(:hover,:focus-visible))
+  :is(a,button):not(:hover,:focus-visible)::after,
+:is(.thought-rail,.bench-lines):has(:focus-visible) :is(a,button):hover:not(:focus-visible)::after {
+  visibility:hidden;
+}
+:is(.thought-rail, .bench-lines) :is(a, button):is([aria-current],[aria-pressed=true],:hover,:focus-visible)::after,
+:where(.trail-chooser .dropdown-menu) :where([data-preview] > button, button:focus-visible, button[aria-current])::after,
+:is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child::after,
+.skill-proof-name::after, .teaching-manifest-key::after, .filter-prompt::after {
+  width: 1ch;
+  /* Base the height on the rendered pitch as well. Touch inputs use
+     font-size-adjust so their nominal em is larger than the text. */
+  height: 1.5ch;
+  vertical-align: -.133ch;
+}
+/* Keep the cell with the final printed character, even when a long value
+   wraps right to the edge. Its width comes from the card's existing gutter. */
+:is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child::after,
+.skill-proof-name::after, .teaching-manifest-key::after {
+  margin-inline: .5ch -1.5ch;
+}
+.skill-stack-details:has(:focus-visible) .tool-branch-line:not(:focus-within)
+  :is(.skill-proof-name, span.tool-branch-label)::after { visibility:hidden; }
+/* Keep the course and skill names aligned. The shared tool tree uses an
+   extra trailing space, which the course chart supplies with its grid gap. */
+.skill-stack-details .skill-stack-group h4 {
+  font: 400 .9rem/1.5 var(--mono);
+  margin-bottom: .85rem;
+}
+.skill-stack-details .tool-branch-line,
+.skill-stack-details .tool-branch-node,
+.teaching-manifest-list > .teaching-manifest-entry {
+  font: clamp(.68rem, 1.9vw, .82rem)/1.35 var(--mono);
+  --branch-gap: .8rem;
+  --joint: .675em;
+}
+.skill-stack-details .tool-branch-prefix { white-space: normal; }
+.skill-stack-details .tool-branch-node + .tool-branch-node { margin-top: var(--branch-gap); }
+.skill-proof-name { min-width:0; overflow-wrap:anywhere; }
+.skill-stack-details .skill-proof-link:not(:hover,:focus-visible) { text-decoration-style: dotted; }
+.skill-stack-details .skill-proof-link small { font-variant-numeric: tabular-nums; }
+/* Let the course name wrap before its cursor reaches the percentage. */
+.teaching-manifest-line .teaching-manifest-key { padding-right: .7ch; overflow-wrap: anywhere; }
+.teaching-manifest .sr-only { display: block; }
+/* The degree's keycaps keep their reversed text. Render the cursor on
+   the paper immediately after the key, without shifting the centered row. */
+#resume-modal-undergrad p:has(kbd)::after, .university-detail::after {
+  --cell-ink: var(--mark);
+  font: .875em/1 var(--mono);
+  width: 1ch;
+  height: .9em;
+  margin-inline: .5ch -1.5ch;
+  vertical-align: -.08em;
+}
+@media screen and (forced-colors: none) {
+  #resume-modal-undergrad p:is(:hover,:focus-within) kbd {
+    background-color: var(--mark);
+    background-image: var(--signal-grain);
+    background-size: var(--signal-grain-size);
+    @media (prefers-reduced-motion:no-preference) {
+      animation: static .4s steps(1, end) infinite;
+    }
+  }
+}
+:where(input, textarea) { caret-color: var(--mark); }
+/* A discrete ink value keeps the blink binary. Animating opacity directly
+   promotes the cursor to a separate layer and can hide its entire card in
+   WebKit when the card grows in the second or third column. */
+@keyframes beam-blink {
+  0% { --beam-ink: 1; }
+  54%, 100% { --beam-ink: 0; }
+}
+/* Each stem starts at the first line's joint and runs one row's height.
+   A wrapped title extends just that stem, leaving the next joint in place. */
+@media screen {
+  .desk-tree { --branch-pad: .54rem; }
+  .thought-lines { --branch-pad: .48rem; }
+  .thought-lines > li { font: .875rem/1.5 var(--mono); }
+  @media (max-width: 767.98px) {
+    .desk-tree { --branch-pad: .72rem; }
+    .thought-lines { --branch-pad: .65rem; }
+    .thought-lines > li { font-size: .85rem; }
+  }
+  @media (max-width: 360px) {
+    .thought-lines > li { font-size: .82rem; }
+  }
+  :is(.desk-tree, .thought-lines) > li {
+    --stem: color-mix(in srgb, var(--muted) 72%, transparent);
+  }
+  /* Card prefixes already include vertical strokes. Trace them only while
+     reading a branch. Each additional nesting level indents three cells. */
+  :is(.tool-branch-node, .shelf-manifest-entry, .teaching-manifest-entry,
+    :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry) {
+    --branch-pad: 0px;
+    --stem: transparent;
+  }
+  :is(.tool-manifest .tool-branch-node, .shelf-manifest-entry,
+    :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry) {
+    font: clamp(.7rem, 1.7vw, .86rem)/1.4 var(--mono);
+    --branch-gap: .55rem;
+    --joint: .7em;
+  }
+  .forest-output .timeline-manifest-entry {
+    font: .82rem/1.5 var(--mono);
+    --joint: .75em;
+  }
+  .timeline-manifest-details li { --branch-indent: 3ch; --branch-gap: 0px; }
+  .forest-output .timeline-manifest-details li { --branch-gap: .25rem; }
+  .tool-manifest--provisions > .tool-branch-list > .tool-branch-node {
+    --branch-gap: 1rem;
+  }
+  .tool-manifest .tool-branch-children > .tool-branch-node {
+    --branch-gap: .35rem;
+    --branch-indent: 3ch;
+  }
+  :is(.desk-tree > li, .thought-lines > li, .dropdown-menu .form-group, .tool-branch-node, .shelf-manifest-entry,
+    .teaching-manifest-entry, :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry,
+    .timeline-manifest-details li) {
+    position: relative;
+  }
+  :is(.desk-tree > li, .thought-lines > li, .dropdown-menu .form-group, .tool-branch-node, .shelf-manifest-entry,
+    .teaching-manifest-entry, :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry,
+    .timeline-manifest-details li):not(:last-child)::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--branch-indent, 0px) + .5ch - .5px);
+    top: calc(var(--branch-pad) + var(--joint, .75em));
+    width: 1px;
+    height: calc(100% + var(--branch-gap, 0px));
+    pointer-events: none;
+    background:
+      linear-gradient(var(--mark), var(--mark)) top / 100% var(--reach, 0%) no-repeat,
+      linear-gradient(transparent .55em, var(--stem) .55em calc(100% - .55em), transparent 0);
+    @media (prefers-reduced-motion:no-preference) {
+      transition: background-size .1s linear var(--stem-delay, 0s);
+    }
+  }
+  /* Carry the stem across the clear space between the individual rows. */
+  .dropdown-menu .form-group:not(:last-child)::after {
+    left: var(--branch-indent);
+    top: 50%;
+    z-index: 1;
+    background-color: var(--stem);
+  }
+  /* Follow the pointer or keyboard temporarily. On exit, retrace the
+     current selection without changing which work is being shown. */
+  .dropdown-menu .form-group:has(~ [data-preview])::after,
+  .dropdown-menu:not(:has([data-preview])) .form-group:has(~ .form-group:focus-within)::after,
+  .dropdown-menu:not(:has([data-preview],:focus)) .form-group:has(~ .form-group [aria-current])::after,
+  :is(.tool-branch-node, .shelf-manifest-entry, .teaching-manifest-entry,
+    :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry,
+    .timeline-manifest-details li):has(~ :is(:hover,:focus-within))::after,
+  :is(.desk-tree, .thought-lines) > li:has(~ li :is(a,button):is(:hover, :focus-visible))::after,
+  :is(.desk-tree, .thought-lines):not(:has(:is(a,button):is(:hover, :focus-visible))) > li:has(~ li :is([aria-current],[aria-pressed=true]))::after {
+    --reach: 100%;
+    --stem-delay: var(--read-delay, 0s);
+  }
+  /* A label and its value share a branch. A nested row also lights its
+     parent joint, even over the whitespace beside a link. */
+  :is(.tool-branch-node, .shelf-manifest-entry, :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry):is(:hover,:focus-within)
+    > :is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child,
+  .timeline-manifest-details .timeline-manifest-line:is(:hover,:focus-within) > span:last-child,
+  .teaching-manifest-entry:is(:hover,:focus-within) .teaching-manifest-key,
+  p:hover > .university-detail,
+  .tool-manifest .tool-branch-note-line:is(:hover,:focus-within) > .tool-branch-label {
+    color: var(--mark);
+  }
+  .dropdown-menu .form-group[data-preview]::before,
+  .dropdown-menu:not(:has([data-preview])) .form-group:focus-within::before,
+  .dropdown-menu:not(:has([data-preview],:focus)) .form-group:has([aria-current])::before,
+  .desk-tree li:is(:hover,:focus-within,:has([aria-current]))::before,
+  .thought-lines :is(a,button):is(:hover,:focus-visible,[aria-current],[aria-pressed=true]) span[aria-hidden],
+  .project-resource-node:is(:hover,:focus-within) > .project-resource-line > .project-resource-prefix,
+  .tool-branch-node:is(:hover,:focus-within) > .tool-branch-line > .tool-branch-prefix,
+  .tool-branch-note-line:is(:hover,:focus-within) > .tool-branch-prefix,
+  .shelf-manifest-entry:is(:hover,:focus-within) > .shelf-manifest-line > .shelf-manifest-prefix,
+  .timeline-manifest-entry:is(:hover,:focus-within) > .timeline-manifest-line > .timeline-manifest-prefix,
+  .timeline-manifest-details .timeline-manifest-line:is(:hover,:focus-within) > .timeline-manifest-prefix,
+  .teaching-manifest-entry:is(:hover,:focus-within) .teaching-manifest-branch {
+    color: var(--mark);
+    text-shadow: .045em 0 currentColor;
+  }
+}
+@keyframes terminal-fill { from { width:0; } to { width:var(--teaching-support); } }
+@keyframes trace-joint { from { clip-path: inset(0 calc(100% - 1px) 0 0); } to { clip-path: inset(0); } }
+@media screen and (prefers-reduced-motion:no-preference) {
+  /* Let the small cross strokes print in reading order as the menu opens.
+     Neither the type nor the finger targets move with the ink. */
+  .dropdown-menu.show .form-group::before {
+    animation: trace-joint .12s ease-out var(--read-delay, 0s) backwards;
+  }
+  .desk-tree li::before, .dropdown-menu .form-group::before, .thought-lines :is(a,button) span[aria-hidden],
+  .tool-branch-prefix, .project-resource-prefix, .teaching-manifest-branch,
+  .shelf-manifest-prefix, .timeline-manifest-prefix {
+    transition: color .16s, text-shadow .16s;
+  }
+  :is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child,
+  .teaching-manifest-key {
+    transition: color .16s;
+  }
+  :is(.desk-tree,.thought-lines,.dropdown-menu,.dropdown-menu form,.teaching-manifest-list,.paper-meta,
+    .tool-branch-list,.tool-branch-children,.timeline-manifest,.timeline-manifest-details ul) {
+    > :first-child { --read-delay:0s; }
+    > :nth-child(2) { --read-delay:.05s; }
+    > :nth-child(3) { --read-delay:.1s; }
+    > :nth-child(4) { --read-delay:.15s; }
+    > :nth-child(5) { --read-delay:.2s; }
+    > :nth-child(n+6) { --read-delay:.25s; }
+  }
+  .teaching-manifest-fill {
+    animation:terminal-fill .78s cubic-bezier(.22,1,.36,1) var(--read-delay,0s) backwards;
+  }
+}

@@ -21,6 +21,18 @@ body {
   --color-1: white;
   --color-2: lightgray;
   --color-3: whitesmoke;
+  --paper: var(--color-1);
+  --ink: #212529;
+  --muted: #565b60;
+  --mark: #0b4705;
+  --rule: var(--color-2);
+  --fine: var(--color-3);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --display: 'Jost', sans-serif;
+  --dialog-paper: rgb(255 255 255 / 94%);
+  --dialog-radius: .1875rem;
+  --page-start: 2.5rem;
+  --page-end: 5rem;
 }
 
 /* Typography */
@@ -125,25 +137,52 @@ label {
   width: 0;
 }
 
+/* A fine, continuous noise field sits over solid ink. The center of the
+   curve is transparent. Its light end is softer than its dark end so
+   the narrow strokes of terminal text retain their weight. */
+:root {
+  --signal-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='109' height='113'%3E\
+%3Cfilter id='n' color-interpolation-filters='sRGB' x='0' y='0' width='100%25' height='100%25'%3E\
+%3CfeTurbulence type='fractalNoise' baseFrequency='0.79 0.87' numOctaves='2' seed='37' stitchTiles='stitch'/%3E\
+%3CfeColorMatrix values='0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0'/%3E\
+%3CfeComponentTransfer%3E\
+%3CfeFuncR type='table' tableValues='.035 .05 .08 .12 .45 .76 .81 .85 .89'/%3E\
+%3CfeFuncG type='table' tableValues='.035 .05 .08 .12 .45 .76 .81 .85 .89'/%3E\
+%3CfeFuncB type='table' tableValues='.035 .05 .08 .12 .45 .76 .81 .85 .89'/%3E\
+%3CfeFuncA type='table' tableValues='.17 .15 .12 .075 0 .037 .058 .074 .082'/%3E\
+%3C/feComponentTransfer%3E%3C/filter%3E\
+%3Crect width='109' height='113' filter='url(%23n)'/%3E%3C/svg%3E");
+  --signal-grain-size: 109px 113px;
+}
+
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .signal-fuzz:not(svg) {
-    -webkit-background-clip: text;
-    background-clip: text;
-    background-color: currentColor;
-    --signal-fuzz-texture:
-      linear-gradient(transparent 50%, rgb(255 255 255 / 6%) 50%),
-      linear-gradient(90deg, rgb(255 255 255 / 6%) 50%, transparent 50%),
-      linear-gradient(transparent 25%, rgb(255 255 255 / 4%) 25%),
-      linear-gradient(90deg, rgb(255 255 255 / 4%) 25%, transparent 25%),
-      linear-gradient(transparent 12.5%, rgb(255 255 255 / 2%) 12.5%),
-      linear-gradient(90deg, rgb(255 255 255 / 2%) 12.5%, transparent 12.5%);
-    background-image: var(--signal-fuzz-texture);
-    background-position: 0 0;
-    background-repeat: repeat;
-    background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-    -webkit-text-fill-color: transparent;
+  @media screen and (forced-colors: none) {
+    .page-view a[href]:not(:has(*), .bench-file, .home-end a),
+    .skill-proof-link,
+    p:hover > .university-detail,
+    .skill-stack-details .tool-branch-line:is(:hover,:focus-within) > span:last-child,
+    .teaching-manifest-entry:is(:hover,:focus-within) .teaching-manifest-key,
+    .timeline-manifest:not(.chromebook-blueprint-lanes) .timeline-manifest-line:is(:hover,:focus-within) > span:last-child,
+    :is(.tool-manifest .tool-branch-line, .shelf-manifest-line):is(:hover,:focus-within) > span:last-child,
+    .dropdown-menu .form-group:is([data-preview],:focus-within,:has([aria-current])) .terminal-menu-label,
+    .dropdown-menu .form-group:is([data-preview],:focus-within) input[data-block] + .filter-prompt .filter-measure,
+    .page-view :is(.tool-manifest, .teaching-manifest) figcaption,
+    .page-view :is(.skill-stack-group h4, .university-quarter-scale li),
+    :is(.skill-stack-disclosure, .project-readme) > summary > span:first-child,
+    .signal-fuzz:not(svg) {
+      -webkit-background-clip: text;
+      background-clip: text;
+      background-color: currentColor;
+      background-image: var(--signal-grain);
+      background-size: var(--signal-grain-size);
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+      -webkit-text-fill-color: transparent;
+
+      @media (prefers-reduced-motion: no-preference) {
+        animation: static .4s steps(1, end) infinite;
+      }
+    }
   }
 }
 
@@ -152,10 +191,6 @@ svg:not(.background-static-defs) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .signal-fuzz:not(svg) {
-    animation: static .1s steps(20) infinite;
-  }
-
   svg:not(.background-static-defs) {
     filter: url("#background-gradient-green-blue-static-animated");
   }
@@ -196,6 +231,7 @@ svg:not(.background-static-defs) {
     color: Canvas !important;
   }
 
+  .timeline::after,
   .background-gradient-green-blue::before,
   .teaching-manifest-fill::before {
     animation: none !important;
@@ -279,6 +315,7 @@ svg:not(.background-static-defs) {
     display: none !important;
   }
 
+  .timeline::after,
   .background-gradient-green-blue::before,
   .teaching-manifest-fill::before {
     animation: none !important;
@@ -345,12 +382,6 @@ svg:not(.background-static-defs) {
   }
 }
 
-@media (min-width: 768px) {
-  #papershelf .card-columns {
-    column-gap: 1rem;
-  }
-}
-
 @media (min-width: 992px) {
   .container-vertical-center {
     display: flex;
@@ -365,14 +396,28 @@ svg:not(.background-static-defs) {
 }
 
 /* Layout */
+html { scrollbar-gutter: stable; }
+
 .col-lg-6 {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
 }
 
-.container {
+.container,
+.shelf-fog,
+.portfolio-shell > main,
+.resume-search-surface {
   transition: filter 0.5s;
+}
+
+/* Keep the small, frequently iced surfaces on a stable layer through
+   zero blur. Never promote a parent of a fixed dialog here. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  .desk-pages, #bench-result, .forest-map { will-change: filter; }
+}
+
+.container {
   position: relative;
   z-index: 1;
 }
@@ -396,8 +441,17 @@ svg:not(.background-static-defs) {
   min-height: 100%;
 }
 
+/* Every dialog and every individual menu entry paints one layer of
+   paper. The spaces between entries expose the existing page blur. */
+.modal-content,
+dialog,
+[role="dialog"][aria-modal="true"],
+.dropdown-menu .form-group {
+  background-color: var(--dialog-paper);
+  border-radius: var(--dialog-radius);
+}
+
 .modal-content {
-  background-color: rgb(255 255 255 / 94%);
   color: black;
   padding: 20px;
   text-align: center;
@@ -595,14 +649,6 @@ svg:not(.background-static-defs) {
   width: var(--teaching-support);
 }
 
-.teaching-manifest-fill::before {
-  content: "";
-  inset: 0;
-  opacity: .2;
-  pointer-events: none;
-  position: absolute;
-}
-
 .teaching-manifest-entry--red-orange {
   --teaching-caret-fill: #f4c7b8;
   --teaching-caret-outline: #c74b28;
@@ -784,19 +830,6 @@ svg:not(.background-static-defs) {
   position: absolute;
 }
 
-.university-progress-span.background-gradient-green-blue::before,
-.teaching-manifest-fill::before {
-  background:
-    linear-gradient(transparent 50%, rgb(255 255 255 / 30%) 50%),
-    linear-gradient(90deg, rgb(255 255 255 / 30%) 50%, transparent 50%),
-    linear-gradient(transparent 25%, rgb(255 255 255 / 20%) 25%),
-    linear-gradient(90deg, rgb(255 255 255 / 20%) 25%, transparent 25%),
-    linear-gradient(transparent 12.5%, rgb(255 255 255 / 10%) 12.5%),
-    linear-gradient(90deg, rgb(255 255 255 / 10%) 12.5%, transparent 12.5%);
-  background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px;
-  opacity: .2;
-}
-
 .university-progress-span .progress-value {
   overflow: hidden;
   padding-left: .25rem;
@@ -864,20 +897,13 @@ svg:not(.background-static-defs) {
   overflow: hidden;
 }
 
-.background-gradient-green-blue::before {
+.background-gradient-green-blue::before,
+.teaching-manifest-fill::before {
   content: "";
-  background-image:
-    linear-gradient(transparent 50%, rgb(255 255 255 / 30%) 50%),
-    linear-gradient(90deg, rgb(255 255 255 / 30%) 50%, transparent 50%),
-    linear-gradient(transparent 25%, rgb(255 255 255 / 20%) 25%),
-    linear-gradient(90deg, rgb(255 255 255 / 20%) 25%, transparent 25%),
-    linear-gradient(transparent 12.5%, rgb(255 255 255 / 10%) 12.5%),
-    linear-gradient(90deg, rgb(255 255 255 / 10%) 12.5%, transparent 12.5%);
-  background-position: 0 0;
-  background-repeat: repeat;
-  background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px;
+  background-image: var(--signal-grain);
+  background-size: var(--signal-grain-size);
   inset: 0;
-  opacity: 0.12;
+  opacity: .9;
   pointer-events: none;
   position: absolute;
   transition: opacity .42s cubic-bezier(.22, 1, .36, 1);
@@ -894,20 +920,36 @@ svg:not(.background-static-defs) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .background-gradient-green-blue::before {
-    animation: static .1s steps(20) infinite;
-  }
-
-  .university-progress-span.background-gradient-green-blue::before,
-  .teaching-manifest-fill::before {
-    animation: static .1s steps(20) infinite;
+  .background-gradient-green-blue::before,
+  .teaching-manifest-fill::before,
+  .timeline::after {
+    animation: static .4s steps(1, end) infinite;
   }
 }
 
-/* Keyframes */
+/* Jump directly between unrelated samples, 50 per second. The second
+   position pins the underlying Lattice color ramp in place. */
 @keyframes static {
-  0% { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
-  100% { background-position: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%; }
+  0%, 100% { background-position: 0 0, 0 0; }
+   5% { background-position: 71px 33px, 0 0; }
+  10% { background-position: 16px 89px, 0 0; }
+  15% { background-position: 94px 58px, 0 0; }
+  20% { background-position: 52px 14px, 0 0; }
+  25% { background-position: 37px 68px, 0 0; }
+  30% { background-position: 87px 97px, 0 0; }
+  35% { background-position: 13px 41px, 0 0; }
+  40% { background-position: 61px 82px, 0 0; }
+  45% { background-position: 27px 7px, 0 0; }
+  50% { background-position: 79px 55px, 0 0; }
+  55% { background-position: 9px 78px, 0 0; }
+  60% { background-position: 99px 19px, 0 0; }
+  65% { background-position: 46px 43px, 0 0; }
+  70% { background-position: 25px 99px, 0 0; }
+  75% { background-position: 82px 25px, 0 0; }
+  80% { background-position: 7px 63px, 0 0; }
+  85% { background-position: 54px 93px, 0 0; }
+  90% { background-position: 21px 26px, 0 0; }
+  95% { background-position: 77px 73px, 0 0; }
 }
 
 @keyframes progress {
@@ -954,16 +996,8 @@ svg:not(.background-static-defs) {
   transform: translateX(-50%);
   width: 3px;
   height: 100%;
-  background:
-    linear-gradient(transparent 50%, rgba(255, 255, 255, 0.3) 50%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.3) 50%, transparent 50%),
-    linear-gradient(transparent 25%, rgba(255, 255, 255, 0.2) 25%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.2) 25%, transparent 25%),
-    linear-gradient(transparent 12.5%, rgba(255, 255, 255, 0.1) 12.5%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.1) 12.5%, transparent 12.5%);
-  background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px;
-  opacity: 0.2;
-  animation: static 0.1s steps(20) infinite;
+  background-image: var(--signal-grain);
+  background-size: var(--signal-grain-size);
   z-index: -1;
 }
 
@@ -1098,8 +1132,52 @@ svg:not(.background-static-defs) {
   transform: scale(1.015);
 }
 
-#papershelf .card-columns {
-  margin: 0;
+/* Tools and Shelf share a column layout. Shelf has less room when the
+   introduction sits alongside the books, even at the same viewport width. */
+@media screen and (min-width: 576px) {
+  #papershelf.card-columns {
+    columns: 15rem 3;
+    column-gap: 1.5rem;
+  }
+
+  /* Keep an enlarged first or last card inside its own column. WebKit can
+     otherwise paint its edge again in the neighbouring column. */
+  #papershelf.card-columns .card {
+    break-inside: avoid;
+    margin-block: 1.625rem;
+  }
+
+  #papershelf.card-columns .card-body {
+    padding-block: .5rem;
+  }
+
+  .page-view--shelf #papershelf.card-columns .card {
+    margin-block: 2.125rem;
+  }
+
+  .page-view--shelf #papershelf.card-columns .card-body {
+    padding-block: .25rem;
+  }
+}
+
+/* Leave space for the existing centered 10% enlargement on a single card.
+   Using the section's own width also accounts for a visible scrollbar. */
+@media screen and (max-width: 575.98px) {
+  :is(.page-view--tools, .page-view--shelf) section:has(> #papershelf) {
+    padding-inline: 5%;
+  }
+
+  #papershelf.card-columns .card {
+    margin-bottom: 1.75rem;
+  }
+
+  .page-view--shelf #papershelf.card-columns .card {
+    margin-bottom: 2.25rem;
+  }
+}
+
+#papershelf.card-columns .card:hover {
+  z-index: 2;
 }
 
 .skill-stack-disclosure {
@@ -1190,9 +1268,7 @@ svg:not(.background-static-defs) {
     filter: none !important;
   }
 
-  .modal-content {
-    background-color: #FFFFFF;
-  }
+  :root { --dialog-paper: var(--paper); }
 }
 
 .project-readme {
@@ -1349,10 +1425,6 @@ svg:not(.background-static-defs) {
   min-height: 32rem;
   min-width: 0;
   padding: .25rem .25rem 1rem;
-}
-
-.chromebook-state-surface.resume-search-surface--frosted {
-  opacity: 0;
 }
 
 .chromebook-state-surface:focus-visible,
@@ -1779,12 +1851,6 @@ svg:not(.background-static-defs) {
   outline: none;
 }
 
-.dropdown-menu input:focus {
-  border-color: lightgray;
-  box-shadow: 0 0 5px lightgray;
-  outline: none;
-}
-
 .dropdown-menu label {
   position: absolute;
   clip: rect(1px, 1px, 1px, 1px);
@@ -1793,30 +1859,14 @@ svg:not(.background-static-defs) {
   white-space: nowrap;
 }
 
-.form-group,
-.dropdown-menu {
-  background-color: transparent;
-  width: 100%;
-}
-
-.navbar-nav .dropdown-menu .input-group input[type="text"] {
-  background-color: white;
-  box-shadow: none;
-}
-
-.navbar-nav .dropdown-menu .input-group input[type="text"]:focus {
-  box-shadow: 0 0 0 0.2rem rgba(200, 200, 200, 0.5);
-  outline: none;
-}
-
 /* Links */
 a {
-  color: #0b4705;
+  color: var(--mark);
   transition: box-shadow 0.5s ease-in 0.1s, filter 0.3s ease-in;
 }
 
 a:hover {
-  color: whitesmoke;
+  color: var(--mark);
   filter: grayscale(70%) brightness(70%);
 }
 
@@ -1880,11 +1930,9 @@ a:hover {
 }
 
 /* React compatibility: preserves original presentation while using semantic controls. */
-.resume-title { margin-top: 4vh; margin-bottom: -4vh; }
+.resume-title { margin-bottom: 0; }
 .skill-stack-heading { margin-bottom: 3vh; margin-top: 12vh; }
-.tools-title { margin-top: 4vh; }
 .tools-subtitle { margin-bottom: 2.5vh; margin-top: 4vh; }
-.tools-social { margin-bottom: 3vh; }
 .social-link { display: inline-block; margin: 0 .25rem; }
 .modal.resume-modal { display: block; inset: 0; }
 .modal.resume-modal[hidden] { display: none !important; }
@@ -1894,11 +1942,36 @@ a:hover {
 .resume-modal-open,
 .skill-stack-modal-open { overflow: hidden !important; }
 .resume-content-is-blurred,
-.shelf-page-is-blurred { filter: blur(5px); }
+.shelf-page-is-blurred,
+.shelf-fog[data-icing=true],
+.portfolio-shell[data-icing=true] > main { filter: blur(5px); }
+
+@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .container, .portfolio-shell > main, .shelf-fog, .resume-search-surface { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .shelf-page-is-blurred, .shelf-fog[data-icing=true], .portfolio-shell[data-icing=true] > main { filter: none; }
+}
 .resume-modal-open main > .container,
 .resume-modal-open main.container,
 .resume-modal-open .resume-search-canonical > .container,
 .resume-modal-open .resume-search-results { filter: blur(5px); }
+
+/* A frosted sheet holds a single frame of the ink. Let the filter alone
+   move on both legs, then resume the grain and blink where they paused. */
+@media screen and (forced-colors: none) {
+  :is([data-fog-moving], .shelf-page-is-blurred, .shelf-fog[data-icing=true],
+    .portfolio-shell[data-icing=true] > main, .resume-modal-open .resume-search-canonical > .container,
+    .resume-modal-open .resume-search-results) {
+    *, *::before, *::after { animation-play-state: paused !important; }
+    svg:not(.background-static-defs) { filter: url("#background-gradient-green-blue-static"); }
+  }
+}
+
+/* Hand the blur to the outer sheet if a page change interrupts a
+   smaller swap. Both filters use Shelf's curve and never build up. */
+.portfolio-shell[data-icing=true] > main :is(.shelf-fog, .forest-map),
+.shelf-fog[data-icing=true] :is(.shelf-fog, .forest-map) { filter: none; }
 .resume-modal-open .resume-search-results {
   pointer-events: none;
   user-select: none;
@@ -1910,7 +1983,7 @@ a:hover {
 }
 
 .resume-search {
-  margin-top: 6vh;
+  margin-top: 0;
 }
 
 .resume-search-controls {
@@ -1972,7 +2045,7 @@ a:hover {
 .resume-search-clear {
   align-items: center;
   border: 0;
-  color: var(--color-2);
+  color: var(--muted);
   cursor: pointer;
   display: inline-flex;
   font: inherit;
@@ -2024,105 +2097,61 @@ a:hover {
   outline-offset: 3px;
 }
 
-.resume-search-stage {
-  position: relative;
-}
-
-.resume-search-stage--clip-canonical {
-  isolation: isolate;
-  overflow: hidden;
-  overflow: clip;
-}
-
 .resume-search-surface {
   min-width: 0;
-  transition: filter .5s ease, opacity .5s ease;
   width: 100%;
 }
-
-.resume-search-surface--overlay {
-  inset: 0;
-  min-height: 100%;
-  position: absolute;
-}
-
-.resume-search-surface--dormant {
-  visibility: hidden;
-}
-
-.resume-search-surface--frosted {
-  filter: blur(5px);
+.resume-search-stage[data-icing=true] {
   pointer-events: none;
   user-select: none;
 }
-
-.resume-search-results.resume-search-surface--frosted {
-  opacity: 0;
-}
-
-.resume-search-results {
-  background-color: #fff;
-  padding-top: clamp(2rem, 5vh, 4rem);
-  position: relative;
-  z-index: 1;
-}
-
-.resume-search-results.resume-search-surface--overlay {
-  position: absolute;
-}
-
-.resume-search-results--replacing {
-  transition-duration: .18s;
-}
+.resume-search-results { padding-top: clamp(2rem, 5vh, 4rem); }
 
 .resume-search-status {
   margin-bottom: 2rem;
   text-align: center;
 }
 
-.resume-search-group + .resume-search-group {
-  margin-top: clamp(3rem, 8vh, 6rem);
+/* Leave the resting input small. Give a question more room as the
+   results frost over, keeping the field on the page centerline. */
+.resume-search-controls:has(.resume-search-close:not(:disabled)) {
+  grid-template-columns: minmax(0, 1fr) min(27rem, 100% - 7rem) minmax(0, 1fr);
+}
+.resume-search-clear:is(:hover,:focus-visible) { color: var(--mark); }
+@media (max-width: 575.98px) {
+  .resume-search-close { padding-inline: .2rem; }
+  .form-control.resume-search-input:is(:focus,:not(:placeholder-shown)) {
+    padding-inline: 1.55rem;
+  }
+  .resume-search-clear { inset-inline-end: 0; width: 1.55rem; }
+}
+@media (max-width: 389.98px) {
+  .resume-search-controls { column-gap: 0; }
+  .resume-search-controls:has(.resume-search-close:not(:disabled)) {
+    grid-template-columns: minmax(0, 0fr) calc(100% - 3rem) minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .resume-search-controls { transition: grid-template-columns .3s cubic-bezier(.22,1,.36,1); }
 }
 
-.resume-search-group > h2 {
-  margin-bottom: 2rem;
+.resume-search-group + .resume-search-group { margin-top: clamp(2rem,4vw,3rem); }
+.resume-search-group > h2 { margin: 0 0 1.25rem; }
+.resume-search-hits {
+  display: grid;
+  align-items: start;
+  gap: 2.5rem 3rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
 }
-
-.nav-btn#navbarDropdown .signal-fuzz--nav {
-  display: inline-block;
-  opacity: 1;
-  transition: filter .5s ease, opacity .5s ease;
-}
-
-.nav-btn#navbarDropdown::after {
-  opacity: 1;
-  transition: filter .5s ease, opacity .5s ease;
-}
-
-.nav-btn#navbarDropdown[aria-expanded="true"] .signal-fuzz--nav,
-.nav-btn#navbarDropdown[aria-expanded="true"]::after {
-  filter: blur(5px);
-  opacity: 0;
-}
+.resume-search-hits > :only-child { max-width: 44rem; }
+.resume-search-hits .thought-project { min-width: 0; padding: 0; }
+.resume-search-hits .timeline-manifest { margin-bottom: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .resume-search-close,
-  .resume-search-surface,
-  .nav-btn#navbarDropdown .signal-fuzz--nav,
-  .nav-btn#navbarDropdown::after {
-    animation: none;
-    transition: none;
-  }
+  .resume-search-close, .resume-search-surface { transition: none; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .resume-search-surface--frosted,
-  .nav-btn#navbarDropdown[aria-expanded="true"] .signal-fuzz--nav,
-  .nav-btn#navbarDropdown[aria-expanded="true"]::after {
-    filter: none;
-    opacity: 1;
-  }
-
   .resume-search-close--hidden {
     filter: none;
     opacity: 0;
@@ -2130,14 +2159,6 @@ a:hover {
 }
 
 @media (forced-colors: active) {
-  .resume-search-surface--frosted,
-  .nav-btn#navbarDropdown[aria-expanded="true"] .signal-fuzz--nav,
-  .nav-btn#navbarDropdown[aria-expanded="true"]::after {
-    filter: none;
-    opacity: 1;
-    transition: none;
-  }
-
   .resume-search-close--hidden {
     filter: none;
     opacity: 0;
@@ -2513,8 +2534,8 @@ small.lattice-disclosure-content {
 }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .lattice-state-text.signal-fuzz {
-    background-image: var(--signal-fuzz-texture), var(--lattice-state-gradient, linear-gradient(#454b52, #454b52));
-    background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px, 100% 100%;
+    background-image: var(--signal-grain), var(--lattice-state-gradient, linear-gradient(#454b52, #454b52));
+    background-size: var(--signal-grain-size), 100% 100%;
   }
 }
 .lattice-attestation {
@@ -2734,6 +2755,20 @@ small.lattice-disclosure-content {
   background-color: transparent !important;
 }
 
+/* Keep the same outer space through page switches, search and narrow
+   breakpoints. Cancel Bootstrap's optional top margin on detail pages. */
+@media screen {
+  main.page-view {
+    margin-block: 0 !important;
+    padding-block: var(--page-start) var(--page-end);
+  }
+  .semantic-page > :last-child,
+  .semantic-page > :last-child > :last-child,
+  .semantic-page > section:last-child > article:last-child > :last-child {
+    margin-bottom: 0;
+  }
+}
+
 .page-view[tabindex="-1"]:focus {
   outline: none;
 }
@@ -2806,34 +2841,152 @@ small.lattice-disclosure-content {
     transform: translateY(-50%);
     z-index: 2;
   }
-
-  .site-header .navbar-nav > .dropdown .dropdown-menu {
-    left: auto;
-    max-height: calc(100dvh - 4.75rem);
-    max-width: calc(100vw - (2 * var(--site-header-gutter)));
-    min-width: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    right: 0;
-    width: min(20rem, calc(100vw - (2 * var(--site-header-gutter))));
-  }
 }
 
-@keyframes page-view-sprout {
-  from {
-    opacity: 0;
-    transform: translateY(.5rem) scaleY(.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scaleY(1);
-  }
+/* Keep each trigger in place while its branches unfold underneath. */
+:is(.site-header, .forest-switch) .dropdown-toggle::after {
+  display: inline-block;
+  width: .57em;
+  height: .36em;
+  margin-inline-start: .42em;
+  vertical-align: .16em;
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(0 0,100% 0,50% 100%);
+}
+:is(.site-header, .forest-switch) .dropdown-toggle[aria-expanded=true]::after {
+  transform: rotate(180deg);
+}
+.site-header .nav-btn#navbarDropdown:is(:hover,:focus-visible,[aria-expanded=true]),
+.forest-switch .trail-chooser .dropdown-toggle { color: var(--mark); }
+/* Give both triggers the navigation underline as their focus cue. */
+.forest-switch .trail-chooser .dropdown-toggle:focus-visible { outline: none; }
+:is(.site-header, .forest-switch) .dropdown-toggle:focus-visible .signal-fuzz--nav {
+  text-decoration: underline;
+  text-underline-offset: .28em;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .page-view {
-    animation: page-view-sprout 260ms cubic-bezier(.2, .7, .2, 1);
-    transform-origin: 50% 0;
+.forest-switch > .dropdown .dropdown-menu,
+.site-header .navbar-nav > .dropdown .dropdown-menu {
+  left: auto;
+  max-height: calc(100dvh - 4.75rem);
+  max-width: calc(100vw - (2 * var(--site-header-gutter)));
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  right: 0;
+  width: min(20rem, max(12rem, 6rem + 10vw));
+  margin: .25rem 0 0;
+  padding: .25rem 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  --branch-gap: .375rem;
+  --branch-indent: 1.25rem;
+  --row-height: 2.75rem;
+  font: 400 .8125rem/1.5 var(--mono);
+}
+:is(.site-header, .forest-switch) .dropdown-menu .form-group {
+  margin: 0;
+  color: #6c757d;
+  --branch-pad: calc(var(--row-height) / 2 - .75em);
+  --stem: #6c757d;
+}
+:is(.site-header, .forest-switch) .dropdown-menu .form-group + .form-group {
+  margin-top: var(--branch-gap);
+}
+/* Center the vertical stroke of the first character on the 1 px stem.
+   Keep both glyphs in the row's font at its natural advance. */
+.dropdown-menu .form-group::before {
+  position: absolute;
+  left: var(--branch-indent);
+  margin-left: calc(.5px - .5ch);
+  top: 0;
+  line-height: var(--row-height);
+  white-space: pre;
+  pointer-events: none;
+  z-index: 2;
+}
+:is(.site-header, .forest-switch) .dropdown-menu .shelf-search-entry {
+  display: block;
+  width: 100%;
+  height: var(--row-height);
+  padding: 0 .75rem 0 calc(var(--branch-indent) + 2.5ch);
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  color: var(--ink);
+  appearance: none;
+  -webkit-appearance: none;
+  transition: color .16s;
+}
+/* Keep the same 13px Terminal measure on touch keyboards without
+   triggering iOS's focus zoom. One character is .602em in this face. */
+@media (pointer: coarse) {
+  @supports (font-size-adjust: ch-width .49) {
+    :is(.site-header .navbar-nav, .forest-switch) > .dropdown .dropdown-menu,
+    :is(.site-header, .forest-switch) .dropdown-menu .shelf-search-entry {
+      font-size: 1rem;
+      line-height: 1.21875rem;
+      font-size-adjust: ch-width .49;
+    }
+  }
+}
+.site-header .dropdown-menu .shelf-search-entry::placeholder { text-align: left; }
+/* Leave native editing, selection and input method composition intact.
+   The prompt shares the button baseline and never takes a pointer event. */
+.filter-prompt {
+  position: absolute;
+  inset: 0 0 0 calc(var(--branch-indent) + 2.5ch);
+  line-height: var(--row-height);
+  pointer-events: none;
+  white-space: pre;
+  overflow: hidden;
+  text-align: left;
+  color: var(--muted);
+  transition: color .16s;
+}
+.filter-prompt .filter-measure { visibility: hidden; }
+@media screen and (forced-colors: none) {
+  .site-header .dropdown-menu input.shelf-search-entry::placeholder { color: transparent; opacity: 0; }
+  /* Overlay just the animated grain on the real text. The native input
+     continues to paint the letters, selection and composition. */
+  @supports ((-webkit-background-clip: text) or (background-clip: text)) {
+    .dropdown-menu .form-group:is([data-preview],:focus-within) input[data-block] + .filter-prompt .filter-measure {
+      visibility: visible;
+      background-color: transparent;
+    }
+  }
+  .site-header .dropdown-menu:not(:has([data-preview])) input.shelf-search-entry[data-block]:focus,
+  .site-header .dropdown-menu [data-preview] input.shelf-search-entry[data-block]:focus {
+    caret-color: transparent;
+  }
+}
+:is(.site-header, .forest-switch) .dropdown-menu .form-group:is([data-preview],:focus-within,:has([aria-current]))
+  > :is(.shelf-search-entry, .filter-prompt) { color: var(--mark); }
+.forest-switch .dropdown-menu .shelf-search-entry:is(:focus-visible,[aria-current]) .terminal-menu-label,
+.site-header .dropdown-menu input:focus-visible + .filter-prompt .terminal-menu-label {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .28em;
+}
+@media (forced-colors: active) {
+  .filter-prompt { display: none; }
+  :root { --dialog-paper: Canvas; }
+  :is(.site-header, .forest-switch) .dropdown-toggle::after {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+  :is(.site-header, .forest-switch) .dropdown-menu .shelf-search-entry:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }
 
@@ -2906,14 +3059,6 @@ small.lattice-disclosure-content {
     z-index: 2;
   }
 
-  .page-view {
-    padding-bottom: clamp(3.5rem, 7vh, 6rem);
-  }
-
-  .page-view--home {
-    padding-bottom: 0;
-  }
-
   .page-view:not(.page-view--home) p,
   .page-view:not(.page-view--home) li,
   .page-view:not(.page-view--home) dd {
@@ -2923,7 +3068,6 @@ small.lattice-disclosure-content {
   .page-view--resume .resume-title,
   .page-view--tools .tools-title {
     margin-bottom: 0;
-    margin-top: clamp(2.5rem, 6vh, 5rem);
   }
 
   .page-view--resume .skill-stack-heading {
@@ -2936,16 +3080,6 @@ small.lattice-disclosure-content {
     margin-top: clamp(2.5rem, 5vh, 4rem);
   }
 
-  .page-view--shelf {
-    margin-top: 0 !important;
-    padding-top: clamp(2.5rem, 6vh, 5rem);
-  }
-
-  #papershelf.card-columns {
-    column-gap: 1.5rem;
-  }
-
-  #papershelf .card,
   .folio-card-grid .card {
     margin-bottom: 1.75rem;
   }

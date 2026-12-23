@@ -1,9 +1,7 @@
-import { SiteHeader } from "../components/SiteChrome";
+import PortfolioShell from "../components/PortfolioShell";
 import { JsonLd } from "../semantic/JsonLd";
 import { semanticMetadata } from "../semantic/metadata";
 import { jsonLdForPage } from "../semantic/portfolio.js";
-import ResumeView from "./ResumeView";
-
 export const metadata = semanticMetadata(
   "Resume",
   "Hayden Howard’s experience, education, projects, and interdisciplinary skill stacks.",
@@ -11,5 +9,5 @@ export const metadata = semanticMetadata(
 );
 
 export default function ResumePage() {
-  return <><JsonLd value={jsonLdForPage("/resume/")} /><SiteHeader current="resume" /><ResumeView /></>;
+  return <><JsonLd value={jsonLdForPage("/resume/")} /><PortfolioShell initialView="resume" /></>;
 }

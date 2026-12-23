@@ -3,6 +3,9 @@ import { TEXT_TO_LATTICE_DOCUMENT_POLICY } from "../workers/text-to-lattice-resp
 import { BackgroundStaticDefs } from "./components/SignalFuzz";
 import { projects } from "./resume/projects.js";
 import "./globals.css";
+import "./workbench.css";
+import "./components/terminal-motion.css";
+import DisclosureMotion from "./components/DisclosureMotion";
 
 const textToLatticeEnabled = projects.some(
   (project) => project.id === "lattice" && String(project.interactiveRelease) === "enabled",
@@ -41,7 +44,7 @@ export default function RootLayout({
           />
         ) : null}
       </head>
-      <body><BackgroundStaticDefs />{children}</body>
+      <body><BackgroundStaticDefs /><DisclosureMotion />{children}</body>
     </html>
   );
 }
