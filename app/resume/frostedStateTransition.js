@@ -1,4 +1,4 @@
-export const FROSTED_STATE_DURATION_MS = 180;
+export const FROSTED_STATE_DURATION_MS = 500;
 
 export function createFrostedStateTransition({
   cancelFrame,
@@ -31,8 +31,13 @@ export function createFrostedStateTransition({
 
   const select = (nextValue) => {
     if (disposed) return;
+    const duration = durationFor(FROSTED_STATE_DURATION_MS);
+    const outgoing = target !== displayed;
     target = nextValue;
     onSelected(nextValue);
+    // Arrow-key navigation can change the target several times while the
+    // same panel ices over. Keep its original deadline.
+    if (outgoing && target !== displayed && duration > 0) return;
     cancelPending();
 
     if (nextValue === displayed) {
@@ -41,7 +46,6 @@ export function createFrostedStateTransition({
       return;
     }
 
-    const duration = durationFor(FROSTED_STATE_DURATION_MS);
     if (duration === 0) {
       displayed = nextValue;
       onDisplayed(nextValue);

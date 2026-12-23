@@ -8,7 +8,7 @@ import {
 } from "../data.ts";
 import { ASCII_CAT_DRAWING_DESCRIPTION as ASCII_CHARACTER_DESCRIPTION } from "../components/catDrawing.js";
 import {
-  homeIntroduction, homeQuestions, homeTitle, person, practiceStandards,
+  homeIntroduction, homeQuestions, person, practiceStandards,
   resumeEducationOverview, sharedRequirements, shelfNotice,
   SITE_CONTENT_TERMS_URL, SITE_CONTENT_UPDATED, SITE_CONTENT_VERSION,
   SITE_ORIGIN, SITE_REPOSITORY, SITE_SOURCE_TERMS_URL,
@@ -618,7 +618,7 @@ export function renderAboutMarkdown() {
     const rendered = Array.isArray(answer) ? answer.map((item) => `1. ${item}`).join("\n") : answer;
     return `## ${heading(question)}\n\n${rendered}`;
   }).join("\n\n");
-  return `# ${homeTitle}\n\nHayden Howard\n\nCanonical URL: ${SITE_ORIGIN}/\n\nVisual: ${ASCII_CHARACTER_DESCRIPTION}\n\n${homeIntroduction.join("\n\n")}\n\n${questions}\n`;
+  return `# ${person.name}\n\nCanonical URL: ${SITE_ORIGIN}/\n\nVisual: ${ASCII_CHARACTER_DESCRIPTION}\n\n${homeIntroduction.join("\n\n")}\n\n${questions}\n`;
 }
 
 export function renderResumeMarkdown() {

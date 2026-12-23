@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogMotion } from "../components/DisclosureMotion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { latticeApiOverview } from "../content/projectDocuments.js";
@@ -29,7 +30,8 @@ export default function ProjectDescriptionDisclosure({
   const inlineContentId = `project-readme-content-${projectId}`;
   const modalTitleId = `project-readme-modal-title-${projectId}`;
   const modalContentId = `project-readme-modal-content-${projectId}`;
-  const closeDescription = useCallback(() => setOpen(false), []);
+  const dismiss = useDialogMotion(dialogRef, open);
+  const closeDescription = useCallback(() => dismiss(() => setOpen(false)), [dismiss]);
   const hasChromebookViews = projectSlug === "chromebook-management";
   const latticeApiParagraph = projectSlug === "lattice" ? (
     <p className="card-text">
@@ -138,7 +140,7 @@ export default function ProjectDescriptionDisclosure({
         <div
           className="modal resume-modal skill-stack-modal project-description-modal"
           role="presentation"
-          onPointerDown={(event) => {
+          onClick={(event) => {
             if (event.target === event.currentTarget) closeDescription();
           }}
         >
@@ -152,6 +154,7 @@ export default function ProjectDescriptionDisclosure({
             aria-keyshortcuts="Escape"
             tabIndex={-1}
           >
+            <button type="button" className="modal-dismiss" onClick={closeDescription}>Close</button>
             <h3 id={modalTitleId}>{projectName}</h3>
             <div className="project-readme-copy">
               <p className="card-text" id={modalContentId}>{paragraph}</p>

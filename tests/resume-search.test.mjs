@@ -769,10 +769,10 @@ test("Resume Search keeps one compact control row and reverses Shelf's five-pixe
     readFile(new URL("../app/resume/ResumeView.tsx", import.meta.url), "utf8"),
   ]);
   if (releaseState.held) {
-    assert.match(view, /<ResumeSearch>[\s\S]*?<ResumeProjectsHeld \/>[\s\S]*?<SkillStacks \/>[\s\S]*?<ResumeExperience \/>/u);
+    assert.match(view, /<ResumeSearch>\s*<ResumeExperience>\s*<ResumeProjectsHeld \/>\s*<\/ResumeExperience>[\s\S]*?<SkillStacks \/>/u);
     assert.doesNotMatch(view, /<ResumeProjects \/>/u);
   } else {
-    assert.match(view, /<ResumeSearch>[\s\S]*?<ResumeProjects \/>[\s\S]*?<SkillStacks \/>[\s\S]*?<ResumeExperience \/>/u);
+    assert.match(view, /<ResumeSearch>\s*<ResumeExperience>\s*<ResumeProjects \/>\s*<\/ResumeExperience>[\s\S]*?<SkillStacks \/>/u);
     assert.doesNotMatch(view, /<ResumeProjectsHeld \/>/u);
   }
   assert.match(source, /className="resume-search-entry"[\s\S]*?className="form-control shelf-search-entry resume-search-input"/u);
@@ -781,25 +781,23 @@ test("Resume Search keeps one compact control row and reverses Shelf's five-pixe
     source,
     /className="button-reset resume-search-clear signal-fuzz"[\s\S]*?aria-label="Clear Resume search"[\s\S]*?aria-hidden=\{query \? undefined : "true"\}[\s\S]*?disabled=\{!query\}[\s\S]*?tabIndex=\{query \? 0 : -1\}/u,
   );
-  assert.match(source, /onClick=\{\(\) => \{\s*updateQuery\(""\);\s*inputRef\.current\?\.focus\(\{ preventScroll: true \}\);/u);
+  assert.match(source, /onClick=\{\(\) => \{\s*setQuery\(""\);\s*inputRef\.current\?\.focus\(\{ preventScroll: true \}\);/u);
   assert.doesNotMatch(source, /\{query \? \(\s*<button[^>]+resume-search-clear/u, "the clear control stays mounted and cannot shift the input");
   assert.match(source, /inert=\{canonicalInert \? true : undefined\}/u);
   assert.match(source, /inert=\{resultsInert \? true : undefined\}/u);
-  assert.match(source, /aria-label="Close Resume search"[\s\S]*?aria-hidden=\{closeVisible \? undefined : "true"\}[\s\S]*?disabled=\{!closeInteractive\}[\s\S]*?>\s*Close\s*</u);
+  assert.match(source, /aria-label="Close Resume search"[\s\S]*?aria-hidden=\{active \? undefined : "true"\}[\s\S]*?disabled=\{!active\}[\s\S]*?>\s*Close\s*</u);
   assert.doesNotMatch(source, /\{active \? \(\s*<button[^>]+resume-search-close/u, "the close control stays mounted and cannot shift the page");
   assert.match(source, /event\.defaultPrevented[\s\S]*?event\.button !== 0[\s\S]*?event\.metaKey[\s\S]*?event\.ctrlKey[\s\S]*?event\.shiftKey[\s\S]*?event\.altKey/u);
-  assert.match(source, /surfaceRef\.current = nextSurface;\s*setSurface\(nextSurface\)/u, "the transition ref updates in the same event as React state");
-  assert.match(source, /changeSurface\("search-pre-in"\)[\s\S]*?requestAnimationFrame[\s\S]*?changeSurface\("search-results-in"\)[\s\S]*?setTimer\(surfaceTimer, frostCanonical, FROST_DURATION_MS\)/u);
-  assert.match(source, /const frostCanonical = \(\) => \{\s*changeSurface\("search-in"\);\s*setTimer\(surfaceTimer, \(\) => changeSurface\("search"\), FROST_DURATION_MS\)/u);
-  assert.match(source, /changeSurface\("search-pre-out"\)[\s\S]*?requestAnimationFrame[\s\S]*?changeSurface\("search-canonical-out"\)[\s\S]*?setTimer\(surfaceTimer, \(\) => \{\s*changeSurface\("search-out"\);\s*setTimer\(surfaceTimer, finish, FROST_DURATION_MS\)/u);
-  assert.match(source, /startingSurface === "search-canonical-out"[\s\S]*?changeSurface\("search-reopen"\)/u);
-  assert.match(source, /startingSurface === "search-out"[\s\S]*?changeSurface\("search-results-in"\)/u);
-  assert.match(source, /surfaceRef\.current[\s\S]*?startingSurface === "search-pre-in"/u);
+  assert.match(source, /useFog\(requested, false, active\)/u);
+  assert.match(source, /const frosted = icing \|\| \(active && requested === "resume"\)/u);
+  assert.match(source, /className="resume-search-stage resume-search-surface shelf-fog" data-icing=\{frosted \|\| undefined\}/u);
+  assert.match(source, /className="resume-search-canonical" hidden=\{resultsVisible\}/u);
+  assert.match(source, /id="resume-search-results"[\s\S]*?hidden=\{!resultsVisible\}/u);
   assert.match(source, /onPointerDown=\{activate\}[\s\S]*?onFocus=\{activate\}/u);
   assert.match(source, /if \(suppressFocusActivation\.current\) return;/u);
   assert.match(source, /suppressFocusActivation\.current = true;[\s\S]*?inputRef\.current\?\.focus\(\{ preventScroll: true \}\);[\s\S]*?suppressFocusActivation\.current = false;/u);
-  assert.match(source, /changeSurface\("canonical"\);[\s\S]*?focusSearchInputWithoutOpening\(\);/u);
-  assert.match(source, /event\.preventDefault\(\);[\s\S]*?exitSearch\(\{ destination \}\)/u);
+  assert.match(source, /setActive\(false\);\s*setQuery\(""\);/u);
+  assert.match(source, /event\.preventDefault\(\);\s*destinationRef\.current = destination;\s*closeSearch\(\)/u);
   assert.match(source, /window\.history\.pushState[\s\S]*?target\.focus[\s\S]*?target\.scrollIntoView/u);
   assert.doesNotMatch(source, /matches\.map|record\.evidence/u, "curated aliases and evidence are not placed in accessible result copy");
   assert.doesNotMatch(source, /Search is ready\.|Searching the Resume/u);
@@ -808,7 +806,7 @@ test("Resume Search keeps one compact control row and reverses Shelf's five-pixe
   assert.match(source, /<SkillStackCard stack=\{stack\}/u);
   assert.match(source, /import \{ TimelineManifest \} from "\.\/ResumeExperience";/u);
   const resultCardStart = source.indexOf("function ResumeSearchResultCard({");
-  const resultCardEnd = source.indexOf("\nfunction motionDuration", resultCardStart);
+  const resultCardEnd = source.indexOf("\nfunction canonicalRoutePath", resultCardStart);
   assert.ok(resultCardStart >= 0 && resultCardEnd > resultCardStart, "the shared Resume Search result renderer is present");
   const resultCard = source.slice(resultCardStart, resultCardEnd);
   assert.match(
@@ -827,40 +825,30 @@ test("Resume Search keeps one compact control row and reverses Shelf's five-pixe
     "Resume Search does not restyle result cards independently from their canonical card presentation",
   );
   assert.match(source, /classList\.contains\("resume-modal-open"\)/u);
-  const resultsSection = source.slice(source.indexOf('<section\n          className={`container resume-search-surface resume-search-results'), source.indexOf("</section>", source.indexOf('id="resume-search-results"')));
+  const resultsSection = source.slice(source.indexOf('className="container resume-search-results"'),source.indexOf("</section>",source.indexOf('id="resume-search-results"')));
   assert.doesNotMatch(resultsSection, /aria-live=/u, "complex result cards are not one giant live region");
-  assert.match(source, /prefers-reduced-motion[\s\S]*?prefers-reduced-transparency[\s\S]*?forced-colors/u);
-  assert.match(source, /const RESULT_DURATION_MS = 180/u);
-  assert.match(source, /canonicalOverlay[\s\S]*?resume-search-surface--overlay/u);
-  assert.match(source, /const canonicalDormant = surface === "search"[\s\S]*?resume-search-surface--dormant/u);
-  assert.match(source, /resultsOverlay[\s\S]*?resume-search-surface--overlay/u);
-  assert.match(source, /className=\{`resume-search-stage\$\{canonicalOverlay \? " resume-search-stage--clip-canonical" : ""\}`\}/u);
-  assert.match(source, /resume-search-results--replacing/u);
+  const motion = await readFile(new URL("../app/components/useFog.ts", import.meta.url), "utf8");
+  assert.match(motion, /prefers-reduced-motion[\s\S]*?prefers-reduced-transparency[\s\S]*?forced-colors/u);
+  assert.match(motion, /clearTimeout\(timer\)/u);
+  assert.doesNotMatch(source, /resume-search-surface--overlay|resume-search-results--replacing/u);
   assert.match(css, /\.resume-search-controls \{[\s\S]*?display: grid;[\s\S]*?grid-template-columns: minmax\(0, 1fr\) clamp\(11rem, 16\.666vw, 18rem\) minmax\(0, 1fr\)/u);
   assert.match(css, /\.resume-search-entry \{[\s\S]*?grid-column: 2;[\s\S]*?position: relative;[\s\S]*?width: 100%;/u);
   assert.match(css, /\.form-control\.resume-search-input,[\s\S]*?\.form-control\.resume-search-input:focus \{[\s\S]*?appearance: none;[\s\S]*?-webkit-appearance: none;[\s\S]*?padding-inline: 2\.25rem;/u);
   assert.match(css, /\.resume-search-input::-webkit-search-cancel-button,[\s\S]*?\.resume-search-input::-webkit-search-decoration \{[\s\S]*?display: none;/u);
   assert.match(css, /\.resume-search-input::-ms-clear,[\s\S]*?\.resume-search-input::-ms-reveal \{[\s\S]*?display: none;/u);
-  assert.match(css, /\.resume-search-clear \{[\s\S]*?color: var\(--color-2\);[\s\S]*?inset-inline-end: \.25rem;[\s\S]*?position: absolute;[\s\S]*?top: 50%;/u);
+  assert.match(css, /\.resume-search-clear \{[\s\S]*?color: var\(--muted\);[\s\S]*?inset-inline-end: \.25rem;[\s\S]*?position: absolute;[\s\S]*?top: 50%;/u);
   assert.match(css, /\.resume-search-clear:disabled \{[\s\S]*?opacity: 0;[\s\S]*?pointer-events: none;/u);
   assert.match(css, /\.resume-search-clear:focus-visible \{[\s\S]*?outline: 2px solid #0b4705;/u);
   const clearRule = css.match(/\.resume-search-clear \{([\s\S]*?)\n\}/u)?.[1] ?? "";
   assert.doesNotMatch(clearRule, /\bbackground\s*:/u, "the clear control preserves signal-fuzz's static layers");
   assert.match(css, /\.resume-search-close \{[\s\S]*?grid-column: 3;[\s\S]*?transition: filter \.5s ease, opacity \.5s ease/u);
   assert.match(css, /\.resume-search-close--hidden \{[\s\S]*?filter: blur\(5px\);[\s\S]*?opacity: 0;[\s\S]*?pointer-events: none/u);
-  const baseStageRule = css.match(/\.resume-search-stage \{([\s\S]*?)\n\}/u)?.[1] ?? "";
-  assert.match(baseStageRule, /position: relative/u);
-  assert.doesNotMatch(baseStageRule, /overflow/u, "canonical mode must not clip fixed modal descendants");
-  assert.match(css, /\.resume-search-stage--clip-canonical \{[\s\S]*?overflow: hidden;[\s\S]*?overflow: clip/u);
-  assert.match(css, /\.resume-search-surface--overlay \{[\s\S]*?inset: 0;[\s\S]*?position: absolute/u);
-  assert.match(css, /\.resume-search-surface--dormant \{[\s\S]*?visibility: hidden/u);
-  assert.match(css, /\.resume-search-surface \{[\s\S]*?transition: filter \.5s ease, opacity \.5s ease/u);
-  assert.match(css, /\.resume-search-surface--frosted \{[\s\S]*?filter: blur\(5px\)/u);
-  assert.match(css, /\.resume-search-results\.resume-search-surface--frosted \{[\s\S]*?opacity: 0/u);
-  assert.match(css, /\.resume-search-results--replacing \{[\s\S]*?transition-duration: \.18s/u);
+  assert.match(css, /\.container,[^{}]*\.shelf-fog[^{}]*\.resume-search-surface \{\s*transition: filter 0\.5s;\s*\}/u);
+  assert.match(css, /\.shelf-page-is-blurred,[^{}]*\.shelf-fog\[data-icing=true\][^{}]*\{ filter: blur\(5px\); \}/u);
+  assert.doesNotMatch(css, /\.resume-search-results--replacing|\.resume-search-surface--overlay/u);
   assert.match(css, /\.resume-modal-open \.resume-search-canonical > \.container,[\s\S]*?\.resume-modal-open \.resume-search-results \{ filter: blur\(5px\); \}/u);
-  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)[\s\S]*?\.resume-search-surface--frosted \{[\s\S]*?filter: none/u);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\)[\s\S]*?\.shelf-fog\[data-icing=true\][^}]*?filter: none/u);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\)[\s\S]*?\.resume-search-close--hidden \{[\s\S]*?opacity: 0/u);
-  assert.match(css, /@media \(forced-colors: active\)[\s\S]*?\.resume-search-surface--frosted \{[\s\S]*?filter: none/u);
+  assert.match(css, /@media \(forced-colors: active\)[\s\S]*?\.shelf-fog\[data-icing=true\][^}]*?filter: none/u);
   assert.match(css, /@media \(forced-colors: active\)[\s\S]*?\.resume-search-clear \{[\s\S]*?color: ButtonText;[\s\S]*?\.resume-search-clear:focus-visible \{[\s\S]*?outline-color: Highlight;/u);
 });

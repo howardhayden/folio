@@ -29,7 +29,7 @@ import {
   filterShelfPapers,
   shuffleShelfPapers,
 } from "../app/shelf/shelfLogic.js";
-import { tools } from "../app/data.ts";
+import { papers, tools } from "../app/data.ts";
 import { projects } from "../app/resume/projects.js";
 import { verifyReleaseStatusState } from "../scripts/verify-text-to-lattice-release.mjs";
 
@@ -632,7 +632,7 @@ test("keeps both cat text layers on a fixed-aspect row grid before hydration", a
 
 test("renders legacy stateful views and stable canonical route documents", async () => {
   const states = [
-    ["/", "home", "Yes, my initials spell"],
+    ["/", "home", "Hayden Howard"],
     ["/?view=resume", "resume", "Resume"],
     ["/?view=tools", "tools", "Tools"],
     ["/?view=shelf", "shelf", "Shelf"],
@@ -711,13 +711,13 @@ test("keeps progressive state navigation backed by crawlable canonical links", a
     "only an unmodified primary activation is upgraded into an in-page state change",
   );
   assert.match(shellSource, /window\.history\.pushState\(null, "", nextLocation\)/);
-  assert.match(shellSource, /const nextLocation = `\/#\$\{route\}`/);
+  assert.match(shellSource, /const nextLocation = event\.currentTarget\.getAttribute\("href"\)/);
   assert.match(shellSource, /setActiveView\(route\)/);
   assert.match(shellSource, /<ShelfExplorer papers=\{papers\} onNavigate=\{navigateToView\} \/>/);
   assert.match(shellSource, /<SiteHeader current=\{activeView\} onNavigate=\{navigateToView\} \/>/);
   assert.match(shellSource, /activeView === "resume" \? <ResumeView \/>/);
   assert.match(shellSource, /activeView === "tools" \? <ToolsView \/>/);
-  assert.match(shellSource, /activeView === "home" \? <HomeView \/>/);
+  assert.match(shellSource, /activeView === "home" \? <HomeView follow=\{event => navigateToView\("resume", event\)\} \/>/);
   assert.doesNotMatch(chromeSource, /next\/link/);
   assert.match(chromeSource, /<a className="navbar-brand" href="\/"/);
   assert.match(chromeSource, /<a[\s\S]*?className="nav-link"[\s\S]*?href=\{route\.href\}/);
@@ -959,8 +959,14 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
   const regexEscape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   assert.ok(projectsIndex >= 0, "Projects heading renders");
-  assert.ok(skillStacksIndex > projectsIndex, "Skill Stacks follows Projects");
-  assert.ok(timelineIndex > skillStacksIndex, "experience follows Skill Stacks");
+  const universityIndex = html.indexOf('id="resume-university-title"');
+  assert.ok(timelineIndex >= 0 && timelineIndex < projectsIndex, "Projects is inside Timeline");
+  assert.ok(documentMarkup.indexOf('class="timeline-projects"') < projectsIndex);
+  assert.doesNotMatch(documentMarkup, /<h2[^>]*>Projects<|class="thought-index"/u);
+  assert.equal((documentMarkup.match(/aria-label="Timeline lines of thought"/gu) ?? []).length, 1);
+  assert.equal((documentMarkup.match(/class="thought-project"/gu) ?? []).length,projects.length);
+  assert.ok(universityIndex > timelineIndex, "Timeline includes the University chronology");
+  assert.ok(skillStacksIndex > universityIndex, "Skill Stacks follows Timeline");
   assert.equal((documentMarkup.match(/data-skill-stack-id="[^"]+"/gu) ?? []).length, expectedStacks.length);
   assert.equal((documentMarkup.match(/<details class="skill-stack-disclosure">/gu) ?? []).length, expectedStacks.length);
   assert.equal(
@@ -1087,7 +1093,9 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
   assert.match(css, /\.resume-modal-open main > \.container,\s*\.resume-modal-open main\.container,\s*\.resume-modal-open \.resume-search-canonical > \.container,\s*\.resume-modal-open \.resume-search-results \{ filter: blur\(5px\); \}/);
   assert.match(css, /\.resume-modal-open,\s*\.skill-stack-modal-open \{ overflow: hidden !important; \}/);
   assert.match(css, /\.modal \{[\s\S]*?background: transparent/);
-  assert.match(css, /\.modal-content \{[\s\S]*?background-color: rgb\(255 255 255 \/ 94%\);[\s\S]*?padding: 20px;[\s\S]*?max-width: 400px;[\s\S]*?border: none/);
+  assert.match(css, /--dialog-paper: rgb\(255 255 255 \/ 94%\);/);
+  assert.match(css, /^\.modal-content,[^{]*\{\s*background-color: var\(--dialog-paper\);/mu);
+  assert.match(css, /^\.modal-content \{[^}]*padding: 20px;[^}]*max-width: 400px;[^}]*border: none/mu);
   assert.match(css, /\.skill-stack-modal-content \.skill-stack-details \{[\s\S]*?border-top: 0;[\s\S]*?padding-top: 0;[\s\S]*?text-align: left/);
   assert.match(css, /@media screen and \(max-width: 600px\) \{[\s\S]*?\.modal-content \{[\s\S]*?width: 90%;[\s\S]*?max-width: none;[\s\S]*?padding: 10px/);
   assert.match(css, /@media print \{[\s\S]*?\.skill-stack-disclosure:not\(\[open\]\) > \.skill-stack-details \{[\s\S]*?display: block !important/);
@@ -1095,7 +1103,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
   assert.match(css, /@media print \{[\s\S]*?\.resume-modal-open main > \.container,\s*\.resume-modal-open main\.container,\s*\.resume-modal-open \.resume-search-canonical > \.container,\s*\.resume-modal-open \.resume-search-results \{[\s\S]*?filter: none !important/);
   assert.match(css, /@media \(forced-colors: active\) \{[\s\S]*?\.lattice-cancel-button \{[\s\S]*?border: 1px solid ButtonText !important[\s\S]*?\.resume-modal-open main > \.container,\s*\.resume-modal-open main\.container,\s*\.resume-modal-open \.resume-search-canonical > \.container,\s*\.resume-modal-open \.resume-search-results \{[\s\S]*?filter: none !important/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{[\s\S]*?\.resume-modal-open main > \.container,\s*\.resume-modal-open main\.container,\s*\.resume-modal-open \.resume-search-canonical > \.container,\s*\.resume-modal-open \.resume-search-results \{[\s\S]*?filter: none !important/);
-  assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{[\s\S]*?\.modal-content \{[\s\S]*?background-color: #FFFFFF/);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{[\s\S]*?:root \{[\s\S]*?--dialog-paper: var\(--paper\);/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.skill-stack-card \{[\s\S]*?transition: none[\s\S]*?\.skill-stack-grid \.card:hover \{[\s\S]*?transform: none/);
   assert.doesNotMatch(css, /:has\([^)]*skill-stack[^)]*open/iu, "no-JavaScript disclosure use does not trigger the JavaScript focus blur");
 });
@@ -1110,6 +1118,14 @@ test("uses foreground background-gradient static for SVGs, colored text, and Tea
   assert.match(home, /class="pulse-effect text-center"[^>]*id="qa-title"|id="qa-title"[^>]*class="pulse-effect text-center"/);
   assert.match(home, /<span class="signal-fuzz signal-fuzz--pulse">Q &amp; A<\/span>/);
   assert.match(home, /<pre[^>]*class="ascii-cat-drawing"/);
+  assert.doesNotMatch(home, /Yes, my initials spell|university libraries and classrooms|Dogs or cats|GLAM-sector/);
+  const language = home.match(/What is your favorite programming language\?<\/summary><p>([^<]+)<\/p>/u)?.[1] ?? "";
+  assert.equal(language, "Rust. The enthusiasm of “DJ” Rao, Ph.D., for C++ caught me in its tailwinds during my second Systems course. I like catching dangling references at compile time, but I also appreciate a good borrow checker. That is: Type two fun.");
+  assert.match(home, /What enticed you into the world of coding, data, and analysis\?<\/summary><p>[^<]+My directive became transparent: type one fun\.<\/p>/u);
+  assert.match(home, /Why USN Officer Candidate School\?<\/summary><p>Type three fun\.<\/p>/u);
+  for (const section of ["workbench", "writing", "about"]) {
+    assert.ok(home.includes('href="#' + section + '"') && home.includes('id="' + section + '"'));
+  }
   assert.match(resume, /class="text-red text-center signal-fuzz"/);
   assert.match(resume, /href="\/projects\/chorus\/">CHORUS<\/a>/);
   assert.match(tools, /class="tool-icon tools-card-accent signal-fuzz"/);
@@ -1159,8 +1175,22 @@ test("uses foreground background-gradient static for SVGs, colored text, and Tea
   }
 
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.university-progress-span\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{[\s\S]*?background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px;[\s\S]*?opacity: \.2;/u);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\.university-progress-span\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{\s*animation: static \.1s steps\(20\) infinite;/u);
+  const grainUrl = css.match(/--signal-grain:\s*url\("data:image\/svg\+xml,([^"]+)"\)/u)?.[1];
+  assert.ok(grainUrl, "colored static uses a local SVG noise field");
+  const cursorCSS = await readFile(new URL("../app/components/terminal-motion.css", import.meta.url), "utf8");
+  const cell = cursorCSS.match(/\.terminal-caret,[^{]*\{([\s\S]*?)\n\}/u)?.[1] ?? "";
+  assert.match(cell, /background-color: var\(--cell-ink, currentColor\);/u);
+  assert.match(cell, /background-image: var\(--signal-grain\);\s*background-size: var\(--signal-grain-size\);/u);
+  const textStatic = css.match(/\.signal-fuzz:not\(svg\) \{[^}]*animation: (static [^;]+);/u)?.[1];
+  assert.ok(textStatic && cell.includes(textStatic), "the solid cell and lettering sample the same grain at the same rate");
+  assert.match(cell, /animation: beam-blink 1\.05s steps\(1, end\) infinite,/u);
+  const grain = decodeURIComponent(grainUrl.replace(/\\\r?\n/gu, ""));
+  assert.match(grain, /<feTurbulence type='fractalNoise'[^>]*stitchTiles='stitch'/u);
+  assert.match(css, /\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{[^}]*background-image: var\(--signal-grain\);[^}]*background-size: var\(--signal-grain-size\);/u);
+  assert.match(css, /\.lattice-state-text\.signal-fuzz \{[^}]*background-image: var\(--signal-grain\), var\(--lattice-state-gradient,[^}]*background-size: var\(--signal-grain-size\), 100% 100%;/u);
+  const frames = css.match(/@keyframes static\s*\{([\s\S]*?)\n\}/u)?.[1] ?? "";
+  const samples = [...frames.matchAll(/background-position: ([^,]+), 0 0;/gu)].map(match => match[1]);
+  assert.equal(new Set(samples).size, 20, "jump between unrelated samples while the Lattice gradient stays fixed");
   assert.match(css, /\.teaching-manifest-caret \{[\s\S]*?teaching-manifest-caret 1s steps\(1, end\) infinite/u);
   assert.match(css, /\.teaching-manifest-entry--red-orange \{[\s\S]*?--teaching-caret-fill: #f4c7b8;[\s\S]*?--teaching-caret-outline: #c74b28;/u);
   assert.match(css, /\.teaching-manifest-entry--blue-green \{[\s\S]*?--teaching-caret-fill: #d9f0e5;[\s\S]*?--teaching-caret-outline: #056b83;/u);
@@ -1172,22 +1202,32 @@ test("uses foreground background-gradient static for SVGs, colored text, and Tea
   assert.match(filterSource, /x="-10%"[\s\S]*?y="-10%"[\s\S]*?width="120%"[\s\S]*?height="120%"/);
   assert.doesNotMatch(filterSource, /signal-fuzz-defs|signal-film-grain/);
   assert.match(filterSource, /type="fractalNoise"/);
-  assert.match(filterSource, /baseFrequency="0\.52 0\.66"/);
-  assert.match(filterSource, /numOctaves="1"/);
   assert.match(filterSource, /stitchTiles="stitch"/);
-  assert.match(filterSource, /attributeName="seed"[\s\S]*?values="11;23;37;53;71;89;107;11"[\s\S]*?dur="\.1s"[\s\S]*?calcMode="discrete"/);
-  assert.match(filterSource, /0 0 0 0 1[\s\S]*?0 0 0 0 1[\s\S]*?0 0 0 0 1[\s\S]*?\.2126 \.7152 \.0722 0 0/);
+  const seeds = filterSource.match(/attributeName="seed"\s*values="([\d;]+)"\s*dur="\.4s"\s*calcMode="discrete"/u)?.[1];
+  assert.equal(new Set(seeds?.split(";")).size, samples.length, "icons and letters refresh at the same rate");
   assert.match(filterSource, /<feComponentTransfer in="static-luminance" result="front-static">/);
-  assert.match(filterSource, /<feFuncA type="discrete" tableValues="\.02 \.06 \.11 \.18"/);
+  const curves = (source) => [...source.matchAll(/<feFunc[RGBA] type=['"]table['"] tableValues=['"]([^'"]+)['"]/gu)]
+    .map(match => match[1].split(/\s+/u).map(Number));
+  for (const source of [grain, filterSource]) {
+    assert.match(source, /baseFrequency=['"]0\.79 0\.87['"]\s+numOctaves=['"]2['"]/u);
+    assert.match(source, /<feColorMatrix[^>]*?(?:0 1 0 0 0\s*){4}/u, "one noise channel controls all four outputs");
+    assert.equal(curves(source).length, 4, "all four channels use continuous interpolation");
+  }
+  assert.deepEqual(curves(filterSource), curves(grain), "paths and glyphs use the same grain strengths");
+  const [red, green, blue, alpha] = curves(grain);
+  assert.deepEqual([red, green], [blue, blue], "neutral grain does not add a tint");
+  assert.ok(red.every(value => value > 0 && value < 1), "avoid pure black or white speckles");
+  assert.ok(alpha.every(value => value >= 0 && value < .2) && alpha.includes(0) && alpha.some(value => value > 0),
+    "ink stays dense even at the extremes of the noise field");
   assert.doesNotMatch(filterSource, /snow|crisp|feDisplacementMap|feGaussianBlur/i);
   assert.match(filterSource, /in="front-static"[\s\S]*?in2="SourceAlpha"/);
   assert.match(filterSource, /result="clipped-static"/);
-  assert.match(filterSource, /<feComposite in="clipped-static" in2="SourceGraphic" operator="over"/);
+  assert.match(filterSource, /<feComposite in="clipped-static" in2="SourceGraphic" operator="atop"/);
   assert.doesNotMatch(filterSource, /<feBlend|soft-light/);
 
   assert.match(css, /@supports \(\(-webkit-background-clip: text\) or \(background-clip: text\)\)/);
-  assert.match(css, /\.signal-fuzz:not\(svg\) \{[\s\S]*?background-clip: text;[\s\S]*?background-color: currentColor;[\s\S]*?rgb\(255 255 255 \/ 6%\)[\s\S]*?rgb\(255 255 255 \/ 4%\)[\s\S]*?rgb\(255 255 255 \/ 2%\)[\s\S]*?background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px/);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\.signal-fuzz:not\(svg\) \{\s*animation: static \.1s steps\(20\) infinite;/u);
+  assert.match(css, /\.signal-fuzz:not\(svg\) \{[^}]*background-clip: text;[^}]*background-color: currentColor;[^}]*background-image: var\(--signal-grain\);[^}]*background-size: var\(--signal-grain-size\);/u);
+  assert.match(css, /\.signal-fuzz:not\(svg\) \{[^}]*@media \(prefers-reduced-motion: no-preference\) \{\s*animation: static \.4s steps\(1, end\) infinite;/u);
   assert.doesNotMatch(css, /image-rendering:\s*(?:crisp-edges|pixelated)/);
   assert.match(css, /svg:not\(\.background-static-defs\) \{\s*filter: url\("#background-gradient-green-blue-static"\)/);
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?svg:not\(\.background-static-defs\) \{\s*filter: url\("#background-gradient-green-blue-static-animated"\)/u);
@@ -1368,7 +1408,8 @@ test("renders Tools descriptions as accessible branches and preserves the exact 
     "the equally specific Provisions override follows and wins over the shared card hover rule",
   );
   assert.equal(declaration(linkBlock, "transition"), "box-shadow 0.5s ease-in 0.1s, filter 0.3s ease-in");
-  assert.equal(declaration(linkHoverBlock, "color"), "whitesmoke");
+  assert.equal(declaration(linkBlock, "color"), "var(--mark)");
+  assert.equal(declaration(linkHoverBlock, "color"), "var(--mark)", "hover keeps the dark ink on light paper");
   assert.equal(declaration(linkHoverBlock, "filter"), "grayscale(70%) brightness(70%)");
 
   const expectedTextOrder = [
@@ -1514,7 +1555,7 @@ test("renders current projects and terminal resource manifests without documenta
   assert.match(html, /href="\/projects\/in-keeping\/"[^>]*>IN KEEPING<\/a>/);
   const projectGrid = html.slice(
     html.indexOf('class="folio-card-grid"'),
-    html.indexOf('class="project-record-link"'),
+    html.indexOf('class="timeline-roles"'),
   );
   const latticeAt = projectGrid.indexOf(">Lattice</a>");
   const inKeepingAt = projectGrid.indexOf(">IN KEEPING</a>");
@@ -1600,7 +1641,7 @@ test("keeps centered project headings, native Read More content, and scented res
 
   for (const [surface, response, idPrefix] of [
     ["Resume", resumeResponse, ""],
-    ["Projects", projectsResponse, "record-"],
+    ["Project bookmarks in Lists", projectsResponse, ""],
   ]) {
     const documentMarkup = response.html.split('<script id="_R_">')[0];
     assert.equal(
@@ -1616,7 +1657,7 @@ test("keeps centered project headings, native Read More content, and scented res
 
     for (const project of projects) {
       const encodedName = htmlText(project.name);
-      const titleHref = surface === "Resume" && project.resumeCardLink === "authoritative-source"
+      const titleHref = project.resumeCardLink === "authoritative-source"
         ? project.url
         : project.canonicalPath;
       const titleMarker = `href="${titleHref}">${encodedName}</a>`;
@@ -1625,7 +1666,7 @@ test("keeps centered project headings, native Read More content, and scented res
       const cardEnd = documentMarkup.indexOf("</article>", titleAt);
       assert.ok(titleAt >= 0 && cardStart >= 0 && cardEnd > titleAt, `${surface} renders the ${project.name} card`);
       const card = documentMarkup.slice(cardStart, cardEnd);
-      if (surface === "Resume" && project.resumeCardLink === "authoritative-source") {
+      if (project.resumeCardLink === "authoritative-source") {
         assert.match(
           card,
           new RegExp(`<a(?=[^>]*class="tool-icon signal-fuzz")(?=[^>]*href="${regexEscape(project.url)}")(?=[^>]*aria-label="Open ${regexEscape(encodedName)} authoritative source")[^>]*>[\\s\\S]*?<svg[\\s\\S]*?<\\/svg>[\\s\\S]*?<\\/a>`),
@@ -1882,13 +1923,13 @@ test("retains the bounded and accessible Text to Lattice dialog contract", async
   assert.match(source, /className="modal resume-modal lattice-modal"[\s\S]*?onClick=\{\(event\) => \{[\s\S]*?event\.target === event\.currentTarget[\s\S]*?closeLattice\(\)/u);
   assert.match(source, /className="modal-content lattice-modal-content"/u);
   const canonicalSearchStageRule = css.match(/\.resume-search-stage \{([\s\S]*?)\n\}/u)?.[1] ?? "";
-  const transitioningSearchStageRule = css.match(/\.resume-search-stage--clip-canonical \{([\s\S]*?)\n\}/u)?.[1] ?? "";
+  assert.match(source, /createPortal\(dialog, document\.body\)/u, "the dialog sits outside Timeline’s filter");
   assert.doesNotMatch(
     canonicalSearchStageRule,
     /\b(?:filter|isolation|perspective|transform|will-change)\s*:/u,
     "the canonical Search stage must not form a stacking or containing context around the fixed Lattice modal",
   );
-  assert.match(transitioningSearchStageRule, /isolation: isolate/u);
+  assert.doesNotMatch(css, /resume-search-stage--clip-canonical/u);
   const genericModalRule = css.match(/^\.modal-content \{([\s\S]*?)^\}/mu)?.[1] ?? "";
   assert.match(genericModalRule, /margin: auto/u, "the shared modal rule keeps the wider dialog centered");
   assert.doesNotMatch(genericModalRule, /(?:-webkit-)?backdrop-filter|box-shadow/u, "the deployed modal treatment gains only a slightly translucent white fill");
@@ -1907,7 +1948,7 @@ test("retains the bounded and accessible Text to Lattice dialog contract", async
     source,
     /aria-label=\{taskContinuesWhileClosed \? "Close; current task continues" : latticeResult \? "Close" : "Cancel"\}/u,
   );
-  assert.match(shelfSource, /className="form-control shelf-search-entry px-0 px-sm-2"/u);
+  assert.match(shelfSource, /className="form-control shelf-search-entry"/u);
   assert.match(source, /className="form-control shelf-search-entry resume-search-input lattice-input"/u);
   const searchEntryRule = css.match(/\.form-control\.shelf-search-entry \{([\s\S]*?)\n\}/u)?.[1] ?? "";
   assert.match(searchEntryRule, /background-color: white/u);
@@ -2012,21 +2053,26 @@ test("renders shelf records before client hydration", async () => {
     /<label for="([^"]+)">([^<]+)<\/label><input type="text"[^>]*id="\1"[^>]*placeholder="([^"]+)"/g,
   )].map((match) => [match[1], match[2], match[3]]);
   assert.deepEqual(searchFields, [
-    ["languageInput", "Language", " Search Language"],
-    ["publisherInput", "Search Publisher", " Search Publisher"],
-    ["authorInput", "Search Author", " Search Author"],
-    ["collectionInput", "Search Collection", " Search Collection"],
+    ["languageInput", "Language", "Language"],
+    ["publisherInput", "Publisher", "Publisher"],
+    ["authorInput", "Author", "Author"],
+    ["collectionInput", "Collection", "Collection"],
   ]);
-  assert.match(html, /aria-label="31 shelf results"/);
-  assert.equal((html.match(/<article class="card">/g) ?? []).length, 31);
+  assert.ok(html.includes(`aria-label="${papers.length} shelf results"`));
+  const shelfCards = [...html.matchAll(/<article class="card" id="shelf-(\d+)">/gu)];
+  assert.deepEqual(shelfCards.map((match) => Number(match[1])), papers.map((_, i) => i + 1));
   assert.match(html, /Ethical Machines/i);
   assert.match(html, /<h2 class="card-title">Nippon Sangoku: The Three Nations of the Rising Sun<\/h2>/u);
   assert.match(html, /20 Sep 2022/);
   assert.match(html, />1859</);
   assert.match(html, />180 C\.E\.<\/span><\/dd>/);
-  assert.equal((html.match(/class="paper-meta-item shelf-manifest-entry"/gu) ?? []).length, 155);
-  assert.equal((html.match(/class="shelf-manifest-prefix" aria-hidden="true">├─ <\/span>/gu) ?? []).length, 124);
-  assert.equal((html.match(/class="shelf-manifest-prefix" aria-hidden="true">└─ <\/span>/gu) ?? []).length, 31);
+  const pressureCooker = html.match(/<article class="card" id="shelf-32">[\s\S]*?<\/article>/u)?.[0] ?? "";
+  assert.ok(pressureCooker.includes('<h2 class="card-title">The Pressure Cooker: Forging Naval Officers Through Marine Leadership</h2>'));
+  assert.deepEqual([...pressureCooker.matchAll(/<span>([^<]+)<\/span><\/dd>/gu)].map(match => match[1]),
+    ["English", "Lulu.com", "17 Nov 2015", "John Crouch", "Personal Resilience"]);
+  assert.equal((html.match(/class="paper-meta-item shelf-manifest-entry"/gu) ?? []).length, papers.length * 5);
+  assert.equal((html.match(/class="shelf-manifest-prefix" aria-hidden="true">├─ <\/span>/gu) ?? []).length, papers.length * 4);
+  assert.equal((html.match(/class="shelf-manifest-prefix" aria-hidden="true">└─ <\/span>/gu) ?? []).length, papers.length);
   assert.match(html, /Orb: On the Movements of the Earth/i);
 });
 

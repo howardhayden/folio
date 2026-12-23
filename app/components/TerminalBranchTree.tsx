@@ -1,4 +1,26 @@
 import type { ToolBranch } from "../data";
+import type { DOMAttributes } from "react";
+
+// A text field remains :focus-visible while the pointer moves over other
+// branches. Preview one row without moving focus or the insertion point.
+// Keyboard navigation and leaving the menu return the trace to focus.
+function previewBranch(menu: HTMLElement, row: Element | null) {
+  const previous = menu.querySelector("[data-preview]");
+  if (previous === row) return;
+  previous?.removeAttribute("data-preview");
+  row?.setAttribute("data-preview", "");
+}
+
+export const terminalMenuEvents: DOMAttributes<HTMLDivElement> = {
+  onPointerMove({ currentTarget, target, pointerType }) {
+    if (pointerType !== "touch" && target instanceof Element) {
+      previewBranch(currentTarget, target.closest(".form-group"));
+    }
+  },
+  onPointerLeave: event => previewBranch(event.currentTarget, null),
+  onFocusCapture: event => previewBranch(event.currentTarget, null),
+  onKeyDownCapture: event => previewBranch(event.currentTarget, null),
+};
 
 function branchPrefix(ancestorContinues: readonly boolean[], isLast: boolean) {
   const ancestors = ancestorContinues

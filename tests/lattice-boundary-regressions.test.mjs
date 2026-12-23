@@ -196,14 +196,14 @@ test("resume detail links preserve native modified and nonprimary navigation", a
   assert.doesNotMatch(source, /timelineIcons|timeline-icon-trigger/u);
   assert.doesNotMatch(source, /<a className=\{`\$\{className\} timeline-button`\}/u);
   assert.match(source, /function UniversityChronologyEntry\([\s\S]*?aria-controls=\{`resume-modal-\$\{record\.detail\}`\}[\s\S]*?aria-haspopup="dialog"[\s\S]*?href=\{detail\.canonicalPath\}[\s\S]*?if \(!shouldInterceptResumeModalLink\(event\)\) return;/u);
-  assert.match(source, /<section className=\{`container university-section\$\{blurred\}`\} aria-labelledby="resume-university-title">/u);
+  assert.match(source, /<ForestTimeline[\s\S]*?<section className="university-section" id="miami-university-degree" aria-labelledby="resume-university-title">[\s\S]*?<\/ForestTimeline>/u);
   assert.match(css, /\.university-chronology-entry \.progress-label a:focus-visible \{[\s\S]*?outline: 2px solid currentColor;/u);
   assert.doesNotMatch(css, /\.progress-bar-fill:hover\s*\{/u, "static University chronology marks have no false hover affordance");
   assert.match(css, /\.university-chronology-entry--interactive \.university-progress-span::after \{[\s\S]*?background: whitesmoke;[\s\S]*?opacity: 0;[\s\S]*?transition: opacity \.42s cubic-bezier\(\.22, 1, \.36, 1\);/u);
   assert.doesNotMatch(css, /\.university-progress-span[^}]*background-image: none;/u,
     "the University disclosure flash cross-fades over the existing fill instead of replacing it");
-  assert.match(css, /\.background-gradient-green-blue::before \{[\s\S]*?rgb\(255 255 255 \/ 30%\)[\s\S]*?rgb\(255 255 255 \/ 20%\)[\s\S]*?rgb\(255 255 255 \/ 10%\)[\s\S]*?background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px;[\s\S]*?opacity: 0\.12;[\s\S]*?pointer-events: none;/u);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\.background-gradient-green-blue::before \{\s*animation: static \.1s steps\(20\) infinite;/u);
+  assert.match(css, /\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{[^}]*background-image: var\(--signal-grain\);[^}]*background-size: var\(--signal-grain-size\);[^}]*pointer-events: none;/u);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.background-gradient-green-blue::before,[^{]*\{\s*animation: static \.4s steps\(1, end\) infinite;/u);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.university-progress-span \.progress-value \{[\s\S]*?transition: none;[\s\S]*?\.university-chronology-entry--interactive \.university-progress-span::after,[\s\S]*?\.background-gradient-green-blue::before \{[\s\S]*?animation: none;[\s\S]*?transition: none;/u);
   assert.match(css, /@media \(forced-colors: active\) \{[\s\S]*?\.background-gradient-green-blue \{[\s\S]*?background: CanvasText !important;[\s\S]*?color: Canvas !important;[\s\S]*?\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{[\s\S]*?animation: none !important;[\s\S]*?background-image: none !important;[\s\S]*?\.university-chronology-entry \.progress-label a:focus-visible \{[\s\S]*?outline-color: Highlight !important;/u);
   assert.match(css, /@media print \{[\s\S]*?\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{[\s\S]*?animation: none !important;[\s\S]*?background-image: none !important;/u);
@@ -237,7 +237,7 @@ test("output transfer and capture shields clear payloads and clean up every list
   ]);
 
   const handlerStart = source.indexOf("const blockLatticeOutputTransfer");
-  const handlerEnd = source.indexOf("\n\n  return (", handlerStart);
+  const handlerEnd = source.indexOf("\n  };", handlerStart);
   assert.ok(handlerStart >= 0 && handlerEnd > handlerStart, "output transfer handler is present");
   const handler = source.slice(handlerStart, handlerEnd);
   const preventAt = handler.indexOf("event.preventDefault()");

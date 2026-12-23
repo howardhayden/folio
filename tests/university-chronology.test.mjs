@@ -90,7 +90,7 @@ test("the modernized University view keeps semantic time, disclosure, and visual
     readFile(new URL("../app/globals.css", import.meta.url), "utf8"),
   ]);
 
-  assert.match(source, /<section className=\{`container university-section\$\{blurred\}`\} aria-labelledby="resume-university-title">/u);
+  assert.match(source, /<ForestTimeline[\s\S]*?<section className="university-section" id="miami-university-degree" aria-labelledby="resume-university-title">[\s\S]*?<\/ForestTimeline>/u);
   assert.match(source, /<ol className="university-quarter-scale" aria-label="Four equal quarters of the degree">/u);
   assert.match(source, /<li aria-label=\{`Degree quarter \$\{quarter\}`\} data-degree-quarter=\{quarter\} key=\{quarter\}>[\s\S]*?<span aria-hidden="true">Q\{quarter\}<\/span>/u);
   assert.match(source, /<ul className="university-chronology-list" aria-label="University degree, roles, and activities">/u);
@@ -111,8 +111,13 @@ test("the modernized University view keeps semantic time, disclosure, and visual
   assert.match(css, /\.university-progress-track \{[\s\S]*?background-color: transparent;[\s\S]*?height: 20px;/u);
   assert.match(css, /\.university-progress-span \{[\s\S]*?display: block;[\s\S]*?left: var\(--university-start\);[\s\S]*?width: var\(--university-span\);/u);
   assert.match(css, /\.university-progress-span\.background-gradient-green-blue \{[\s\S]*?position: absolute;/u);
-  assert.match(css, /\.university-progress-span\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{[\s\S]*?background-size: 3px 3px, 3px 3px, 6px 6px, 6px 6px, 12px 12px, 12px 12px;[\s\S]*?opacity: \.2;/u);
-  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\.university-progress-span\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{\s*animation: static \.1s steps\(20\) infinite;/u);
+  const meterInk = css.match(/\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before \{(\s*content:[^}]+)\}/u)?.[1];
+  assert.ok(meterInk, "University and teaching meters share a foreground texture");
+  assert.match(meterInk, /background-image: var\(--signal-grain\);/u);
+  assert.match(meterInk, /background-size: var\(--signal-grain-size\);/u);
+  const opacity = Number(meterInk.match(/opacity:\s*([\d.]+);/u)?.[1]);
+  assert.ok(opacity > 0 && opacity < 1, "the texture lets the original gradient through");
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.background-gradient-green-blue::before,\s*\.teaching-manifest-fill::before,[^{]*\{\s*animation: static \.4s steps\(1, end\) infinite;/u);
   assert.match(css, /\.university-progress-point \{[\s\S]*?left: var\(--university-start\);[\s\S]*?transform: translateX\(-50%\);/u);
   assert.match(css, /\.university-chronology-entry \.progress-label \{[\s\S]*?text-align: right;/u);
   assert.match(css, /\.university-chronology-entry \.progress-label a \{[\s\S]*?display: inline-flex;[\s\S]*?min-height: 24px;/u);

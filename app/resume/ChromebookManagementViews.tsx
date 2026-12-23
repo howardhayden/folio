@@ -411,8 +411,10 @@ export default function ChromebookManagementViews({
   };
 
   const selectedPath = selectedState.conditionId === "normal-return" ? "normal" : "exception";
+  const normal = displayedState.conditionId === "normal-return";
+  const changingPath = normal !== (selectedPath === "normal");
   const pathTabId = `${idPrefix}-path-${selectedPath}-tab`;
-  const phaseTabId = selectedPath === "exception"
+  const phaseTabId = selectedPath === "exception" && !normal
     ? `${idPrefix}-phase-${selectedState.conditionId}-tab`
     : "";
 
@@ -440,14 +442,16 @@ export default function ChromebookManagementViews({
           panelId={panelId}
           selected={selectedPath}
         />
-        {selectedPath === "normal" ? (
-          <div className="chromebook-exception-navigation chromebook-condition-leaf">
-            <span className="timeline-manifest-prefix" aria-hidden="true">└─</span>
+        <div
+          className={`chromebook-exception-navigation shelf-fog${normal ? " chromebook-condition-leaf" : ""}`}
+          data-icing={changingPath || undefined}
+          inert={changingPath || undefined}
+          aria-hidden={changingPath || undefined}
+        >
+          <span className="timeline-manifest-prefix" aria-hidden="true">└─</span>
+          {normal ? (
             <span>Returned before lock</span>
-          </div>
-        ) : (
-          <div className="chromebook-exception-navigation">
-            <span className="timeline-manifest-prefix" aria-hidden="true">└─</span>
+          ) : (
             <RovingStateTabs
               className="chromebook-exception-tabs"
               idPrefix={`${idPrefix}-phase`}
@@ -455,15 +459,16 @@ export default function ChromebookManagementViews({
               label="Exception phase"
               onSelect={(id) => selectCondition(id as Exclude<ChromebookConditionId, "normal-return">)}
               panelId={panelId}
-              selected={selectedState.conditionId}
+              selected={changingPath ? displayedState.conditionId : selectedState.conditionId}
             />
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <div className="chromebook-state-stage">
         <div
-          className={`resume-search-surface resume-search-results--replacing chromebook-state-surface${state.frosted ? " resume-search-surface--frosted" : ""}`}
+          className="chromebook-state-surface shelf-fog"
+          data-icing={state.frosted || undefined}
           id={panelId}
           role="tabpanel"
           aria-labelledby={`${idPrefix}-view-${selectedState.viewId}-tab ${pathTabId}${phaseTabId ? ` ${phaseTabId}` : ""}`}

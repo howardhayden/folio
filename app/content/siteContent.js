@@ -4,7 +4,6 @@ export const SITE_CONTENT_UPDATED = "2026-09-23";
 export const SITE_REPOSITORY = "https://github.com/howardhayden/folio";
 export const SITE_SOURCE_TERMS_URL = `${SITE_ORIGIN}/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt`;
 export const SITE_CONTENT_TERMS_URL = `${SITE_REPOSITORY}/blob/main/LICENSES/LicenseRef-Hayden-Portfolio-Content.txt`;
-export const homeTitle = "Yes, my initials spell \"hah.\"";
 
 export const person = Object.freeze({
   id: `${SITE_ORIGIN}/#hayden-howard`,
@@ -43,39 +42,29 @@ export const shelfNotice = "The following materials contain insightful value per
 export const homeQuestions = Object.freeze([
   Object.freeze({
     question: "What is your favorite programming language?",
-    answer: "C++, though it didn't usurp Java until my second Systems course, wherein I adopted some of Professor \"DJ\" Rao's passion for it. Today, it's my go-to language for scripting and general coding practice. I admire its efficiency, versatility, and integrative capacity.",
-    column: 2,
+    answer: "Rust. The enthusiasm of “DJ” Rao, Ph.D., for C++ caught me in its tailwinds during my second Systems course. I like catching dangling references at compile time, but I also appreciate a good borrow checker. That is: Type two fun.",
+    column: 1,
   }),
   Object.freeze({
     question: "Do you prefer in-person or remote work?",
     answer: "I prefer a hybrid approach. Working remotely helps me focus and get into a productive flow, while in-person collaboration allows for faster and more efficient teamwork.",
-    column: 2,
+    column: 1,
   }),
   Object.freeze({
     question: "What is your favorite music genre?",
     answer: "I listen most often to big band swing, finding it especially easy to slip into a flow state with. I also play acoustic guitar and flute.",
-    column: 2,
+    column: 1,
   }),
-  Object.freeze({ question: "Dogs or cats?", answer: "Cats.", column: 2 }),
   Object.freeze({ question: "Why USN Officer Candidate School?", answer: "Type three fun.", column: 2 }),
   Object.freeze({
     question: "What is your favorite latte?",
     answer: "Naoki fragrant yame blend matcha with traditionally processed whole milk, grade B maple syrup, and either cinnamon or peppermint extract.",
-    column: 1,
-  }),
-  Object.freeze({
-    question: "What have you learned during your education and GLAM-sector \"gap\"?",
-    answer: Object.freeze([
-      "How to command attention and order while maintaining both high energy and clarity of thought for several hours at a time.",
-      "I learn best while teaching others.",
-      "How to translate ideas presented with moderate formality into extremely informal language so as to reach audiences with differing levels of literacy.",
-    ]),
-    column: 1,
+    column: 2,
   }),
   Object.freeze({
     question: "What enticed you into the world of coding, data, and analysis?",
-    answer: "I discovered during self-study of pathophysiology while taking an anatomy and physiology course that I truly enjoy the systematic nature of physiology. My directive became transparent.",
-    column: 1,
+    answer: "I discovered during self-study of pathophysiology while taking an anatomy and physiology course that I truly enjoy the systematic nature of physiology. My directive became transparent: type one fun.",
+    column: 2,
   }),
 ]);
 

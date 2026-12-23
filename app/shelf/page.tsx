@@ -1,9 +1,7 @@
-import { papers } from "../data";
+import PortfolioShell from "../components/PortfolioShell";
 import { JsonLd } from "../semantic/JsonLd";
 import { semanticMetadata } from "../semantic/metadata";
 import { jsonLdForPage } from "../semantic/portfolio.js";
-import ShelfExplorer from "./ShelfExplorer";
-
 export const metadata = semanticMetadata(
   "Shelf",
   "Hayden Howard’s filterable shelf of books, games, film, and other influential works.",
@@ -11,5 +9,5 @@ export const metadata = semanticMetadata(
 );
 
 export default function ShelfPage() {
-  return <><JsonLd value={jsonLdForPage("/shelf/")} /><ShelfExplorer papers={papers} /></>;
+  return <><JsonLd value={jsonLdForPage("/shelf/")} /><PortfolioShell initialView="shelf" /></>;
 }

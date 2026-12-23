@@ -22,9 +22,11 @@ function externalLinkAttributes(opensInNewTab: boolean) {
 
 export default function ProjectResources({
   projectName,
+  highlightLabel,
   resources,
 }: Readonly<{
   projectName: string;
+  highlightLabel?: string;
   resources: readonly ProjectResource[];
 }>) {
   if (!resources.length) return null;
@@ -85,6 +87,7 @@ export default function ProjectResources({
                         </span>
                         <a
                           className="project-resource-label signal-fuzz"
+                          data-evidence={visibleLabel === highlightLabel || undefined}
                           href={resource.url}
                           {...externalAttributes}
                           aria-label={opensInNewTab

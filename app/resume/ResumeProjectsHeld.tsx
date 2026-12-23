@@ -4,6 +4,7 @@ import type { MouseEvent } from "react";
 import { projects } from "./projects.js";
 import ProjectDescriptionDisclosure from "./ProjectDescriptionDisclosure";
 import ProjectResources from "./ProjectResources";
+import ProjectBrowser from "./ProjectBrowser";
 
 type ProjectIconName =
   | "airplane-engines"
@@ -73,6 +74,8 @@ type ResumeProject = (typeof projects)[number];
 
 type ResumeProjectHeldCardProps = Readonly<{
   project: ResumeProject;
+  highlightLabel?: string;
+  reading?: string;
   headingPrefix?: string;
   disclosureId?: string;
   onNavigate?: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
@@ -81,6 +84,8 @@ type ResumeProjectHeldCardProps = Readonly<{
 /** A documentation-only project card shared by the held Resume and Resume Search. */
 export function ResumeProjectHeldCard({
   project,
+  highlightLabel,
+  reading,
   headingPrefix = "project",
   disclosureId = project.id,
   onNavigate,
@@ -130,7 +135,7 @@ export function ResumeProjectHeldCard({
         </h3>
 
         <ProjectDescriptionDisclosure
-          hook={project.summary[0]}
+          hook={reading ?? project.summary[0]}
           paragraph={project.summary[1]}
           projectId={disclosureId}
           projectName={project.name}
@@ -138,7 +143,7 @@ export function ResumeProjectHeldCard({
           technologies={project.technologies}
         />
 
-        {project.id === "lattice" ? (
+        {project.id === "lattice" && "interactiveRelease" in project && String(project.interactiveRelease) === "held" ? (
           <p className="card-text lattice-noscript-note">
             Text to Lattice remains held while deployment and end-to-end privacy evidence for
             the remote-provider candidate are incomplete. Lattice source and documentation
@@ -146,10 +151,12 @@ export function ResumeProjectHeldCard({
           </p>
         ) : null}
 
-        <ProjectResources projectName={project.name} resources={project.resources} />
+        <ProjectResources projectName={project.name} highlightLabel={highlightLabel} resources={project.resources} />
 
         <p className="card-text">
-          <small>{project.publication.label}</small>
+          <small>{linksToAuthoritativeSource
+            ? <a href={project.canonicalPath} aria-label={project.name + " project record, " + project.publication.label}>{project.publication.label}</a>
+            : project.publication.label}</small>
         </p>
       </div>
     </article>
@@ -158,20 +165,10 @@ export function ResumeProjectHeldCard({
 
 export default function ResumeProjectsHeld() {
   return (
-    <section className="container" aria-labelledby="projects-title">
-      <h2 className="text-center skill-stack-heading" id="projects-title">
-        Projects
-      </h2>
-
-      <div className="folio-card-grid">
-        {projects.map((project) => (
-          <ResumeProjectHeldCard project={project} key={project.id} />
-        ))}
-      </div>
-
-      <p className="project-record-link">
-        <a href="/projects/">All canonical project records</a>
-      </p>
-    </section>
+      <ProjectBrowser>
+        {(project, highlightLabel, reading) => (
+          <ResumeProjectHeldCard project={project} highlightLabel={highlightLabel} reading={reading} />
+        )}
+      </ProjectBrowser>
   );
 }

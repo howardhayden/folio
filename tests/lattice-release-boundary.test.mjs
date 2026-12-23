@@ -1078,8 +1078,41 @@ test("one-release source carry independently binds the unchanged original proof 
   assert.equal(result.capturedSourceSetSha256, "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa");
   assert.equal(result.currentSourceSetSha256, carryFingerprint(fixture.files));
   assert.notEqual(result.currentSourceSetSha256, result.capturedSourceSetSha256);
-  assert.equal(fixture.files.length, 267);
+  const proof = JSON.parse(fixture.proofBytes);
+  assert.equal(proof.capturedPaths.length, 267);
+  const added = proof.review.filter(({ previousSha256 }) => previousSha256 === null);
+  assert.equal(added.length, 29);
+  assert.equal(fixture.files.length, 267 + added.length);
   assert.equal(sha256(await readFile(join(root, fixture.record.path))), result.evidenceSha256);
+});
+
+test("the portfolio comparison rejects a changed prior digest, missing addition and repinned UI code", async () => {
+  for (const mutate of [
+    (proof) => { proof.review.find((row) => row.path === "app/components/AsciiDrawing.tsx").previousSha256 = "0".repeat(64); },
+    (proof) => { proof.review = proof.review.filter(({ path }) => path !== "app/components/Workbench.tsx"); },
+    (proof) => { proof.review.push(proof.review[0]); },
+    (proof) => { proof.review.reverse(); },
+  ]) {
+    const fixture = await sourceCarryFixture();
+    const proof = JSON.parse(fixture.proofBytes);
+    mutate(proof);
+    repinCarryProof(fixture, proof);
+    assert.throws(() => checkSourceCarry(fixture), /portfolio review|reviewed additions/u);
+  }
+  for (const path of ["app/components/Workbench.tsx", "app/resume/ResumeProjects.tsx", "scripts/terminal/export.mjs"]) {
+    const fixture = await sourceCarryFixture();
+    const proof = JSON.parse(fixture.proofBytes);
+    const file = fixture.files.find((entry) => entry.path === path);
+    file.bytes = Buffer.concat([file.bytes, Buffer.from("\n// unexpected change")]);
+    for (const row of [...proof.exceptions, ...proof.review]) {
+      if (row.path === path) row.afterSha256 = sha256(file.bytes);
+    }
+    const current = carryFingerprint(fixture.files);
+    fixture.register.authority.qualifiedSourceSet.sha256 = current;
+    fixture.register.authority.browserEvidenceSourceCarry.currentSourceSetSha256 = current;
+    repinCarryProof(fixture, proof);
+    assert.throws(() => checkSourceCarry(fixture), /frozen approved publication bytes/u);
+  }
 });
 
 test("one-release source carry pins the approved editorial page even when changed bytes are repinned", async () => {

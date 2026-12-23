@@ -226,13 +226,11 @@ function graphemeSignature(value: readonly string[]) {
 
 function graphemeCountLowerBound(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, number>) {
   let difference = 0;
-  const visited = new Set<string>();
   for (const [item, count] of left) {
     difference += Math.abs(count - (right.get(item) ?? 0));
-    visited.add(item);
   }
   for (const [item, count] of right) {
-    if (!visited.has(item)) difference += count;
+    if (!left.has(item)) difference += count;
   }
   return Math.ceil(difference / 2);
 }
@@ -371,8 +369,10 @@ function conceptGraph(
   };
 }
 
+type RawConceptLexeme = Omit<IndexedConceptLexeme, "editBudget">;
+
 function rawConceptLexemes(concepts: readonly SearchConceptDefinition[]) {
-  const lexemes: Array<Omit<IndexedConceptLexeme, "editBudget">> = [];
+  const lexemes: RawConceptLexeme[] = [];
   for (const concept of concepts) {
     const add = (text: string, kind: LexemeKind) => {
       const normalized = normalizeSearchText(text);
@@ -387,12 +387,13 @@ function rawConceptLexemes(concepts: readonly SearchConceptDefinition[]) {
   return lexemes;
 }
 
-function collisionBudget(
-  lexeme: Omit<IndexedConceptLexeme, "editBudget">,
-  all: readonly Omit<IndexedConceptLexeme, "editBudget">[],
-) {
+function maximumConceptBudget(lexeme: RawConceptLexeme) {
   if (lexeme.kind === "abbreviation" || STRICT_SYMBOL_TERM.test(lexeme.normalized)) return 0;
-  const base = baseEditBudget(lexeme.graphemes.length);
+  return baseEditBudget(lexeme.graphemes.length);
+}
+
+function collisionBudget(lexeme: RawConceptLexeme, all: readonly RawConceptLexeme[]) {
+  const base = maximumConceptBudget(lexeme);
   if (base === 0) return 0;
   let nearest = Number.POSITIVE_INFINITY;
   for (const candidate of all) {
@@ -408,10 +409,17 @@ function collisionBudget(
 
 function compileConceptLexemes(concepts: readonly SearchConceptDefinition[]) {
   const raw = rawConceptLexemes(concepts);
-  const compiled = raw.map((lexeme) => Object.freeze({
-    ...lexeme,
-    editBudget: collisionBudget(lexeme, raw),
-  }));
+  // Most visits never need typo correction. Scan neighbors once, on the
+  // first plausible full-word match, and keep the index immutable to callers.
+  const compiled = raw.map((lexeme) => {
+    let budget: number | undefined;
+    return Object.freeze({
+      ...lexeme,
+      get editBudget() {
+        return budget ??= collisionBudget(lexeme, raw);
+      },
+    });
+  });
   const byNormalized = new Map<string, IndexedConceptLexeme[]>();
   for (const lexeme of compiled) {
     const bucket = byNormalized.get(lexeme.normalized) ?? [];
@@ -594,9 +602,17 @@ type FuzzyTarget = Readonly<{
 
 type ScoredFuzzyTarget = FuzzyTarget & Readonly<{ distance: number }>;
 
+// A one-edit prefix has a shared grapheme in its first two positions,
+// including an insertion, deletion or transposition at the start.
+function plausiblePrefix(query: readonly string[], label: readonly string[]) {
+  return query.length >= 4 && query.length < label.length
+    && (query[0] === label[0] || query[0] === label[1]
+      || query[1] === label[0] || query[1] === label[1]);
+}
+
 function fuzzyTargets(
   query: string,
-  queryLength: number,
+  queryGraphemes: readonly string[],
   fullNormalized: string,
   fullGraphemes: readonly string[],
   fullSignature: ReadonlyMap<string, number>,
@@ -605,7 +621,9 @@ function fuzzyTargets(
 ) {
   if (STRICT_SYMBOL_TERM.test(query)) return Object.freeze([]) as readonly FuzzyTarget[];
   const targets: FuzzyTarget[] = [];
-  if (fullMaximumBudget > 0 && !STRICT_SYMBOL_TERM.test(fullNormalized)) {
+  if (fullMaximumBudget > 0
+    && Math.abs(queryGraphemes.length - fullGraphemes.length) <= fullMaximumBudget
+    && !STRICT_SYMBOL_TERM.test(fullNormalized)) {
     targets.push(Object.freeze({
       graphemes: fullGraphemes,
       signature: fullSignature,
@@ -616,13 +634,9 @@ function fuzzyTargets(
     }));
   }
 
+  const queryLength = queryGraphemes.length;
   const progressiveBudget = Math.min(baseEditBudget(queryLength), 1);
-  if (
-    !allowProgressive
-    || queryLength < 4
-    || queryLength >= fullGraphemes.length
-    || progressiveBudget === 0
-  ) return Object.freeze(targets);
+  if (!allowProgressive || progressiveBudget === 0) return Object.freeze(targets);
 
   // A correction may insert or remove a character at the autocomplete
   // frontier. Compare the same-size prefix and its immediate neighbours so
@@ -661,10 +675,12 @@ function scoreFuzzyTargets(
     // budget. This keeps impossible short/long pairs out of global scans.
     if (Math.abs(target.graphemes.length - queryGraphemes.length) > target.maximumBudget) continue;
     if (graphemeCountLowerBound(querySignature, target.signature) > target.maximumBudget) continue;
-    const budget = Math.min(target.maximumBudget, budgetForTarget(target));
-    if (budget === 0) continue;
-    const distance = graphemeDistance(queryGraphemes, target.graphemes, budget);
-    if (distance <= budget) matches.push(Object.freeze({ ...target, distance }));
+    // The collision budget can only narrow this radius. Compute it only for
+    // actual matches, not every word with a similar set of letters.
+    const distance = graphemeDistance(queryGraphemes, target.graphemes, target.maximumBudget);
+    if (distance > target.maximumBudget) continue;
+    const budget = budgetForTarget(target);
+    if (budget > 0 && distance <= budget) matches.push(Object.freeze({ ...target, distance }));
   }
   if (!matches.length) return null;
   const bestDistance = Math.min(...matches.map(({ distance }) => distance));
@@ -684,15 +700,19 @@ function fuzzyConceptCandidate(
   querySignature: ReadonlyMap<string, number>,
   lexeme: IndexedConceptLexeme,
 ) {
+  if (lexeme.kind === "abbreviation") return null;
+  const prefix = plausiblePrefix(queryGraphemes, lexeme.graphemes);
+  const maximum = maximumConceptBudget(lexeme);
+  if (!prefix && (!maximum || Math.abs(queryGraphemes.length - lexeme.graphemes.length) > maximum)) return null;
   const best = scoreFuzzyTargets(queryGraphemes, querySignature, fuzzyTargets(
     query,
-    queryGraphemes.length,
+    queryGraphemes,
     lexeme.normalized,
     lexeme.graphemes,
     lexeme.signature,
-    lexeme.editBudget,
-    lexeme.kind !== "abbreviation",
-  ));
+    maximum,
+    prefix,
+  ), (target) => target.kind === "full" ? lexeme.editBudget : target.maximumBudget);
   if (!best) return null;
   return {
     conceptId: lexeme.conceptId,
@@ -778,8 +798,8 @@ function queryAtoms(index: CompiledSearchOntology, query: string): readonly Quer
   if (graphemes(normalized).length > index.policy.maximumQueryGraphemes) {
     throw new RangeError(`Search accepts at most ${index.policy.maximumQueryGraphemes} characters.`);
   }
-  const wholeResolution = conceptResolution(index, normalized);
-  if (normalized.includes(" ") && (wholeResolution.candidates.length || wholeResolution.ambiguous)) {
+  const wholeResolution = normalized.includes(" ") ? conceptResolution(index, normalized) : null;
+  if (wholeResolution && (wholeResolution.candidates.length || wholeResolution.ambiguous)) {
     return Object.freeze([Object.freeze({
       normalized,
       temporal: null,
@@ -900,19 +920,19 @@ function fuzzyEvidenceMatches(index: CompiledSearchOntology, atom: QueryAtom) {
     const fullCouldMatch = lexeme.editBudget > 0
       && Math.abs(lexeme.graphemes.length - queryLength) <= lexeme.editBudget
       && graphemeCountLowerBound(querySignature, lexeme.signature) <= lexeme.editBudget;
-    const progressiveCouldMatch = queryLength >= 4 && queryLength < lexeme.graphemes.length;
+    const progressiveCouldMatch = plausiblePrefix(queryGraphemes, lexeme.graphemes);
     if (!fullCouldMatch && !progressiveCouldMatch) continue;
     const best = scoreFuzzyTargets(
       queryGraphemes,
       querySignature,
       fuzzyTargets(
         atom.normalized,
-        queryLength,
+        queryGraphemes,
         lexeme.normalized,
         lexeme.graphemes,
         lexeme.signature,
         lexeme.editBudget,
-        true,
+        progressiveCouldMatch,
       ),
       (target) => target.kind === "full" ? evidenceCollisionBudget(index, lexeme) : target.maximumBudget,
     );
@@ -1028,7 +1048,9 @@ export function searchOntology(
   const atoms = queryAtoms(index, query);
   if (!atoms.length) return Object.freeze([]);
   const classRank = new Map(index.classOrder.map((name, rank) => [name, rank]));
-  const fuzzyMatches = atoms.map((atom) => atom.temporal ? new Set<string>() : fuzzyEvidenceMatches(index, atom));
+  // scoreAtom only consults direct evidence when no concept owns this term.
+  const fuzzyMatches = atoms.map((atom) => atom.temporal || atom.conceptAmbiguous || atom.concepts.length
+    ? new Set<string>() : fuzzyEvidenceMatches(index, atom));
   const hits: SearchHit[] = [];
   for (const indexedRecord of index.records) {
     const matches = atoms.map((atom, atomIndex) => scoreAtom(index, indexedRecord, atom, fuzzyMatches[atomIndex]));

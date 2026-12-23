@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `3aa9bdffd83b08801b7dcc76314e925009c85afc428496579a49839c93d781f4`
+**Qualified source-set SHA-256:** `365c0aa688bb6570866415ac4331e31c90f617f74df4ece77f78f66474abc55b`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -72,9 +72,9 @@ Under the same origin-wide browser Web Lock, a bodyless same-origin `POST /api/l
 
 ### Current-to-captured source comparison
 
-The December 14 review aligns the guides, engineering references, release records and links. The converter logic and both Worker implementations match release 953. The original browser traces support unchanged consent, submission and result clearing. Later Firefox comparisons cover editing behavior. The protected release workflow checks the deployed service before publishing. Prior versions and their individual decisions remain in the archive.
+The December 23 portfolio review covers the revised résumé, the converter’s entry points and dialog transitions, and an offline Terminal export. The owner authorized reuse of the hosted traces for unchanged processing and privacy behavior. The request code, confirmation and output protection handlers, network policy, Workers and protected workflow match the [December 14 baseline](https://github.com/howardhayden/folio/commit/fe17e7ea67e6e320f5ca034700f44c3ed650b336). The original Safari and Brave recordings describe release 729. Local interface checks and the protected service check have separate scopes.
 
-The current fingerprint is `3aa9bdffd83b08801b7dcc76314e925009c85afc428496579a49839c93d781f4`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [digest comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-publication-source-digests.json) covers all 267 paths. It lists 68 differences and contains file names and hashes.
+The [source comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec23-portfolio-source-digests.json) retains the 267 paths in the original capture. It records 43 changed files and 29 additions since December 14. The current fingerprint is `365c0aa688bb6570866415ac4331e31c90f617f74df4ece77f78f66474abc55b`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [December 14 comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-publication-source-digests.json) remains available.
 
 ### Captured identity and five immutable files
 
