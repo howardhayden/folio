@@ -913,7 +913,7 @@ const sourceCarryCapture = Object.freeze({
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/dec23-portfolio-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/dec23-portfolio-publication-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -1005,7 +1005,7 @@ function approvedSourceCarry(register) {
   const carry = register?.authority?.browserEvidenceSourceCarry;
   const record = register?.authority?.browserEvidence;
   return carry?.format === "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    && carry.authorization === "production-evidence-portfolio-review-20261223"
+    && carry.authorization === "production-evidence-portfolio-publication-20261223"
     && carry.capturedCommit === sourceCarryCapture.commit && record?.deployedCommit === carry.capturedCommit
     && carry.capturedSourceSetSha256 === sourceCarryCapture.source && record.qualifiedSourceSetSha256 === carry.capturedSourceSetSha256
     && carry.evidenceId === sourceCarryCapture.evidenceId && record.evidenceId === carry.evidenceId
@@ -1047,8 +1047,11 @@ function sourceFingerprint(files) {
 // The owner approved a comparison against the Dec 14 release (fe17e7e).
 // Keep every original path. Account for additions separately so a new file
 // can never be mistaken for part of the hosted browser capture.
+// Only the reviewed Pages recovery can change the protected workflow.
+const portfolioWorkflow = ".github/workflows/pages.yml";
+const portfolioWorkflowSha256 = "978082959530f2132bf20982235fb9946e1d9473316a281fa814bdb4879c18d6";
 const priorPortfolioDigests = "0110827021c55f75ca7a3195d8fd6b2fb76980520c64ef8ad6023338cd9e1a82";
-const reviewedPortfolioDigests = "099ebc7a891d951a4cc1e2a9ec7f64d076dbda56b4ae10bf17e9b918f156454c";
+const reviewedPortfolioDigests = "21e52ecc61e6e447054bc9c7b45156982f0f967d032f467da9e9160b51a49ec6";
 const pathOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const fileListDigest = (entries) => digest(Buffer.from(JSON.stringify(entries)));
 
@@ -1065,7 +1068,10 @@ function readPortfolioComparison(files, proof) {
     if (typeof entry.path !== "string" || changes.has(entry.path)
       || (entry.previousSha256 !== null && !sha256Pattern.test(entry.previousSha256))
       || !sha256Pattern.test(entry.afterSha256) || entry.previousSha256 === entry.afterSha256
-      || /^(?:workers\/|\.github\/|app\/privacy\/|app\/resume\/lattice(?:\/|Demo\.js$))/.test(entry.path)) {
+      || (entry.path.startsWith(".github/") && (entry.path !== portfolioWorkflow
+        || entry.previousSha256 !== approvedPublicationFiles[portfolioWorkflow].after
+        || entry.afterSha256 !== portfolioWorkflowSha256))
+      || /^(?:workers\/|app\/privacy\/|app\/resume\/lattice(?:\/|Demo\.js$))/.test(entry.path)) {
       fail("portfolio review contains an invalid, duplicate or protected change.");
     }
     changes.set(entry.path, entry);
@@ -1108,7 +1114,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
     ["format", "authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256", "proof"],
     "authority.browserEvidenceSourceCarry");
   if (carry.format !== "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    || carry.authorization !== "production-evidence-portfolio-review-20261223"
+    || carry.authorization !== "production-evidence-portfolio-publication-20261223"
     || carry.capturedCommit !== sourceCarryCapture.commit || record.deployedCommit !== carry.capturedCommit
     || carry.capturedSourceSetSha256 !== sourceCarryCapture.source || record.qualifiedSourceSetSha256 !== carry.capturedSourceSetSha256
     || carry.evidenceId !== sourceCarryCapture.evidenceId || record.evidenceId !== carry.evidenceId

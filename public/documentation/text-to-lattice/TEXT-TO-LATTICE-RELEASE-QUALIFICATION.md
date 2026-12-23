@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `365c0aa688bb6570866415ac4331e31c90f617f74df4ece77f78f66474abc55b`
+**Qualified source-set SHA-256:** `1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -72,9 +72,11 @@ Under the same origin-wide browser Web Lock, a bodyless same-origin `POST /api/l
 
 ### Current-to-captured source comparison
 
-The December 23 portfolio review covers the revised résumé, the converter’s entry points and dialog transitions, and an offline Terminal export. The owner authorized reuse of the hosted traces for unchanged processing and privacy behavior. The request code, confirmation and output protection handlers, network policy, Workers and protected workflow match the [December 14 baseline](https://github.com/howardhayden/folio/commit/fe17e7ea67e6e320f5ca034700f44c3ed650b336). The original Safari and Brave recordings describe release 729. Local interface checks and the protected service check have separate scopes.
+The December 23 portfolio review covers the revised résumé, the converter’s entry points and dialog transitions, and an offline Terminal export. The owner authorized reuse of the hosted traces for unchanged processing and privacy behavior. The request code, confirmation and output protection handlers, network policy, and Workers match the [December 14 baseline](https://github.com/howardhayden/folio/commit/fe17e7ea67e6e320f5ca034700f44c3ed650b336). The original Safari and Brave recordings describe release 729. Local interface checks and the protected service check have separate scopes.
 
-The [source comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec23-portfolio-source-digests.json) retains the 267 paths in the original capture. It records 43 changed files and 29 additions since December 14. The current fingerprint is `365c0aa688bb6570866415ac4331e31c90f617f74df4ece77f78f66474abc55b`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [December 14 comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-publication-source-digests.json) remains available.
+The [approved portfolio](https://github.com/howardhayden/folio/commit/eae833cef3a2652a2d51793d0fe4bc3f93623dc7) passed the build. [Publication](https://github.com/howardhayden/folio/actions/runs/51401218462) stopped at Cloudflare authentication before a Worker change. The owner authorized a Pages recovery limited to that parent. The workflow checks the nine release files and matches the build to the qualified source. Before publication it requires a successful conversion on the existing service, a saved receipt and a current main branch. It leaves the Workers in place. The [original portfolio comparison](https://github.com/howardhayden/folio/blob/eae833cef3a2652a2d51793d0fe4bc3f93623dc7/docs/release-evidence/text-to-lattice/dec23-portfolio-source-digests.json) remains available.
+
+The [source comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec23-portfolio-publication-source-digests.json) retains the 267 paths in the original capture. It records 45 changed files and 29 additions since December 14. The current fingerprint is `1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [December 14 comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-publication-source-digests.json) remains available.
 
 ### Captured identity and five immutable files
 

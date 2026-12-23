@@ -2111,6 +2111,128 @@ test("December documentation recovery requires its exact active release and leav
   assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), true);
 });
 
+test("December portfolio recovery only accepts the reviewed parent and nine regular file changes", async () => {
+  const boundary = workflowJob(await readFile(workflowPath, "utf8"), "publication-boundary");
+  const constraint = workflowStep(boundary, "Verify the December documentation recovery against its reviewed parent");
+  assert.ok(constraint.includes("steps.editorial.outputs.portfolio_dec23 == 'true'"));
+  assert.ok(constraint.includes("PORTFOLIO_DEC23: ${{ steps.editorial.outputs.portfolio_dec23 }}"));
+  const code = constraint.match(/import \{ execFileSync \} from "node:child_process";([\s\S]+)\n +NODE/u)?.[1];
+  assert.ok(code);
+  const base = "eae833cef3a2652a2d51793d0fe4bc3f93623dc7";
+  const head = "a".repeat(40);
+  const paths = [
+    ".github/workflows/pages.yml",
+    "tests/lattice-deployment-workflow.test.mjs",
+    "scripts/verify-text-to-lattice-release.mjs",
+    "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/artifact-manifest.json",
+  ];
+  const proof = "docs/release-evidence/text-to-lattice/dec23-portfolio-publication-source-digests.json";
+  const diff = paths.map(path => `:100644 100644 abcdef0 abcdef1 M\0${path}\0`).join("")
+    + `:000000 100644 0000000 abcdef2 A\0${proof}\0`;
+  const verify = (raw, parents = base) => runInNewContext(code, {
+    process: { env: { GITHUB_SHA: head, PORTFOLIO_DEC23: "true" } },
+    execFileSync(command, args) {
+      assert.equal(command, "git");
+      if (args[0] === "rev-list") {
+        assert.deepEqual([...args], ["rev-list", "--parents", "-1", "HEAD"]);
+        return `${head} ${parents}\n`;
+      }
+      assert.deepEqual([...args], ["diff", "--no-renames", "--raw", "-z", base, "HEAD"]);
+      return raw;
+    },
+  }, { timeout: 100 });
+  verify(diff);
+  assert.throws(() => verify(diff, `${base} ${head}`), /only parent/u);
+  for (const invalid of [
+    diff.replace(paths[0], "workers/text-to-lattice-api/worker.js"),
+    diff.replace(paths[0], paths[1]), diff.replace("100644 100644", "100644 120000"),
+    diff.replace("000000 100644", "100644 100644"), diff.replace(" A\0", " M\0"),
+    diff.slice(0, diff.lastIndexOf(":000000")), diff + diff,
+  ]) assert.throws(() => verify(invalid), /recovery change|file count/u);
+});
+
+test("portfolio Pages requires the qualified build and live receipt and never writes to Workers", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const boundary = workflowJob(workflow, "publication-boundary");
+  const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
+  const { github, needs } = context;
+  const base = "eae833cef3a2652a2d51793d0fe4bc3f93623dc7";
+  github.event.before = base;
+  github.event.head_commit.message = "Publish portfolio [portfolio-pages-dec23]";
+  const expression = boundary.match(/PORTFOLIO_DEC23: \$\{\{ (.+) \}\}/u)?.[1];
+  assert.ok(expression);
+  const selected = () => runInNewContext(expression, { github, contains: (text, marker) => text.includes(marker) }, { timeout: 100 });
+  assert.equal(selected(), true);
+  assert.ok(boundary.includes('echo "portfolio_dec23=$PORTFOLIO_DEC23" >> "$GITHUB_OUTPUT"'));
+  assert.ok(boundary.includes("portfolio_dec23: ${{ steps.editorial.outputs.portfolio_dec23 }}"));
+  assert.match(boundary, /documentation_only: .*steps\.editorial\.outputs\.portfolio_dec23 == 'true'/u);
+  const phase = workflowStep(boundary, "Require an active release for maintenance");
+  assert.ok(phase.includes("steps.editorial.outputs.portfolio_dec23 == 'true'") && phase.includes('test "$PHASE" = qualified'));
+  const outputs = needs["publication-boundary"].outputs;
+  outputs.documentation_only = "true";
+  outputs.portfolio_dec23 = "true";
+  const runs = name => workflowJobGuard(workflow, name, context);
+  assert.equal(runs("deploy_text_to_lattice_services"), false);
+  assert.equal(runs("deploy_held"), false);
+  assert.equal(runs("deploy"), true);
+  const deploy = workflowJob(workflow, "deploy");
+  const names = [
+    "Use the reviewed documentation runtime", "Match the verified portfolio build to the qualified source",
+    "Install the pinned service-check transport", "Require current main before the documentation service check",
+    "Verify the existing service before publishing the December 23 portfolio", "Retain the sanitized portfolio service receipt",
+    "Require current main before deployment", "Deploy interactive Pages",
+  ];
+  const steps = names.map(name => workflowStep(deploy, name));
+  for (const [index, step] of steps.entries()) {
+    if (index < 6) assert.ok(step.includes("needs.publication-boundary.outputs.portfolio_dec23 == 'true'"));
+    if (index) assert.ok(deploy.indexOf(step) > deploy.indexOf(steps[index - 1]));
+  }
+  assert.ok(steps[1].includes("BUILD_SOURCE_SHA256: ${{ needs.build.outputs.qualified_source_set_sha256 }}"));
+  assert.ok(steps[1].includes("PUBLICATION_SOURCE_SHA256: ${{ needs.publication-boundary.outputs.qualified_source_set_sha256 }}"));
+  const guard = steps[1].split("run: |")[1].trim();
+  const match = (build, publication) => execFileSync("bash", ["-c", guard], {
+    env: { BUILD_SOURCE_SHA256: build, PUBLICATION_SOURCE_SHA256: publication },
+  });
+  match("a".repeat(64), "a".repeat(64));
+  assert.throws(() => match("a".repeat(64), "b".repeat(64)));
+  assert.throws(() => match("", ""));
+  for (const current of [steps[3], steps[6]]) assert.ok(current.includes("run: node scripts/verify-current-main-sha.mjs"));
+  const receipt = "${{ runner.temp }}/dec23-portfolio-check/live-boundary.json";
+  for (const required of ["LATTICE_API_BASE_URL: https://hah.dev", "LATTICE_API_EVIDENCE_PATH: " + receipt,
+    'LATTICE_RETRY_MAINTENANCE_SMOKE: "false"', 'LATTICE_REQUIRE_ADMISSION_EVIDENCE: "false"',
+    "LATTICE_CANARY_REQUEST_MODE: operative", "run: node scripts/verify-text-to-lattice-api-production.mjs"]) {
+    assert.ok(steps[4].includes(required));
+  }
+  assert.ok(steps[5].includes("name: dec23-portfolio-live-${{ github.run_id }}-${{ github.run_attempt }}"));
+  assert.ok(steps[5].includes("path: " + receipt) && steps[5].includes("if-no-files-found: error"));
+  assert.doesNotMatch(deploy, /continue-on-error|CLOUDFLARE_API_TOKEN|--prepare-release-smoke|wrangler/u);
+  outputs.release_phase = "held";
+  assert.equal(runs("deploy"), false);
+  outputs.release_phase = "qualified";
+  needs.build.result = "failure";
+  assert.equal(runs("deploy"), false);
+  needs["publication-boundary"].result = "failure";
+  outputs.long_prose_update = "true";
+  needs.deploy_text_to_lattice_services.outputs = { incumbent_version: "original", candidate_version: "candidate" };
+  assert.equal(runs("enforce_text_to_lattice_held_api"), false);
+  assert.equal(runs("restore_long_prose_incumbent"), false);
+  github.event.before = "unreviewed";
+  assert.equal(selected(), false);
+  assert.equal(runs("enforce_text_to_lattice_held_api"), true);
+  assert.equal(runs("restore_long_prose_incumbent"), true);
+  github.event.before = base;
+  github.event_name = "workflow_dispatch";
+  assert.equal(selected(), false);
+  github.event_name = "push";
+  github.event.head_commit.message = "ordinary release";
+  assert.equal(selected(), false);
+  assert.equal(runs("enforce_text_to_lattice_held_api"), true);
+});
+
 test("the reviewed Chromebook diagram publication builds Pages without starting a service or held rollback", async () => {
   const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
