@@ -89,6 +89,11 @@ export default function DisclosureMotion() {
           if (main) hold(main);
         } else if (target.matches(".shelf-fog")) {
           hold(target);
+        } else if (target.matches("[aria-controls=shelf-filters]")) {
+          // Shelf clears its open class before the filter transition runs.
+          // Keep the grain paused for the intervening paint.
+          const shelf = target.closest(".portfolio-shell")?.querySelector<HTMLElement>("main.shelf-page");
+          if (shelf) hold(shelf);
         } else if (target.matches("[aria-controls=trail-choices]")) {
           const map = target.closest(".forest-timeline")?.querySelector<HTMLElement>(".forest-map");
           if (map) hold(map);

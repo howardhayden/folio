@@ -991,6 +991,17 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
     assert.match(card, new RegExp(`<h3[^>]*id="skill-stack-title-${stack.id}"[^>]*>${regexEscape(encodedTitle)}</h3>`));
     assert.match(card, new RegExp(`<summary aria-controls="skill-stack-content-${stack.id}"><span>Read More</span><span class="skill-stack-summary-context"> about (?:<!-- -->)?${regexEscape(encodedTitle)}</span></summary>`));
     assert.match(card, new RegExp(`<div class="skill-stack-details" id="skill-stack-content-${stack.id}">`));
+    const gameLinks = [...card.matchAll(/<a class="project-play" href="([^"]+)"><span aria-hidden="true"><\/span>Play ([^<]+)<\/a>/gu)]
+      .map(([, href, name]) => [name, href]).sort();
+    const both = ["systems-architecture", "software-development", "frameworks-platforms-and-delivery",
+      "interaction-and-service-design", "security-and-verification"].includes(stack.id);
+    assert.deepEqual(gameLinks, [
+      ...(both ? [["CHORUS", "https://chorus.observer/"]] : []),
+      ...(both || stack.id === "technical-documentation-and-modeling" ? [["FOG OF SEA", "https://fogofsea.app/"]] : []),
+    ], stack.title);
+    if (["software-development", "frameworks-platforms-and-delivery"].includes(stack.id)) {
+      assert.match(card, /class="skill-games"[\s\S]*?Rust[\s\S]*?WebAssembly/u);
+    }
 
     let previousContentIndex = -1;
     const orderedContent = [
@@ -1685,6 +1696,11 @@ test("keeps centered project headings, native Read More content, and scented res
 
       const hookAt = card.indexOf(`>${hook}</p>`);
       assert.ok(hookAt >= 0 && hookAt < detailsStart, `${project.name} leads with its one-sentence hook`);
+      const buttons = card.split('class="project-play"').length - 1;
+      assert.equal(buttons, project.type === "VideoGame" ? 1 : 0);
+      if (buttons) {
+        assert.ok(card.slice(hookAt, detailsStart).includes(`<a class="project-play" href="${project.url}"><span aria-hidden="true"></span>Play ${encodedName}</a>`));
+      }
       assert.match(
         card,
         new RegExp(`<summary aria-controls="project-readme-content-${regexEscape(disclosureId)}"><span>Read More</span><span class="skill-stack-summary-context"> about (?:<!-- -->)?${regexEscape(encodedName)}</span></summary>`),

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { SHADE } from "../app/components/asciiShade.js";
+import { typeset } from "../app/resume/forestType.ts";
+import { forestEngine, loadForest, prepareProof } from "../app/resume/forestEngine.ts";
+import { stampInk } from "../app/resume/forestPrint.ts";
 import * as browserModule from "../app/resume/forest.generated.js";
 import { TEXT_TO_LATTICE_DOCUMENT_POLICY } from "../workers/text-to-lattice-response-policy/worker.js";
 
@@ -24,6 +27,38 @@ test("the forest is self-contained and document still forbids workers", () => {
 });
 
 for (const [name, engine] of [["Wasm", undefined], ["static browser JS", browserModule]]) {
+test(name + " opening strips reproduce Canvas proof bytes and history, even after an interruption", t => {
+  const previous=globalThis.document;
+  t.after(()=>{if(previous===undefined)delete globalThis.document; else globalThis.document=previous;});
+  globalThis.document={createTextNode:data=>({data})};
+  for(const [w,h] of [[1,1],[32,22],[137,95],[193,97],[251,393],[1294,853]]) {
+    const grid=typeset(w,h,true);
+    const {rows,cols}=grid, cells=rows*cols;
+    const {wasm,bytes,floats}=scene(w,h,cols,rows,0,engine);
+    const expected=new Uint8Array(2*cells);
+    const data=new Uint8ClampedArray(w*h*4);
+    for(let i=0;i<w*h;i++)data[4*i]=i%13===0 ? 255 : 33+(i*17+Math.floor(i/w)*71)%223;
+    const job=grid.proof({getImageData:()=>({data})},expected);
+    while(!job.next().done) { /* prepare the reference */ }
+    floats(wasm.grain()).set(grid.grain);
+    floats(wasm.last()).fill(.3);
+    const pixels=bytes(wasm.pixels(),w*h);
+    pixels.fill(33);
+    wasm.proof(0,Math.min(48,rows));
+    let output;
+    for(let first=0;first<rows;first+=48) {
+      const end=Math.min(first+48,rows);
+      const top=Math.round(Math.max(0,first-1)*h/rows);
+      const bottom=Math.round(Math.min(rows,end+1)*h/rows);
+      pixels.fill(0);
+      for(let p=top*w;p<bottom*w;p++)pixels[p]=data[p*4];
+      output=wasm.proof(first,end);
+    }
+    assert.deepEqual(bytes(output,2*cells),expected);
+    assert.deepEqual(floats(wasm.last()),grid.last);
+  }
+});
+
 test(name + " character planes match the reference math across uneven edges and time", () => {
   for (const [w,h,cols,rows] of [[1,1,1,1],[17,13,7,4],[63,37,47,19],[217,84,81,21],
     [33,15,17,8],[34,16,17,8],[35,16,17,8],[34,17,17,8]]) {
@@ -102,6 +137,75 @@ test(name + " retains sparse row offsets when a crown crosses the top and bottom
   }
 });
 }
+
+test("a live forest preempts an unfinished return and reuses only the original stamps", async t => {
+  const {document,location}=globalThis;
+  t.after(()=>{
+    if(document===undefined)delete globalThis.document; else globalThis.document=document;
+    if(location===undefined)delete globalThis.location; else globalThis.location=location;
+  });
+  globalThis.location={search:"?glyphs=native"};
+  const blank=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
+  globalThis.document={
+    createTextNode:data=>({data}),
+    createElement:()=>({getContext(){return {
+      canvas:this, createImageData:blank, getImageData:(_x,_y,w,h)=>blank(w,h),
+      fillRect(){}, drawImage(){}, putImageData(){}, setTransform(){}
+    };}})
+  };
+  const w=193,h=395;
+  const grid=()=>typeset(w,h,true);
+  const reads=[];
+  const floor={canvas:{width:w,height:h},getImageData(_x,y,width,height){
+    reads.push(height);
+    const image=blank(width,height);
+    for(let i=0;i<width*height;i++)image.data[4*i]=(i+y*width)*37%256;
+    return image;
+  }};
+  const api=await loadForest();
+  const tree={print:{width:1,height:1}};
+  stampInk.set(tree.print,new Uint8Array([1]));
+  async function mount(layout,trees=[tree]) {
+    const engine=forestEngine({dataset:{}},()=>{});
+    await loadForest();
+    const poses=engine.begin(floor,trees,trees,layout);
+    assert.equal(poses.length,6*trees.length);
+    return engine;
+  }
+  const finish=work=>{while(!work.next().done) { /* drain the proof */ }};
+  const first=grid(), cells=first.cols*first.rows;
+  const expected=new Uint8Array(2*cells);
+  finish(first.proof(floor,expected));
+  (await mount(first)).stop();
+  // Reusing the installed stamp must not read from the canvas again.
+  stampInk.delete(tree.print);
+  const opening=grid(), planes=new Uint8Array(2*cells);
+  reads.length=0;
+  const job=prepareProof(floor,opening,planes);
+  assert.equal(job.next().done,false);
+  assert.deepEqual(reads,[98]);
+  assert.ok(planes.every(p=>p===0) && opening.last.every(p=>p===0));
+  const live=grid();
+  live.last.fill(.5);
+  const renderer=await mount(live);
+  finish(job);
+  assert.deepEqual(planes,expected);
+  assert.deepEqual(opening.last,first.last);
+  assert.deepEqual(new Float32Array(api.memory.buffer,api.last(),cells),live.last);
+  renderer.stop();
+  const next=grid();
+  reads.length=0;
+  planes.fill(0);
+  finish(prepareProof(floor,next,planes));
+  assert.ok(reads.length>1 && reads.every(height=>height<=100));
+  assert.deepEqual(planes,expected);
+  assert.deepEqual(next.last,first.last);
+  // A different planting at the same size must install its new ink.
+  const replacement={print:{width:1,height:1}};
+  stampInk.set(replacement.print,new Uint8Array([4]));
+  (await mount(next,[replacement])).stop();
+  assert.equal(new Uint8Array(api.memory.buffer,api.scratch(),1)[0],4);
+});
 
 test("large inputs trap before allocation and independently instantiated scenes remain usable", () => {
   const {wasm}=scene(1,1,1,1);

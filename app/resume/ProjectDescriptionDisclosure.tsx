@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { latticeApiOverview } from "../content/projectDocuments.js";
 import ChromebookManagementViews from "./ChromebookManagementViews";
+import ProjectPlay from "./ProjectPlay";
 
 type ProjectDescriptionDisclosureProps = Readonly<{
   hook: string;
@@ -117,6 +118,7 @@ export default function ProjectDescriptionDisclosure({
   return (
     <>
       <p className="card-text">{hook}</p>
+      <ProjectPlay slug={projectSlug} />
       <details className="project-readme project-description-disclosure" ref={detailsRef}>
         <summary
           aria-controls={inlineContentId}
@@ -158,6 +160,7 @@ export default function ProjectDescriptionDisclosure({
             <h3 id={modalTitleId}>{projectName}</h3>
             <div className="project-readme-copy">
               <p className="card-text" id={modalContentId}>{paragraph}</p>
+              <ProjectPlay slug={projectSlug} />
               {latticeApiParagraph}
               {hasChromebookViews ? (
                 <ChromebookManagementViews

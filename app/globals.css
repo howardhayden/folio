@@ -90,7 +90,7 @@ label {
   padding: 0 0.75em;
   text-align: inherit;
   cursor: pointer;
-  transition: color 0.5s ease;
+  transition: color 0.5s ease, filter 0.5s;
   display: inline-flex;
   align-items: center;
   height: auto;
@@ -416,6 +416,11 @@ html { scrollbar-gutter: stable; }
    zero blur. Never promote a parent of a fixed dialog here. */
 @media screen and (prefers-reduced-motion: no-preference) {
   .desk-pages, #bench-result, .forest-map { will-change: filter; }
+  /* Shelf has no fixed dialog descendants. Its Search menu lives outside
+     the page layer, so WebKit can prepare that layer before a toggle. */
+  @supports (-webkit-backdrop-filter: blur(0)) {
+    .shelf-page { will-change: filter; }
+  }
 }
 
 .container {
@@ -1942,13 +1947,17 @@ a:hover {
 }
 .resume-modal-open,
 .skill-stack-modal-open { overflow: hidden !important; }
+/* Shelf's Search button is in the shared header. Only a page change
+   frosts it alongside main. Its own menu and the route links stay sharp. */
 .resume-content-is-blurred,
 .shelf-page-is-blurred,
 .shelf-fog[data-icing=true],
+.portfolio-shell[data-icing=true] > .site-header button[aria-controls=shelf-filters],
 .portfolio-shell[data-icing=true] > main { filter: blur(5px); }
 
 @media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .container, .portfolio-shell > main, .shelf-fog, .resume-search-surface { transition: none; }
+  .nav-btn#navbarDropdown { filter: none; transition: color 0.5s ease; }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .shelf-page-is-blurred, .shelf-fog[data-icing=true], .portfolio-shell[data-icing=true] > main { filter: none; }
@@ -1957,6 +1966,17 @@ a:hover {
 .resume-modal-open main.container,
 .resume-modal-open .resume-search-canonical > .container,
 .resume-modal-open .resume-search-results { filter: blur(5px); }
+
+/* useFog omits icing entirely when motion or transparency is reduced.
+   Keep the original two-frame handoff in browsers without starting styles. */
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .portfolio-shell[data-icing=true][data-arriving=true] > .site-header button[aria-controls=shelf-filters],
+  .portfolio-shell[data-icing=true][data-arriving=true] > main { filter: none; }
+  @starting-style {
+    .portfolio-shell[data-icing=true][data-arriving=true] > .site-header button[aria-controls=shelf-filters],
+    .portfolio-shell[data-icing=true][data-arriving=true] > main { filter: blur(5px); }
+  }
+}
 
 /* A frosted sheet holds a single frame of the ink. Let the filter alone
    move on both legs, then resume the grain and blink where they paused. */

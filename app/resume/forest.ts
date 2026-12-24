@@ -1,5 +1,5 @@
 import { FROSTED_STATE_DURATION_MS } from "./frostedStateTransition.js";
-import { forestDetail, forestEngine, loadForest, prepareGlyphs, prepareInk } from "./forestEngine";
+import { forestDetail, forestEngine, loadForest, prepareGlyphs, prepareInk, prepareProof, warmGlyphs } from "./forestEngine";
 import { typeset } from "./forestType";
 import { relief } from "./relief";
 import { highlights, plant, sheet, type Tree } from "./forestPrint";
@@ -82,7 +82,7 @@ function* firstFrame(w:number,h:number,paper:string,scene:Landscape) {
   // Preserve exactly the opening's two ASCII planes for WebKit. A second
   // raster pass would change the wind phase and the hysteresis history.
   const planes=gpu ? new Uint8Array(2*type.rows*type.cols) : undefined;
-  yield* type.proof(pen,planes);
+  yield* prepareProof(pen,type,planes);
   return {time,type,planes,stand:undefined as Stand|undefined};
 }
 
@@ -195,6 +195,10 @@ export function prepareForest() {
     const trees=scene.trees.map(tree=>({...tree}));
     opening.stand=yield* arrange(trees,scene.plate,paper,survey("",0,w,h),true);
     yield;
+    if(opening.planes) {
+      warmGlyphs?.(sample,opening.type);
+      yield;
+    }
     yield* prepareInk();
   }
   let work:ReturnType<typeof preview>|undefined;
@@ -212,9 +216,9 @@ export function prepareForest() {
   };
   // On a return visit the terrain is ready immediately. A canvas
   // readback would then wait on the outgoing page's first filter paint.
-  // Let that paint finish while leaving half the fade for the new grid.
+  // Leave two thirds of the fade for the grid on a busy display.
   if(job.ready) {
-    timer=window.setTimeout(()=>channel.port2.postMessage(null),FROSTED_STATE_DURATION_MS/2);
+    timer=window.setTimeout(()=>channel.port2.postMessage(null),FROSTED_STATE_DURATION_MS/3);
   } else channel.port2.postMessage(null);
   return ()=>{stop();job.opening=null;};
 }
@@ -371,10 +375,10 @@ export function growForest(space:HTMLElement) {
     // Follow the display clock without accumulating rounding error when
     // a refresh arrives late. Drop missed deadlines instead of queuing work.
     if(!still && lastPaint && (now+1<nextPaint || performance.now()<inputUntil))return wake();
-    // A 30 ms GPU cadence leaves a little room for WebKit to merge
-    // submissions while presenting 30 distinct frames per second. Wind
-    // and easing still follow elapsed time, never a frame counter.
-    const period=map.dataset.forestGlyphs==="gpu" ? 30 : interval;
+    // Three refresh intervals on a 120 Hz panel. A 30 ms timer drifts
+    // between refresh boundaries and some updates get presented together.
+    // Keep the lower rate for native text. Wind follows elapsed time.
+    const period=map.dataset.forestGlyphs==="gpu" ? 1000/40 : interval;
     nextPaint=still ? 0 : (nextPaint && now-nextPaint<period ? nextPaint : now)+period;
     const elapsed=lastPaint?now-lastPaint:interval;
     lastPaint=now;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { prepareForest } from "../resume/forest";
 import ResumeView from "../resume/ResumeView";
 import ShelfExplorer from "../shelf/ShelfExplorer";
@@ -28,7 +28,12 @@ function viewFromLocation(fallback: PortfolioView): PortfolioView {
 
 export default function PortfolioShell({ initialView = "home" }: { initialView?: PortfolioView }) {
   const [destination, setActiveView] = useState<PortfolioView>(initialView);
-  const { shown: activeView, icing } = useFog(destination);
+  const shell = useRef<HTMLDivElement>(null);
+  const { shown: activeView, previous, icing } = useFog(destination, false, false, { shell });
+  // A new main has no prior computed style. Give it the outgoing blur
+  // on its first paint, so the browser can clear it without waiting on JS.
+  const arriving = icing && previous !== activeView && destination === activeView
+    && typeof window !== "undefined" && "CSSStartingStyleRule" in window;
   const hasMountedRef = useRef(false);
   useEffect(() => {
     if (destination === "resume" && activeView !== destination && icing) return prepareForest();
@@ -85,19 +90,26 @@ export default function PortfolioShell({ initialView = "home" }: { initialView?:
     return () => window.cancelAnimationFrame(focusFrame);
   }, [activeView]);
 
+  // Changing only the blur phase must not render the entire active page
+  // again. Leaving remains a live context for readers inside this tree.
+  const page = useMemo(() => (
+    activeView === "shelf" ? (
+      <ShelfExplorer papers={papers} onNavigate={navigateToView} />
+    ) : (
+      <>
+        <SiteHeader current={activeView} onNavigate={navigateToView} />
+        {activeView === "resume" ? <ResumeView /> : null}
+        {activeView === "tools" ? <ToolsView /> : null}
+        {activeView === "home" ? <HomeView follow={event => navigateToView("resume", event)} /> : null}
+      </>
+    )
+  ), [activeView, navigateToView]);
+
   return (
-    <div className="portfolio-shell" data-portfolio-shell="true" data-active-view={activeView} data-icing={icing || undefined}>
+    <div ref={shell} className="portfolio-shell" data-portfolio-shell="true" data-active-view={activeView}
+      data-icing={icing || undefined} data-arriving={arriving || undefined}>
       <Leaving.Provider value={destination !== activeView}>
-        {activeView === "shelf" ? (
-          <ShelfExplorer papers={papers} onNavigate={navigateToView} />
-        ) : (
-          <>
-            <SiteHeader current={activeView} onNavigate={navigateToView} />
-            {activeView === "resume" ? <ResumeView /> : null}
-            {activeView === "tools" ? <ToolsView /> : null}
-            {activeView === "home" ? <HomeView follow={event => navigateToView("resume", event)} /> : null}
-          </>
-        )}
+        {page}
       </Leaving.Provider>
     </div>
   );

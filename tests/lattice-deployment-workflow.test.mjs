@@ -2378,6 +2378,141 @@ test("the forest push checks the live service before Pages and cannot change Wor
   assert.doesNotMatch(deploy, /continue-on-error|CLOUDFLARE_API_TOKEN|--prepare-release-smoke|wrangler/u);
 });
 
+const dec24Base = "111526b253f5bc1a5d5a8422a9baefabaa7b0f58";
+
+test("December 24 Pages requires one published parent and an exact regular-file delta", async () => {
+  const boundary = workflowJob(await readFile(workflowPath, "utf8"), "publication-boundary");
+  const step = workflowStep(boundary, "Verify the December 24 portfolio against the published forest");
+  assert.ok(boundary.includes("fetch-depth: 2"));
+  assert.ok(step.includes("if: steps.editorial.outputs.portfolio_dec24 == 'true'"));
+  assert.ok(step.includes("PHASE: ${{ steps.release-state.outputs.release_phase }}"));
+  assert.ok(step.includes("CLIENT: ${{ steps.release-state.outputs.public_client_status }}"));
+  assert.ok(step.includes("PUSH_HEAD: ${{ github.event.after }}"));
+  assert.ok(step.endsWith("node scripts/verify-text-to-lattice-release.mjs --source"));
+  const shell = step.split("run: |")[1].split("node --input-type")[0];
+  const head = "b".repeat(40);
+  const check = (env = {}) => execFileSync("bash", ["-c", shell], {
+    env: { PHASE: "qualified", CLIENT: "enabled", PUSH_HEAD: head, GITHUB_SHA: head, ...env },
+  });
+  check();
+  for (const env of [{ PHASE: "held" }, { PHASE: "qualification-pending" }, { CLIENT: "held" }, { PUSH_HEAD: dec24Base }])
+    assert.throws(() => check(env));
+  const code = step.match(/import \{ execFileSync \} from "node:child_process";([\s\S]+)\n +NODE/u)?.[1];
+  assert.ok(code);
+  const verify = (raw, parents = dec24Base) => runInNewContext(code, {
+    process: { env: { GITHUB_SHA: head } },
+    execFileSync(command, args) {
+      assert.equal(command, "git");
+      if (args[0] === "rev-list") {
+        assert.deepEqual([...args], ["rev-list", "--parents", "-1", "HEAD"]);
+        return head + " " + parents + "\n";
+      }
+      assert.deepEqual([...args], ["diff", "--no-renames", "--raw", "-z", dec24Base, "HEAD"]);
+      return raw;
+    },
+  }, { timeout: 100 });
+  const modified = [
+    ".github/workflows/pages.yml", "app/components/DisclosureMotion.tsx", "app/components/PortfolioShell.tsx",
+    "app/components/disclosure-motion.css", "app/components/useFog.ts", "app/globals.css",
+    "app/projects/[slug]/page.tsx", "app/resume/ForestTimeline.tsx",
+    "app/resume/ProjectDescriptionDisclosure.tsx", "app/resume/SkillStacks.tsx",
+    "app/resume/forest-timeline.css", "app/resume/forest.generated.js", "app/resume/forest.ts",
+    "app/resume/forest.wasm", "app/resume/forestEngine.ts", "app/resume/forestGlyphs.ts",
+    "app/resume/projects.js", "app/resume/resumeSearchOntology.ts", "app/resume/skillEvidence.ts",
+    "app/shelf/ShelfExplorer.tsx", "app/workbench.css",
+    "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/artifact-manifest.json", "rust/forest/lib.rs",
+    "scripts/verify-text-to-lattice-release.mjs", "tests/forest-raster.test.mjs",
+    "tests/lattice-deployment-workflow.test.mjs", "tests/lattice-release-boundary.test.mjs",
+    "tests/rendered-html.test.mjs", "tests/resume-search.test.mjs", "tests/semantic-layer.test.mjs",
+    "tests/shelf-ontology-search.test.mjs", "tests/shelf-randomization.test.mjs",
+  ];
+  const proof = "docs/release-evidence/text-to-lattice/dec24-portfolio-source-digests.json";
+  const play = "app/resume/ProjectPlay.tsx";
+  const raw = modified.map(path => ":100644 100644 abcdef0 abcdef1 M\0" + path + "\0").join("")
+    + [play, proof].map(path => ":000000 100644 0000000 abcdef2 A\0" + path + "\0").join("");
+  verify(raw);
+  for (const parents of [head, forestBase, dec24Base + " " + head]) assert.throws(() => verify(raw, parents), /only parent/u);
+  for (const invalid of [
+    raw.replace(modified[0], "workers/text-to-lattice-response-policy/worker.js"),
+    raw.replace(modified[1], "app/privacy/networkCapabilities.js"),
+    raw.replace(modified[1], modified[2]), raw.replace(modified[2], "app/resume/lattice/outputProtection.js"),
+    raw.replace(proof, "docs/release-evidence/text-to-lattice/forest-portfolio-source-digests.json"),
+    raw.replace(play, "app/resume/ProjectBrowser.tsx"),
+    raw.replace("100644 100644", "100644 120000"), raw.replace("000000 100644", "000000 100755"),
+    raw.replace("000000 100644", "100644 100644"), raw.replace(" A\0", " M\0"),
+    raw.slice(0, raw.lastIndexOf(":000000")), raw + raw, raw.slice(0, -1),
+  ]) assert.throws(() => verify(invalid), /Unexpected December 24 change|exactly 38/u);
+});
+
+test("December 24 uses its own gate and requires the existing service receipt without Worker writes", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const boundary = workflowJob(workflow, "publication-boundary");
+  const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
+  const { github, needs } = context;
+  github.repository = "howardhayden/folio";
+  github.event.before = dec24Base;
+  github.event.head_commit.message = "Publish the portfolio [portfolio-pages-dec24]";
+  const selected = key => {
+    const expression = boundary.split(key + ": ${{ ")[1].split(" }}")[0];
+    return runInNewContext(expression, { github, contains: (text, marker) => text.includes(marker) }, { timeout: 100 });
+  };
+  assert.equal(selected("PORTFOLIO_DEC24"), true);
+  assert.equal(selected("FOREST_PAGES"), false);
+  assert.equal(selected("PORTFOLIO_DEC23"), false);
+  assert.ok(boundary.includes('echo "portfolio_dec24=$PORTFOLIO_DEC24" >> "$GITHUB_OUTPUT"'));
+  assert.ok(boundary.includes("portfolio_dec24: ${{ steps.editorial.outputs.portfolio_dec24 }}"));
+  assert.match(boundary, /documentation_only: .*steps\.editorial\.outputs\.portfolio_dec24 == 'true'/u);
+  const outputs = needs["publication-boundary"].outputs;
+  Object.assign(outputs, { documentation_only: "true", portfolio_dec24: "true", public_client_status: "enabled" });
+  const runs = name => workflowJobGuard(workflow, name, context);
+  const noWrites = () => {
+    for (const job of ["deploy_text_to_lattice_services", "deploy_held", "restore_long_prose_incumbent",
+      "enforce_text_to_lattice_held_api", "restore_text_to_lattice_qualification_api", "expire_text_to_lattice_qualification_api"])
+      assert.equal(runs(job), false, job);
+  };
+  assert.equal(runs("deploy"), true);
+  noWrites();
+  for (const [key, bad] of [["public_client_status", "held"], ["release_phase", "held"],
+    ["release_phase", "qualification-pending"], ["documentation_only", ""], ["portfolio_dec24", ""]]) {
+    const previous = outputs[key];
+    outputs[key] = bad;
+    assert.equal(runs("deploy"), false);
+    noWrites();
+    outputs[key] = previous;
+  }
+  for (const job of ["build", "publication-boundary"]) {
+    needs[job].result = "failure";
+    assert.equal(runs("deploy"), false);
+    noWrites();
+    needs[job].result = "success";
+  }
+  needs.deploy.result = "failure";
+  noWrites();
+  needs["publication-boundary"].result = "failure";
+  needs["publication-boundary"].outputs = { long_prose_update: "true" };
+  needs.deploy_text_to_lattice_services.outputs = { incumbent_version: "original", candidate_version: "candidate" };
+  noWrites();
+  for (const [obj, key, bad] of [[github, "ref", "refs/heads/topic"], [github, "repository", "other/folio"],
+    [github.event, "before", forestBase], [github.event.head_commit, "message", "[forest-pages-v1]"], [github, "event_name", "workflow_dispatch"]]) {
+    const previous = obj[key];
+    obj[key] = bad;
+    assert.equal(selected("PORTFOLIO_DEC24"), false);
+    if (key !== "ref") assert.equal(runs("enforce_text_to_lattice_held_api"), true);
+    obj[key] = previous;
+  }
+  const deploy = workflowJob(workflow, "deploy");
+  for (const name of ["Use the reviewed documentation runtime", "Match the verified portfolio build to the qualified source",
+    "Install the pinned service-check transport", "Require current main before the documentation service check",
+    "Verify the existing service before publishing the forest", "Retain the sanitized forest service receipt"]) {
+    const step = workflowStep(deploy, name);
+    assert.ok(step.includes("needs.publication-boundary.outputs.forest_pages == 'true' || needs.publication-boundary.outputs.portfolio_dec24 == 'true'"));
+  }
+});
+
 test("the reviewed Chromebook diagram publication builds Pages without starting a service or held rollback", async () => {
   const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });

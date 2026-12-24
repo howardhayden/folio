@@ -3,7 +3,7 @@ import { documentsForProject, latticeReadingGuide } from "../content/projectDocu
 export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v13";
 export const PROJECT_CONTENT_UPDATED = "2026-09-23";
 export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-14";
-export const SIMULATION_CONTENT_UPDATED = "2026-12-23";
+export const SIMULATION_CONTENT_UPDATED = "2026-12-24";
 
 const LATTICE_CARD_RESOURCE_LABELS = Object.freeze({
   "lattice-concept-map": "Concept and Ecosystem Map",
@@ -127,9 +127,9 @@ export const projects = Object.freeze([
     thesis: "Was the route clear, or did your crew miss a ship?",
     summary: Object.freeze([
       "Was the route clear, or did your crew miss a ship?",
-      "In FOG OF SEA, you command a fictional fleet for six turns. Your orders determine which contacts appear on the plot. A debrief helps you separate a missed opportunity from bad luck. Rust compiled to WebAssembly resolves each turn locally and computes the waves that rock the ships in WebGL.",
+      "You have six turns to guide a fleet through uncertain waters. Undo your last order to try a different approach. The final debrief separates decisions you could improve from bad luck. The Rust engine runs in your browser as WebAssembly. It resolves orders, positions the fleet and computes the waves that rock each ship in WebGL.",
     ]),
-    capabilities: Object.freeze(["Naval strategy learning", "Deterministic turn resolution", "Local-first privacy and optional saves", "Accessibility controls for the tactical plot", "Wave simulation and fleet positioning", "Turn-by-turn debriefs"]),
+    capabilities: Object.freeze(["Naval strategy learning", "Deterministic turn resolution", "Local-first privacy and optional saves", "Accessibility controls for the tactical plot", "Wave simulation and fleet positioning with WebAssembly SIMD", "One-turn undo and a final debrief"]),
     technologies: Object.freeze(["Rust", "WebAssembly", "TypeScript", "JavaScript", "GLSL", "React", "Node.js", "Three.js", "Vite", "Cargo", "npm", "WebGL", "Playwright", "Cloudflare Workers", "Wrangler"]),
     evidence: Object.freeze(["https://nbviewer.org/github/howardhayden/fogofsea/blob/main/docs/Systems-Atlas.ipynb"]),
     limitations: Object.freeze([]),
@@ -154,7 +154,7 @@ export const projects = Object.freeze([
     thesis: "Can you correct a rumor without spreading it further?",
     summary: Object.freeze([
       "Can you correct a rumor without spreading it further?",
-      "In CHORUS, six rooms share one clock. What you say in one room changes what happens in the other five. The simulation keeps a fixed record of the facts as the story spreads. A Rust engine compiled to WebAssembly runs in your browser and can replay the night from the same scenario and sequence of choices.",
+      "A correction in one room can carry a rumor into five more. Six rooms share a clock and a fixed record of what happened. A Rust engine compiled to WebAssembly replays your choices in order, right in your browser. When you restore a save, TypeScript checks that the same choices lead back to the same night.",
     ]),
     capabilities: Object.freeze(["Multi-agent social simulation", "Disinformation propagation", "Procedural scenarios", "Cross-room effects on a shared clock", "Deterministic replay", "Save validation against a TypeScript reference"]),
     technologies: Object.freeze(["Rust", "WebAssembly", "wasm-bindgen", "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "Vinext", "Vite", "Cargo", "npm", "Cloudflare Workers", "Wrangler"]),

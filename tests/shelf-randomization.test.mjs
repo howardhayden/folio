@@ -42,8 +42,13 @@ test("Shelf randomizes after hydration, on BFCache restore, and on every search 
   const source = await readFile(new URL("../app/shelf/ShelfExplorer.tsx", import.meta.url), "utf8");
   const loadEffect = source.match(/useEffect\(\(\) => \{[\s\S]*?\n  \}, \[papers\]\);/u)?.[0] ?? "";
 
-  assert.match(source, /const \[filtered, setFiltered\] = useState\(papers\);/u,
-    "the server and first client render share the canonical order");
+  assert.match(source, /const clientMount = \(\) => true;\s*const serverMount = \(\) => false;/u);
+  assert.match(source, /const client = useSyncExternalStore\(subscribeToHydration, clientMount, serverMount\);/u);
+  assert.match(source, /const \[filtered, setFiltered\] = useState\(\(\) => client\s*\? arrangeShelfPapers\(papers, filters, randomShelfSeed\(\), papers.map\(paper => paper.title\)\)\s*: papers\);/u,
+    "hydration shares the canonical server order and a new client tree shuffles before layout");
+  assert.match(source, /const initialOrder = useRef\(filtered === papers\);/u);
+  assert.match(loadEffect, /initialOrder.current \? window.setTimeout\(randomize, 0\) : undefined/u,
+    "only a hydrated Shelf needs a post-mount shuffle");
   assert.match(loadEffect, /randomShelfSeed\(\)/u,
     "the load-in arrangement draws a fresh seed");
   assert.match(loadEffect, /setTimeout\(randomize, 0\)/u,

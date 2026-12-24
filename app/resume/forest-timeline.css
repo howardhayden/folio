@@ -354,16 +354,16 @@
    Never cover the selected range, a printed sheet or accessible ink. */
 .forest-glyphs { display:none; position:absolute; left:0; top:0; pointer-events:none; }
 @media screen and (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting],[data-forest-fog]) .forest-glyphs { display:block; }
+  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting]) .forest-glyphs { display:block; }
   /* The padded canvas must not enlarge the input surface WebKit uses
      to downsample a deep blur. Match the map's existing clipping edge. */
-  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting],[data-forest-fog]) .forest-type { overflow:hidden; }
+  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting]) .forest-type { overflow:hidden; }
   /* Keep the pre as the hit target. Its live text needs layout only
      when the pointer starts a selection. */
-  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting],[data-forest-fog]) .forest-type .forest-ascii {
+  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting]) .forest-type .forest-ascii {
     opacity:0;
     height:100%;
     content-visibility:hidden;
   }
-  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting],[data-forest-fog]) .forest-dark { display:none; }
+  .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting]) .forest-dark { display:none; }
 }

@@ -1,5 +1,5 @@
-import { stampInk, sheet, type Tree } from "./forestPrint";
-import { forestInk, type typeset } from "./forestType";
+import { stampInk, sheet, type Tree } from "./forestPrint.ts";
+import { forestInk, type typeset } from "./forestType.ts";
 
 type Type = ReturnType<typeof typeset>;
 type Raster = typeof import("./forest.generated.js");
@@ -91,15 +91,62 @@ export function* prepareInk() {
   smallBlends();
 }
 
+// The compiled module owns one scene. Retain its completed installation
+// across visits, without retaining any DOM, trail, or tree positions.
+type Installation={
+  api:Raster; w:number; h:number; grain:Float32Array;
+  ids:WeakMap<HTMLCanvasElement,number>;
+};
+let installed:Installation|undefined;
+let live=0, revision=0;
+function matching(grid:Type) {
+  // The grain array is immutable and specific to the exact cell grid.
+  return installed?.w===grid.w && installed.h===grid.h && installed.grain===grid.grain
+    ? installed : undefined;
+}
+
+// Keep the original Canvas stamps. A returning map can typeset them in
+// the idle Rust buffers instead of rebuilding the entire proof in JS.
+// Never keep a view into these buffers after another engine takes over.
+export function* prepareProof(pen:CanvasRenderingContext2D,grid:Type,planes?:Uint8Array) {
+  const cached=matching(grid);
+  if(!planes || live || !cached)return yield* grid.proof(pen,planes);
+  const {api}=cached, {w,h,cols,rows}=grid;
+  const ticket=++revision;
+  const pixels=new Uint8Array(api.memory.buffer,api.pixels(),w*h);
+  const cells=cols*rows;
+  for(let first=0;first<rows;first+=48) {
+    if(first)yield;
+    if(ticket!==revision)return yield* grid.proof(pen,planes);
+    const end=Math.min(first+48,rows);
+    // Include both neighbors in the contrast calculation. Restrict
+    // each readback to this strip so navigation can interrupt the job.
+    const top=Math.round(Math.max(0,first-1)*h/rows);
+    const bottom=Math.round(Math.min(rows,end+1)*h/rows);
+    const data=pen.getImageData(0,top,w,bottom-top).data;
+    for(let i=0,j=top*w;i<data.length;i+=4)pixels[j++]=data[i];
+    const output=api.proof(first,end);
+    if(end===rows) {
+      // Only publish the finished pair and its history. Both must outlive
+      // a resize or replant of the shared scene before the first draw.
+      planes.set(new Uint8Array(api.memory.buffer,output,2*cells));
+      grid.last.set(new Float32Array(api.memory.buffer,api.last(),cells));
+      grid.commit(planes);
+    }
+  }
+}
+
 // The prepared opening and the live map share the same optional module.
 // Keep the factory synchronously available across a Lists round trip.
 type Glyphs = typeof import("./forestGlyphs").forestGlyphs;
 let glyphFactory:Glyphs|undefined;
+export let warmGlyphs:typeof import("./forestGlyphs").warmGlyphs|undefined;
 let loadingGlyphs:Promise<void>|undefined;
 export function prepareGlyphs(){
   if(!forestDetail() || !forestInk())return;
   loadingGlyphs??=import("./forestGlyphs").then(module=>{
     glyphFactory=module.forestGlyphs;
+    warmGlyphs=module.warmGlyphs;
   },()=>{loadingGlyphs=undefined;});
   return loadingGlyphs;
 }
@@ -109,6 +156,8 @@ export function prepareGlyphs(){
 export function forestEngine(map:HTMLElement, wake:()=>void) {
   const loading=loadForest();
   if(!loading)return;
+  live++;
+  revision++;
   let disposed=false, frames=0;
   const gpu=prepareGlyphs();
   let glyphs=gpu ? glyphFactory?.(map) : undefined;
@@ -117,7 +166,7 @@ export function forestEngine(map:HTMLElement, wake:()=>void) {
   });
   let raster:Raster|undefined;
   let type:Type|undefined, poses:Float64Array|undefined;
-  const ids=new Map<HTMLCanvasElement,number>();
+  let ids=new WeakMap<HTMLCanvasElement,number>();
   let setup:ReturnType<typeof install>|undefined;
   void loading.then(module=>{
     if(disposed)return;
@@ -126,39 +175,52 @@ export function forestEngine(map:HTMLElement, wake:()=>void) {
   },()=>{ /* Keep printing with the existing canvas sampler. */ });
 
   function stop() {
+    if(disposed)return;
     disposed=true;
+    live--;
     glyphs?.dispose();
     raster=undefined;
     poses=undefined;
     setup=undefined;
-    ids.clear();
   }
   function* install(api:Raster,floor:CanvasRenderingContext2D, trees:Tree[], moving:Tree[], layout:Type) {
     const bytes=(ptr:number,n:number)=>new Uint8Array(api.memory.buffer,ptr,n);
     const {width,height}=floor.canvas;
     const {cols,rows,grain,last}=layout;
     const cells=cols*rows;
-    if (type!==layout) {
-      ids.clear();
+    const cached=type!==layout && matching(layout);
+    if (type!==layout && !(cached && trees.every(({print})=>cached.ids.has(print)))) {
+      // A resize or cancelled installation must never publish half the
+      // stamps. Weak keys let the old planting go when its size changes.
+      installed=undefined;
+      type=undefined;
+      ids=new WeakMap();
+      let count=0;
       api.init(width,height,cols,rows,moving.length);
       yield;
       const blend=transferTable();
       bytes(api.blend(),blend.length).set(blend);
       if(smallBlends())api.small_blends();
       new Float32Array(api.memory.buffer,api.grain(),cells).set(grain);
-      new Float32Array(api.memory.buffer,api.last(),cells).set(last);
       yield;
       for(const {print} of trees) {
         if(ids.has(print))continue;
-        ids.set(print,ids.size);
+        ids.set(print,count++);
         const colors=stampInk.get(print)!;
         bytes(api.scratch(),colors.length).set(colors);
         api.stamp(print.width,print.height);
-        if(!(ids.size%8))yield;
+        if(!(count%8))yield;
       }
-      type=layout;
+      installed={api,w:width,h:height,grain,ids};
     } else {
+      if(cached)ids=cached.ids;
       api.replant(moving.length);
+    }
+    // New visits take their opening's history. A trail change within the
+    // same visit keeps the hysteresis of the most recent moving frame.
+    if(type!==layout) {
+      new Float32Array(api.memory.buffer,api.last(),cells).set(last);
+      type=layout;
     }
     bytes(api.floor(),width*height).set(groundPlane(floor));
     const view=new Float64Array(api.memory.buffer,api.poses(),moving.length*6);

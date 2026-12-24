@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LegacyIcon, type LegacyIconName } from "../components/LegacyIcon";
 import { TerminalBranchTree } from "../components/TerminalBranchTree";
 import { skillStacks } from "../data";
+import ProjectPlay from "./ProjectPlay";
 import { proofFor, skillId } from "./skillEvidence";
 import { projectsTitle, selectProjects } from "./projectSelection";
 
@@ -55,6 +56,32 @@ function LinkedSkills({ items, onNavigate }: { items: string[]; onNavigate?: Ski
   );
 }
 
+// Pick one concrete example per game from the same evidence behind the skill
+// links. Prefer the engine work in stacks that cover several related skills.
+function PlayableExamples({ stack }: { stack: SkillStack }) {
+  const labels = new Set([...stack.items, ...stack.sections.flatMap(section => section.items)]);
+  const examples = new Map<string, string>();
+  for (const skill of ["Rust", "WebAssembly", "Deterministic Simulation", ...labels]) {
+    if (!labels.has(skill)) continue;
+    for (const { project, note } of proofFor(skill) ?? []) {
+      if (project.type === "VideoGame" && note && !examples.has(project.slug)) {
+        examples.set(project.slug, note);
+      }
+    }
+  }
+  if (!examples.size) return null;
+  return (
+    <div className="skill-games">
+      {Array.from(examples, ([slug, note]) => (
+        <div key={slug}>
+          <ProjectPlay slug={slug} />
+          <p>{note}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function SkillStackContent({ stack, contentId, links, onNavigate }: {
   stack: SkillStack;
   contentId: string;
@@ -63,6 +90,7 @@ export function SkillStackContent({ stack, contentId, links, onNavigate }: {
 }) {
   return (
     <div className="skill-stack-details" id={contentId}>
+      <PlayableExamples stack={stack} />
       {stack.items.length > 0 ? (
         links ? <LinkedSkills items={stack.items} onNavigate={onNavigate} />
           : <TerminalBranchTree branches={stack.items.map((label) => ({ label }))} />
