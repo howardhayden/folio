@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `3e1e348135c5b4a4c09aab3288b2a741fe0a34ab9a5122c6a3c95c1dbcf64629`
+**Qualified source-set SHA-256:** `e4e6260f36e2faa2de9ed3086470cd8d3237605d1804bbbc3b0ca49d6a7dbfc7`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -87,6 +87,12 @@ For the December 24 portfolio, the owner requested publication after updates to 
 The owner authorized deployment and limited reuse of the Safari and Brave observations to unchanged submission, privacy and result clearing. The new prompts require fresh capacity tests, a live conversion and rollback protection. The [source comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec24-tokenizer-source-digests.json) accounts for all 305 qualified files in the [published portfolio](https://github.com/howardhayden/folio/commit/556a34af4bda17bb55336112fb9c1cdad00d54af). Eight files changed. Release 729 predates the revised prompts.
 
 Both builds check the original 4,096-token window and the 10,000-byte canary limit using the pinned Qwen and Llama fixtures. The local tests reconstruct the complete source references. The hosted checks preserve the strict schema, output reserves and admission limits. The release requires a staged Worker, a successful live conversion and a deployment receipt. The prior Worker remains available for rollback.
+
+### Portfolio navigation
+
+The [navigation comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec24-navigation-source-digests.json) accounts for all 305 qualified sources in the [published tokenizer release](https://github.com/howardhayden/folio/commit/ea45fc47128f9bff399781b386b58dbccba76524). Eight changed files cover keyboard navigation, search, tests and release verification. The converter, prompts, privacy controls, network policy and Workers retain their published bytes. The browser observations from release 729 remain limited to submission, privacy and result clearing.
+
+The Pages workflow checks the exact file changes against that single parent. It requires a verified build matching current main, a successful conversion on the existing service and a saved receipt. The navigation release leaves the deployed Workers in place.
 
 ### Captured identity and five immutable files
 

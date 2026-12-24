@@ -84,8 +84,9 @@ export default function PortfolioShell({ initialView = "home" }: { initialView?:
 
     if (window.location.hash !== "#timeline") window.scrollTo(0, 0);
     const focusFrame = window.requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`main[data-page-view="${activeView}"]`)
-        ?.focus({ preventScroll: true });
+      const main = document.querySelector<HTMLElement>(`main[data-page-view="${activeView}"]`);
+      const timeline = window.location.hash === "#timeline" && main?.querySelector<HTMLElement>("#timeline");
+      (timeline || main)?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(focusFrame);
   }, [activeView]);

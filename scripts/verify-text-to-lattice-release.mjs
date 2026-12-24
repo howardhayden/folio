@@ -910,14 +910,14 @@ function browserEvidenceIdentity(evidence) {
 
 // The lifecycle observations apply to submission, privacy and clearing.
 // Prompt capacity and the service update require separate, current checks.
-const tokenizerComparison = "production-lifecycle-dec24-tokenizer";
+const navigationComparison = "production-lifecycle-dec24-navigation";
 const sourceCarryCapture = Object.freeze({
   commit: "6166a3f430338331ca3f0336450e500571cbb896",
   source: "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/dec24-tokenizer-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/dec24-navigation-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -1009,7 +1009,7 @@ function approvedSourceCarry(register) {
   const carry = register?.authority?.browserEvidenceSourceCarry;
   const record = register?.authority?.browserEvidence;
   return carry?.format === "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    && carry.authorization === tokenizerComparison
+    && carry.authorization === navigationComparison
     && carry.capturedCommit === sourceCarryCapture.commit && record?.deployedCommit === carry.capturedCommit
     && carry.capturedSourceSetSha256 === sourceCarryCapture.source && record.qualifiedSourceSetSha256 === carry.capturedSourceSetSha256
     && carry.evidenceId === sourceCarryCapture.evidenceId && record.evidenceId === carry.evidenceId
@@ -1055,7 +1055,7 @@ function sourceFingerprint(files) {
 const portfolioWorkflow = ".github/workflows/pages.yml";
 const portfolioWorkflowSha256 = "59c13833e8a2ca5eca6a570c46c761e4f2efac483f32f46a09f051b526942c64";
 const priorPortfolioDigests = "0110827021c55f75ca7a3195d8fd6b2fb76980520c64ef8ad6023338cd9e1a82";
-const reviewedPortfolioDigests = "dd20c3b6c44aee512e09a1389984ffa8a8072da334d637b7acf6cfe837bb7fc6";
+const reviewedPortfolioDigests = "182b018fc9b0a532bef403b1165ae9114e20fa183b75f19fed5c713716d3fd95";
 const pathOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const fileListDigest = (entries) => digest(Buffer.from(JSON.stringify(entries)));
 
@@ -1074,16 +1074,30 @@ const capacityFiles = Object.freeze([
   "workers/text-to-lattice-api/huggingFaceAdapter.js",
 ]);
 
-function readCapacityChanges(rows) {
-  if (!Array.isArray(rows) || rows.length !== capacityFiles.length) {
-    fail("tokenizer maintenance requires exactly the reviewed changes.");
+// The navigation comparison must reconstruct all 305 sources as published
+// in ea45fc4 before applying the earlier tokenizer and portfolio comparisons.
+const publishedTokenizerDigests = "910ab523500accd7a3d1b606aa91694894b90e29e3299d621aa9d05b02910265";
+const navigationFiles = Object.freeze([
+  ".github/workflows/pages.yml",
+  "app/components/PortfolioShell.tsx",
+  "app/components/Workbench.tsx",
+  "app/resume/ResumeSearch.tsx",
+  "scripts/verify-text-to-lattice-release.mjs",
+  "tests/lattice-deployment-workflow.test.mjs",
+  "tests/lattice-release-boundary.test.mjs",
+  "tests/resume-search.test.mjs",
+]);
+
+function readReviewedChanges(rows, paths, label) {
+  if (!Array.isArray(rows) || rows.length !== paths.length) {
+    fail(`${label} requires exactly the reviewed changes.`);
   }
   return new Map(rows.map((row, i) => {
-    exactObjectFields(row, ["path", "previousSha256", "afterSha256"], "tokenizer maintenance change");
-    if (row.path !== capacityFiles[i] || typeof row.previousSha256 !== "string"
+    exactObjectFields(row, ["path", "previousSha256", "afterSha256"], `${label} change`);
+    if (row.path !== paths[i] || typeof row.previousSha256 !== "string"
       || typeof row.afterSha256 !== "string" || !sha256Pattern.test(row.previousSha256)
       || !sha256Pattern.test(row.afterSha256) || row.previousSha256 === row.afterSha256) {
-      fail("invalid tokenizer maintenance path or digest.");
+      fail(`invalid ${label} path or digest.`);
     }
     return [row.path, row];
   }));
@@ -1119,16 +1133,24 @@ function readPortfolioComparison(files, proof) {
     fail("source carry requires the same sorted267 captured paths plus reviewed additions.");
   }
 
-  const maintenance = readCapacityChanges(proof.maintenance);
+  const maintenance = readReviewedChanges(proof.maintenance, capacityFiles, "tokenizer maintenance");
+  const navigation = readReviewedChanges(proof.navigation, navigationFiles, "navigation");
+  const tokenizer = [];
   const previous = new Map(), published = new Map(), reviewed = [];
   for (const { path, bytes } of files) {
     const change = changes.get(path);
     const hash = digest(bytes);
+    const edit = navigation.get(path);
+    if (edit && hash !== edit.afterSha256) {
+      fail("navigation requires exact approved before and after bytes and frozen approved publication bytes.");
+    }
+    const tokenizerHash = edit?.previousSha256 ?? hash;
+    tokenizer.push([path, tokenizerHash]);
     const update = maintenance.get(path);
-    if (update && hash !== update.afterSha256) {
+    if (update && tokenizerHash !== update.afterSha256) {
       fail("maintenance requires exact approved before and after bytes and frozen approved publication bytes.");
     }
-    const priorHash = update?.previousSha256 ?? hash;
+    const priorHash = update?.previousSha256 ?? tokenizerHash;
     published.set(path, priorHash);
     if (change?.previousSha256 !== null) previous.set(path, change?.previousSha256 ?? priorHash);
     // The independent review pin covers this script too. Normalize only
@@ -1142,7 +1164,7 @@ function readPortfolioComparison(files, proof) {
       : hash;
     reviewed.push([path, pin]);
   }
-  return { previous, published, reviewed };
+  return { previous, published, tokenizer, reviewed };
 }
 
 /** Compare actual source bytes with the one owner-approved original capture.
@@ -1154,7 +1176,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
     ["format", "authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256", "proof"],
     "authority.browserEvidenceSourceCarry");
   if (carry.format !== "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    || carry.authorization !== tokenizerComparison
+    || carry.authorization !== navigationComparison
     || carry.capturedCommit !== sourceCarryCapture.commit || record.deployedCommit !== carry.capturedCommit
     || carry.capturedSourceSetSha256 !== sourceCarryCapture.source || record.qualifiedSourceSetSha256 !== carry.capturedSourceSetSha256
     || carry.evidenceId !== sourceCarryCapture.evidenceId || record.evidenceId !== carry.evidenceId
@@ -1171,9 +1193,9 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   }
   let proof;
   try { proof = JSON.parse(proofBytes.toString("utf8")); } catch { fail("source carry appendix must be JSON."); }
-  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance"], "source carry appendix");
-  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V4") fail("expected the reviewed tokenizer source comparison.");
-  const { previous, published, reviewed } = readPortfolioComparison(files, proof);
+  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance", "navigation"], "source carry appendix");
+  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V5") fail("expected the reviewed navigation source comparison.");
+  const { previous, published, tokenizer, reviewed } = readPortfolioComparison(files, proof);
   if (sourceFingerprint(files) !== carry.currentSourceSetSha256) fail("source carry current source fingerprint differs.");
   if (!Array.isArray(proof.exceptions)
     || JSON.stringify(proof.exceptions.map((entry) => entry?.path)) !== JSON.stringify(Object.keys(sourceCarryExceptions))) {
@@ -1207,6 +1229,10 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   }
   if (fileListDigest(reviewed) !== reviewedPortfolioDigests) {
     fail("portfolio review requires frozen approved publication bytes across the full source inventory.");
+  }
+  if (fileListDigest(tokenizer) !== publishedTokenizerDigests
+    || navigationFiles.some(path => !published.has(path))) {
+    fail("navigation does not reconstruct the complete published tokenizer inventory.");
   }
   if (fileListDigest([...published]) !== publishedDecember24Digests
     || capacityFiles.some(path => !published.has(path))) {
