@@ -807,6 +807,18 @@ test("Resume result ordering never lets a lower class leapfrog an upper class", 
   }
 });
 
+test("Workbench follows the requested line during a swap and lands on the timeline heading", async () => {
+  const [bench, shell, timeline] = await Promise.all([
+    readFile(new URL("../app/components/Workbench.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/PortfolioShell.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/resume/ForestTimeline.tsx", import.meta.url), "utf8"),
+  ]);
+  assert.match(bench, /className="desk-tree bench-pieces" inert=\{active\.id !== target\.id\}/u);
+  assert.ok(bench.includes('href={`/resume/?line=${target.id}#timeline`}>Follow this line'));
+  assert.match(shell, /window\.location\.hash === "#timeline"[\s\S]*?\(timeline \|\| main\)\?\.focus/u);
+  assert.match(timeline, /<h2 id="timeline" tabIndex=\{-1\}>/u);
+});
+
 test("Resume Search keeps one compact control row and reverses Shelf's five-pixel fog without retaining hidden scroll height", async () => {
   const [source, css, view] = await Promise.all([
     readFile(new URL("../app/resume/ResumeSearch.tsx", import.meta.url), "utf8"),
@@ -842,8 +854,8 @@ test("Resume Search keeps one compact control row and reverses Shelf's five-pixe
   assert.match(source, /if \(suppressFocusActivation\.current\) return;/u);
   assert.match(source, /suppressFocusActivation\.current = true;[\s\S]*?inputRef\.current\?\.focus\(\{ preventScroll: true \}\);[\s\S]*?suppressFocusActivation\.current = false;/u);
   assert.match(source, /setActive\(false\);\s*setQuery\(""\);/u);
-  assert.match(source, /event\.preventDefault\(\);\s*destinationRef\.current = destination;\s*closeSearch\(\)/u);
-  assert.match(source, /window\.history\.pushState[\s\S]*?target\.focus[\s\S]*?target\.scrollIntoView/u);
+  assert.match(source, /event\.preventDefault\(\);[\s\S]*?window\.history\.pushState[\s\S]*?window\.dispatchEvent\(new Event\(selectionEvent\)\);\s*destinationRef\.current = destination;\s*closeSearch\(\)/u);
+  assert.match(source, /if \(!destination \|\| active \|\| canonicalInert\) return;[\s\S]*?window\.location\.href !== destination\.href[\s\S]*?target\.focus[\s\S]*?target\.scrollIntoView[\s\S]*?\[active, canonicalInert\]/u);
   assert.doesNotMatch(source, /matches\.map|record\.evidence/u, "curated aliases and evidence are not placed in accessible result copy");
   assert.doesNotMatch(source, /Search is ready\.|Searching the Resume/u);
   assert.match(source, /<ResumeProjectHeldCard[\s\S]*?onNavigate=\{followResult\}/u);

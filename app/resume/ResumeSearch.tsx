@@ -127,22 +127,6 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
     setQuery("");
   }, []);
 
-  useEffect(() => {
-    const destination = destinationRef.current;
-    if (!destination || active || resultsVisible) return;
-    destinationRef.current = null;
-    window.history.pushState(null, "", destination.href);
-    window.dispatchEvent(new Event(selectionEvent));
-    const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(decodeURIComponent(destination.hash.slice(1)));
-      if (!target) return;
-      if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
-      target.focus({ preventScroll:true });
-      target.scrollIntoView({ block:"start" });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [active, resultsVisible]);
-
   const followResult = useCallback((event: MouseEvent<HTMLAnchorElement>, href: string) => {
     if (
       event.defaultPrevented
@@ -157,9 +141,26 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
     const destinationPath = canonicalRoutePath(destination.pathname);
     if (!destination.hash || destination.origin !== location.origin || currentPath !== destinationPath) return;
     event.preventDefault();
+    // Select the entry while the resume is still covered, so the timeline
+    // can switch immediately underneath the outgoing search results.
+    window.history.pushState(null, "", destination.href);
+    window.dispatchEvent(new Event(selectionEvent));
     destinationRef.current = destination;
     closeSearch();
   }, [closeSearch]);
+
+  useEffect(() => {
+    const destination = destinationRef.current;
+    // The sheet remains inert for two paints after it becomes visible.
+    if (!destination || active || canonicalInert) return;
+    destinationRef.current = null;
+    if (window.location.href !== destination.href) return;
+    const target = document.getElementById(decodeURIComponent(destination.hash.slice(1)));
+    if (!target) return;
+    if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  }, [active, canonicalInert]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

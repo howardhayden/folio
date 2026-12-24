@@ -102,9 +102,9 @@ export default function Workbench({ follow }: { follow: (event: MouseEvent<HTMLA
         </ul>
       </div>
       <div ref={result} id="bench-result" className="shelf-fog" data-icing={icing || undefined} aria-live="polite" aria-atomic="true">
-        <div key={active.id}>
+        <div>
           <h2>{active.question}</h2>
-          <ul className="desk-tree bench-pieces">
+          <ul className="desk-tree bench-pieces" inert={active.id !== target.id}>
             {entries.map(({ name, href, file }) => (
               <li key={href}>
                 <a href={href} className="signal-fuzz">{name}</a>
@@ -112,7 +112,7 @@ export default function Workbench({ follow }: { follow: (event: MouseEvent<HTMLA
               </li>
             ))}
           </ul>
-          <a className="desk-link signal-fuzz" onClick={follow} href={`/resume/?line=${active.id}#timeline`}>Follow this line</a>
+          <a className="desk-link signal-fuzz" onClick={follow} href={`/resume/?line=${target.id}#timeline`}>Follow this line</a>
         </div>
       </div>
     </div>

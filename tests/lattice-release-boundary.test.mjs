@@ -1104,11 +1104,13 @@ test("one-release source carry independently binds the unchanged original proof 
   assert.equal(sha256(await readFile(join(root, fixture.record.path))), result.evidenceSha256);
 });
 
-test("tokenizer maintenance cannot reuse a portfolio authorization or proof", async () => {
+test("navigation cannot reuse a tokenizer or portfolio authorization or proof", async () => {
   const fixture = await sourceCarryFixture();
   const carry = fixture.register.authority.browserEvidenceSourceCarry;
   const authorization = carry.authorization;
-  assert.equal(authorization, "production-lifecycle-dec24-tokenizer");
+  assert.equal(authorization, "production-lifecycle-dec24-navigation");
+  carry.authorization = "production-lifecycle-dec24-tokenizer";
+  assert.throws(() => checkSourceCarry(fixture), /approved original729 proof/u);
   carry.authorization = "production-evidence-dec24-portfolio";
   assert.throws(() => checkSourceCarry(fixture), /approved original729 proof/u);
   carry.authorization = "production-evidence-forest-portfolio";
@@ -1116,6 +1118,9 @@ test("tokenizer maintenance cannot reuse a portfolio authorization or proof", as
   carry.authorization = "production-evidence-portfolio-publication-20261223";
   assert.throws(() => checkSourceCarry(fixture), /approved original729 proof/u);
   carry.authorization = authorization;
+  carry.proof = fixture.register.evidenceAppendix.dec24Tokenizer.comparison;
+  fixture.proofBytes = await readFile(join(root, carry.proof.path));
+  assert.throws(() => checkSourceCarry(fixture), /fixed path/u);
   carry.proof = fixture.register.evidenceAppendix.dec24Portfolio.comparison;
   fixture.proofBytes = await readFile(join(root, carry.proof.path));
   assert.throws(() => checkSourceCarry(fixture), /fixed path/u);
@@ -1127,31 +1132,39 @@ test("tokenizer maintenance cannot reuse a portfolio authorization or proof", as
   assert.throws(() => checkSourceCarry(fixture), /fixed path/u);
 });
 
-test("the tokenizer comparison preserves the exact published proof and binds every maintenance change", async () => {
+test("navigation preserves both published proofs and binds every change", async () => {
   const fixture = await sourceCarryFixture();
   const proof = JSON.parse(fixture.proofBytes);
-  const { maintenance, ...portfolio } = proof;
+  const { navigation, ...tokenizer } = proof;
+  const previous = await readFile(join(root, fixture.register.evidenceAppendix.dec24Tokenizer.comparison.path));
+  assert.equal(sha256(previous), "8f4ac774cc46cdde83fce13017d674fada5c5dfb2c06554339673dc4c82f29f9");
+  assert.deepEqual({ ...tokenizer, format: "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V4" }, JSON.parse(previous));
+  const { maintenance, ...portfolio } = tokenizer;
   const prior = await readFile(join(root, fixture.register.evidenceAppendix.dec24Portfolio.comparison.path));
   assert.equal(sha256(prior), "9347382b2bf095d3748d63f239aba548586fdb55f1a40d1af8fb246673f3bfe6");
   assert.deepEqual({ ...portfolio, format: "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V3" }, JSON.parse(prior));
   assert.equal(maintenance.length, 8);
-  for (const row of maintenance) {
+  assert.equal(navigation.length, 8);
+  for (const row of [...maintenance, ...navigation]) {
+    const edit = navigation.find(entry => entry.path === row.path);
+    if (edit && edit !== row) assert.equal(edit.previousSha256, row.afterSha256);
     const file = fixture.files.find(entry => entry.path === row.path);
     const saved = file.bytes;
-    assert.equal(sha256(saved), row.afterSha256);
+    assert.equal(sha256(saved), (edit ?? row).afterSha256);
     file.bytes = Buffer.concat([saved, Buffer.from("\n// unreviewed change")]);
     const hash = carryFingerprint(fixture.files);
     fixture.register.authority.qualifiedSourceSet.sha256 = hash;
     fixture.register.authority.browserEvidenceSourceCarry.currentSourceSetSha256 = hash;
     const changed = structuredClone(proof);
-    changed.maintenance.find(entry => entry.path === row.path).afterSha256 = sha256(file.bytes);
+    const rows = edit === row ? changed.navigation : changed.maintenance;
+    rows.find(entry => entry.path === row.path).afterSha256 = sha256(file.bytes);
     repinCarryProof(fixture, changed);
     assert.throws(() => checkSourceCarry(fixture), /frozen approved publication bytes/u, row.path);
     file.bytes = saved;
   }
 });
 
-test("maintenance rejects widened, reordered, missing or fabricated prior digests", async () => {
+for (const layer of ["maintenance", "navigation"]) test(`${layer} rejects widened, reordered, missing or fabricated prior digests`, async () => {
   for (const change of [
     rows => rows.reverse(),
     rows => rows.pop(),
@@ -1164,9 +1177,9 @@ test("maintenance rejects widened, reordered, missing or fabricated prior digest
   ]) {
     const fixture = await sourceCarryFixture();
     const proof = JSON.parse(fixture.proofBytes);
-    change(proof.maintenance);
+    change(proof[layer]);
     repinCarryProof(fixture, proof);
-    assert.throws(() => checkSourceCarry(fixture), /maintenance|exact typed fields|exact approved before and after bytes/u);
+    assert.throws(() => checkSourceCarry(fixture), /navigation|maintenance|exact typed fields|exact approved before and after bytes|portfolio review requires frozen approved publication bytes/u);
   }
 });
 
