@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `11add02315a4bdd39004e503b4781b43cbf2d8aacd474b86bc3bc3f885e3fd75`
+**Qualified source-set SHA-256:** `3e1e348135c5b4a4c09aab3288b2a741fe0a34ab9a5122c6a3c95c1dbcf64629`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -81,6 +81,12 @@ The [December 23 publication comparison](https://github.com/howardhayden/folio/b
 The owner approved a separate comparison for the forest revision. Its 48 changed files and 37 additions since December 14 include the Rust source, compiled renderer and tests. The comparison retains every original path. The converter, consent and output handlers, privacy controls, network policy and Workers match [the preceding portfolio](https://github.com/howardhayden/folio/commit/fab614fc7767c7ffbc5a7e14e1769cefd65ec7ca). A separate Pages check accepts only the 40 reviewed file changes from that single parent. Publication requires a matching build fingerprint, current main, a successful conversion on the existing service and a saved receipt. The browser recordings still describe release 729. This comparison does not extend the previous Pages recovery or establish a new live conversion. The file digests are in `docs/release-evidence/text-to-lattice/forest-portfolio-source-digests.json` in the source tree.
 
 For the December 24 portfolio, the owner requested publication after updates to page transitions, game links, skills and search. The [source comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec24-portfolio-source-digests.json) covers 49 changed files and 38 additions since December 14. All 267 original paths remain accounted for. The converter, confirmation and output handlers, privacy controls, Workers and network policy match the [published forest revision](https://github.com/howardhayden/folio/commit/111526b253f5bc1a5d5a8422a9baefabaa7b0f58). The existing recordings still describe release 729. The Pages workflow accepts only the 38 reviewed changes from that single parent. It checks the qualified build against current main and requires a successful live conversion and a saved receipt before publication.
+
+### Tokenizer capacity
+
+The owner authorized deployment and limited reuse of the Safari and Brave observations to unchanged submission, privacy and result clearing. The new prompts require fresh capacity tests, a live conversion and rollback protection. The [source comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec24-tokenizer-source-digests.json) accounts for all 305 qualified files in the [published portfolio](https://github.com/howardhayden/folio/commit/556a34af4bda17bb55336112fb9c1cdad00d54af). Eight files changed. Release 729 predates the revised prompts.
+
+Both builds check the original 4,096-token window and the 10,000-byte canary limit using the pinned Qwen and Llama fixtures. The local tests reconstruct the complete source references. The hosted checks preserve the strict schema, output reserves and admission limits. The release requires a staged Worker, a successful live conversion and a deployment receipt. The prior Worker remains available for rollback.
 
 ### Captured identity and five immutable files
 

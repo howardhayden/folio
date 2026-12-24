@@ -326,10 +326,15 @@ test("the Pages graph branches explicitly across held, qualification, and qualif
     workflow,
     /release_phase == 'held' &&[\s\S]*?needs\.deploy_held\.result == 'success'[\s\S]*?github\.event_name == 'push' &&[\s\S]*?contains\(github\.event\.head_commit\.message, '\[deploy-text-to-lattice-services\]'\)[\s\S]*?github\.event_name == 'workflow_dispatch' &&[\s\S]*?inputs\.deploy_text_to_lattice_services == true[\s\S]*?release_phase == 'qualification-pending' &&[\s\S]*?github\.event_name == 'workflow_dispatch' &&[\s\S]*?inputs\.activate_text_to_lattice_qualification == true[\s\S]*?release_phase == 'qualified'/u,
   );
-  assert.equal(
-    [...workflowJob(workflow, "deploy_text_to_lattice_services").matchAll(/github\.event_name == 'push'/gu)].length,
-    1,
-  );
+  const service = workflowJob(workflow, "deploy_text_to_lattice_services");
+  // The single additional push predicate only restricts the staged release.
+  // Keep the held service opt-in as the only positive push trigger.
+  const tokenizerGuard = "      (\n        !(github.event_name == 'push' && github.repository == 'howardhayden/folio'"
+    + " && github.ref == 'refs/heads/main' && github.event.before == '" + tokenizerBase
+    + "' && contains(github.event.head_commit.message, '[lattice-long-prose]')) ||\n        (\n"
+    + "          needs.publication-boundary.outputs.tokenizer_verified == 'success' &&";
+  assert.ok(service.includes(tokenizerGuard));
+  assert.equal([...service.replace(tokenizerGuard, "").matchAll(/github\.event_name == 'push'/gu)].length, 1);
   assert.match(workflow, /workers\/text-to-lattice-api\/wrangler\.jsonc/u);
   assert.match(
     workflow,
@@ -2527,6 +2532,128 @@ test("the reviewed Chromebook diagram publication builds Pages without starting 
   assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), false);
   context.github.event.before = "another base";
   assert.equal(workflowJobGuard(workflow, "enforce_text_to_lattice_held_api", context), true);
+});
+
+const tokenizerBase = "556a34af4bda17bb55336112fb9c1cdad00d54af";
+
+test("tokenizer maintenance requires the exact qualified parent and only the reviewed regular files", async () => {
+  const boundary = workflowJob(await readFile(workflowPath, "utf8"), "publication-boundary");
+  const step = workflowStep(boundary, "Verify the tokenizer maintenance release against its published parent");
+  assert.ok(boundary.includes("fetch-depth: 2"));
+  assert.ok(boundary.includes("tokenizer_verified: ${{ steps.tokenizer-guard.outcome }}"));
+  assert.ok(step.includes("id: tokenizer-guard\n        if: steps.editorial.outputs.tokenizer_update == 'true'"));
+  assert.ok(step.includes("MAINTENANCE: ${{ steps.editorial.outputs.long_prose_update }}"));
+  assert.ok(step.includes("PHASE: ${{ steps.release-state.outputs.release_phase }}"));
+  assert.ok(step.includes("CLIENT: ${{ steps.release-state.outputs.public_client_status }}"));
+  assert.ok(step.includes("PUSH_HEAD: ${{ github.event.after }}"));
+  assert.ok(step.endsWith("node scripts/verify-text-to-lattice-release.mjs --source"));
+  const head = "c".repeat(40);
+  const check = (env = {}) => execFileSync("bash", ["-c", step.split("run: |")[1].split("node --input-type")[0]], {
+    env: { MAINTENANCE: "true", PHASE: "qualified", CLIENT: "enabled", PUSH_HEAD: head, GITHUB_SHA: head, ...env },
+  });
+  check();
+  for (const env of [{ MAINTENANCE: "false" }, { PHASE: "held" }, { PHASE: "qualification-pending" },
+    { CLIENT: "held" }, { PUSH_HEAD: tokenizerBase }]) assert.throws(() => check(env));
+
+  const code = step.match(/import \{ execFileSync \} from "node:child_process";([\s\S]+)\n +NODE/u)[1];
+  const verify = (raw, parents = tokenizerBase) => runInNewContext(code, {
+    process: { env: { GITHUB_SHA: head } },
+    execFileSync(command, args) {
+      assert.equal(command, "git");
+      if (args[0] === "rev-list") {
+        assert.deepEqual([...args], ["rev-list", "--parents", "-1", "HEAD"]);
+        return head + " " + parents + "\n";
+      }
+      assert.deepEqual([...args], ["diff", "--no-renames", "--raw", "-z", tokenizerBase, "HEAD"]);
+      return raw;
+    },
+  }, { timeout: 100 });
+  const modified = [
+    ".github/workflows/pages.yml", "app/resume/lattice/promptContract.js", "workers/text-to-lattice-api/huggingFaceAdapter.js",
+    "scripts/verify-text-to-lattice-release.mjs", "tests/build-output-hygiene.test.mjs",
+    "tests/lattice-deployment-workflow.test.mjs", "tests/lattice-protocol-capacity.test.mjs",
+    "tests/lattice-release-boundary.test.mjs", "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/artifact-manifest.json",
+  ];
+  const proof = "docs/release-evidence/text-to-lattice/dec24-tokenizer-source-digests.json";
+  const raw = modified.map(path => ":100644 100644 abcdef0 abcdef1 M\0" + path + "\0").join("")
+    + ":000000 100644 0000000 abcdef2 A\0" + proof + "\0";
+  verify(raw);
+  for (const parents of ["", dec24Base, tokenizerBase + " " + head]) assert.throws(() => verify(raw, parents), /only parent/u);
+  for (const invalid of [
+    raw.replace(modified[1], "app/resume/lattice/outputProtection.js"),
+    raw.replace(modified[2], "workers/text-to-lattice-api/wrangler.jsonc"),
+    raw.replace(modified[2], modified[1]), raw.replace(proof, "docs/other.json"),
+    raw.replace("100644 100644", "100644 120000"), raw.replace("000000 100644", "000000 100755"),
+    raw.replace("000000 100644", "100644 100644"), raw.replace(" A\0", " M\0"), raw.replace(" M\0", " D\0"),
+    raw.slice(0, raw.lastIndexOf(":000000")), raw + raw, raw.slice(0, -1),
+  ]) assert.throws(() => verify(invalid), /Unexpected tokenizer change|Incomplete tokenizer release/u);
+});
+
+test("the tokenizer push requires staged maintenance and restores its incumbent on failure", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const boundary = workflowJob(workflow, "publication-boundary");
+  const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
+  const { github, needs } = context;
+  github.repository = "howardhayden/folio";
+  github.event.before = tokenizerBase;
+  github.event.head_commit.message = "Measure all tokenizers [lattice-long-prose]";
+  const selected = key => runInNewContext(boundary.split(key + ": ${{ ")[1].split(" }}")[0], {
+    github, contains: (text, marker) => text.includes(marker),
+  }, { timeout: 100 });
+  assert.equal(selected("TOKENIZER_UPDATE"), true);
+  for (const key of ["SELECTED", "DOCS_DEC14", "PORTFOLIO_DEC23", "FOREST_PAGES", "PORTFOLIO_DEC24"])
+    assert.equal(selected(key), false);
+  assert.ok(boundary.includes('echo "tokenizer_update=$TOKENIZER_UPDATE" >> "$GITHUB_OUTPUT"'));
+  assert.ok(boundary.includes('if [[ "$TOKENIZER_UPDATE" == "true" ]]; then LONG_PROSE_UPDATE=true; fi\n'
+    + '          echo "long_prose_update=$LONG_PROSE_UPDATE" >> "$GITHUB_OUTPUT"'));
+  const outputs = needs["publication-boundary"].outputs;
+  Object.assign(outputs, { tokenizer_verified: "success", long_prose_update: "true",
+    documentation_only: "false", public_client_status: "enabled" });
+  const runs = name => workflowJobGuard(workflow, name, context);
+  const service = needs.deploy_text_to_lattice_services;
+  assert.equal(runs("deploy_text_to_lattice_services"), true);
+  assert.equal(runs("deploy"), false);
+  service.result = "success";
+  assert.equal(runs("deploy"), true);
+  for (const field of ["tokenizer_verified", "long_prose_update", "documentation_only", "public_client_status", "release_phase"]) {
+    const original = outputs[field];
+    for (const invalid of ["", field === "documentation_only" ? "true" : "false"]) {
+      outputs[field] = invalid;
+      assert.equal(runs("deploy_text_to_lattice_services"), false, field);
+      assert.equal(runs("deploy"), false, field);
+    }
+    outputs[field] = original;
+  }
+  service.result = "skipped";
+  Object.assign(service.outputs, { incumbent_version: "", candidate_version: "" });
+  for (const job of ["publication-boundary", "build"]) {
+    needs[job].result = "failure";
+    assert.equal(runs("deploy_text_to_lattice_services"), false);
+    assert.equal(runs("deploy"), false);
+    assert.equal(runs("restore_long_prose_incumbent"), false);
+    assert.equal(runs("enforce_text_to_lattice_held_api"), false);
+    needs[job].result = "success";
+  }
+  Object.assign(service.outputs, { incumbent_version: "incumbent", candidate_version: "candidate" });
+  for (const [result, publication] of [["failure", "skipped"], ["success", "failure"], ["success", "cancelled"], ["success", "success"]]) {
+    service.result = result;
+    needs.deploy.result = publication;
+    assert.equal(runs("restore_long_prose_incumbent"), publication !== "success");
+    assert.equal(runs("enforce_text_to_lattice_held_api"), false);
+  }
+  needs["publication-boundary"].result = "failure";
+  for (const [object, field, value] of [[github, "event_name", "workflow_dispatch"], [github, "repository", "other/folio"],
+    [github.event, "before", "unreviewed"], [github.event.head_commit, "message", "ordinary release"]]) {
+    const original = object[field];
+    object[field] = value;
+    assert.equal(selected("TOKENIZER_UPDATE"), false);
+    assert.equal(runs("enforce_text_to_lattice_held_api"), true);
+    object[field] = original;
+  }
 });
 
 test("long-prose update keeps the active release on build, model or publication failure", async () => {
