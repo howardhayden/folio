@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691`
+**Qualified source-set SHA-256:** `96ade599fb373170e839bb87ecbd5f7bb5aca4563b412903106d454f5fe6320a`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -76,7 +76,9 @@ The December 23 portfolio review covers the revised résumé, the converter’s 
 
 The [approved portfolio](https://github.com/howardhayden/folio/commit/eae833cef3a2652a2d51793d0fe4bc3f93623dc7) passed the build. [Publication](https://github.com/howardhayden/folio/actions/runs/51401218462) stopped at Cloudflare authentication before a Worker change. The owner authorized a Pages recovery limited to that parent. The workflow checks the nine release files and matches the build to the qualified source. Before publication it requires a successful conversion on the existing service, a saved receipt and a current main branch. It leaves the Workers in place. The [original portfolio comparison](https://github.com/howardhayden/folio/blob/eae833cef3a2652a2d51793d0fe4bc3f93623dc7/docs/release-evidence/text-to-lattice/dec23-portfolio-source-digests.json) remains available.
 
-The [source comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec23-portfolio-publication-source-digests.json) retains the 267 paths in the original capture. It records 45 changed files and 29 additions since December 14. The current fingerprint is `1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [December 14 comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-publication-source-digests.json) remains available.
+The [December 23 publication comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec23-portfolio-publication-source-digests.json) retains the 267 paths in the original capture. It records 45 changed files and 29 additions since December 14. That publication fingerprint was `1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691`. The captured fingerprint is `0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa`. The [December 14 comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec14-docs-publication-source-digests.json) remains available.
+
+The owner approved a separate comparison for the forest revision. Its 48 changed files and 37 additions since December 14 include the Rust source, compiled renderer and tests. The comparison retains every original path. The converter, consent and output handlers, privacy controls, network policy and Workers match [the preceding portfolio](https://github.com/howardhayden/folio/commit/fab614fc7767c7ffbc5a7e14e1769cefd65ec7ca). A separate Pages check accepts only the 40 reviewed file changes from that single parent. Publication requires a matching build fingerprint, current main, a successful conversion on the existing service and a saved receipt. The browser recordings still describe release 729. This comparison does not extend the previous Pages recovery or establish a new live conversion. The file digests are in `docs/release-evidence/text-to-lattice/forest-portfolio-source-digests.json` in the source tree.
 
 ### Captured identity and five immutable files
 

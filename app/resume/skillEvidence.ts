@@ -54,6 +54,16 @@ link("chorus", "CSD Matrix", "See which assumptions shape the simulation of coll
 link("chorus", "Concept Map", "Trace how influence moves between actors and affects the next scenario.", [
   "Service and Ecosystem Mapping", "State Modeling",
 ]);
+link("chorus", undefined, "The browser replays a night from its starting scenario and the choices you made, in order.", [
+  "Local-First Architecture", "Deterministic Simulation",
+]);
+link("chorus", undefined, "Tests compare the WebAssembly simulation with a TypeScript reference, including restored saves and rejected actions.", [
+  "Regression Testing", "Input and Import Validation",
+]);
+link("fog-of-sea", undefined, "The browser resolves each turn locally and can save a campaign on the same device.", [
+  "Local-First Architecture",
+]);
+link("fog-of-sea", undefined, "Browser tests check the tactical view under different lighting conditions.", ["Regression Testing"]);
 link("fog-of-sea", "Systems Atlas", "Explore how a player’s decisions change the simulation under uncertainty.", [
   "State Modeling", "Deterministic Simulation", "Architecture and Design Documentation",
 ]);

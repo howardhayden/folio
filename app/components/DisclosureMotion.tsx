@@ -61,16 +61,23 @@ export default function DisclosureMotion() {
     let frame = 0;
     const release = () => {
       frame = 0;
+      const finished: HTMLElement[] = [];
       for (const node of pending) {
         const moving = node.isConnected && node.getAnimations().some(animation =>
           "transitionProperty" in animation && animation.transitionProperty === "filter"
           && animation.playState === "running");
-        if (!moving) node.removeAttribute("data-fog-moving");
+        if (!moving) finished.push(node);
       }
       pending.clear();
+      // getAnimations can flush style. Complete every read before any
+      // change that would make another surface recalculate its style.
+      for (const node of finished) node.removeAttribute("data-fog-moving");
+    };
+    const freeze = (node: HTMLElement) => {
+      if (!node.hasAttribute("data-fog-moving")) node.setAttribute("data-fog-moving", "");
     };
     const hold = (node: HTMLElement) => {
-      node.setAttribute("data-fog-moving", "");
+      freeze(node);
       pending.add(node);
       if (!frame) frame = requestAnimationFrame(release);
     };
@@ -93,7 +100,7 @@ export default function DisclosureMotion() {
       const node = event.target;
       if (event.propertyName !== "filter" || !(node instanceof HTMLElement)
         || !node.matches(".portfolio-shell > main, .container, .shelf-fog, .forest-map")) return;
-      if (event.type === "transitionrun") node.setAttribute("data-fog-moving", "");
+      if (event.type === "transitionrun") freeze(node);
       else hold(node);
     };
     const events = ["transitionrun", "transitionend", "transitioncancel"] as const;

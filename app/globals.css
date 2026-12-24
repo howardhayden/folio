@@ -162,7 +162,8 @@ label {
     p:hover > .university-detail,
     .skill-stack-details .tool-branch-line:is(:hover,:focus-within) > span:last-child,
     .teaching-manifest-entry:is(:hover,:focus-within) .teaching-manifest-key,
-    .timeline-manifest:not(.chromebook-blueprint-lanes) .timeline-manifest-line:is(:hover,:focus-within) > span:last-child,
+    .timeline-manifest-line:not(.chromebook-blueprint-action):is(:hover,:focus-within) > span:last-child,
+    .project-resource-line:is(:hover,:focus-within) > .project-resource-group-label,
     :is(.tool-manifest .tool-branch-line, .shelf-manifest-line):is(:hover,:focus-within) > span:last-child,
     .dropdown-menu .form-group:is([data-preview],:focus-within,:has([aria-current])) .terminal-menu-label,
     .dropdown-menu .form-group:is([data-preview],:focus-within) input[data-block] + .filter-prompt .filter-measure,
@@ -654,19 +655,19 @@ dialog,
   --teaching-caret-outline: #c74b28;
 }
 .teaching-manifest-entry--red-orange .teaching-manifest-fill { background: linear-gradient(90deg, #950f22, #c74b28); }
-.teaching-manifest-entry--red-orange .teaching-manifest-percent { color: #950f22; }
+.teaching-manifest-entry--red-orange :is(.teaching-manifest-percent,.teaching-manifest-caret) { color: #950f22; }
 .teaching-manifest-entry--blue-green {
   --teaching-caret-fill: #d9f0e5;
   --teaching-caret-outline: #056b83;
 }
 .teaching-manifest-entry--blue-green .teaching-manifest-fill { background: linear-gradient(90deg, #077995, #0b4705); }
-.teaching-manifest-entry--blue-green .teaching-manifest-percent { color: #077995; }
+.teaching-manifest-entry--blue-green :is(.teaching-manifest-percent,.teaching-manifest-caret) { color: #077995; }
 .teaching-manifest-entry--storm-gray {
   --teaching-caret-fill: #f4f2ed;
   --teaching-caret-outline: #777c82;
 }
 .teaching-manifest-entry--storm-gray .teaching-manifest-fill { background: linear-gradient(90deg, #454b52, #d7d5d0); }
-.teaching-manifest-entry--storm-gray .teaching-manifest-percent { color: #454b52; }
+.teaching-manifest-entry--storm-gray :is(.teaching-manifest-percent,.teaching-manifest-caret) { color: #454b52; }
 
 .teaching-manifest-caret {
   animation: teaching-manifest-caret 1s steps(1, end) infinite;

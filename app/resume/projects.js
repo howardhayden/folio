@@ -1,8 +1,9 @@
 import { documentsForProject, latticeReadingGuide } from "../content/projectDocuments.js";
 
-export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v12";
+export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v13";
 export const PROJECT_CONTENT_UPDATED = "2026-09-23";
 export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-14";
+export const SIMULATION_CONTENT_UPDATED = "2026-12-23";
 
 const LATTICE_CARD_RESOURCE_LABELS = Object.freeze({
   "lattice-concept-map": "Concept and Ecosystem Map",
@@ -120,15 +121,16 @@ export const projects = Object.freeze([
     name: "FOG OF SEA",
     type: "VideoGame",
     canonicalPath: "/projects/fog-of-sea/",
+    lastUpdated: SIMULATION_CONTENT_UPDATED,
     url: "https://fogofsea.app/",
     icon: "airplane-engines",
-    thesis: "FOG OF SEA turns naval uncertainty into a quiet, learnable field of consequence.",
+    thesis: "Was the route clear, or did your crew miss a ship?",
     summary: Object.freeze([
-      "FOG OF SEA turns naval uncertainty into a quiet, learnable field of consequence.",
-      "This single-player strategy game nests stochastic matrices within deterministic systems so that uncertainty remains observable without becoming arbitrary. Local-first privacy, resilient data handling, and accessibility support a cozy-sublime interface in which tactical information remains diegetic and decisions carry legible consequences.",
+      "Was the route clear, or did your crew miss a ship?",
+      "In FOG OF SEA, you command a fictional fleet for six turns. Your orders determine which contacts appear on the plot. A debrief helps you separate a missed opportunity from bad luck. Rust compiled to WebAssembly resolves each turn locally and computes the waves that rock the ships in WebGL.",
     ]),
-    capabilities: Object.freeze(["Naval strategy learning", "Deterministic systems", "Local-first data handling", "Accessible tactical interaction"]),
-    technologies: Object.freeze(["TypeScript", "JavaScript", "GLSL", "React", "Node.js", "Three.js", "Vite", "npm", "WebGL", "Cloudflare Workers", "Wrangler"]),
+    capabilities: Object.freeze(["Naval strategy learning", "Deterministic turn resolution", "Local-first privacy and optional saves", "Accessibility controls for the tactical plot", "Wave simulation and fleet positioning", "Turn-by-turn debriefs"]),
+    technologies: Object.freeze(["Rust", "WebAssembly", "TypeScript", "JavaScript", "GLSL", "React", "Node.js", "Three.js", "Vite", "Cargo", "npm", "WebGL", "Playwright", "Cloudflare Workers", "Wrangler"]),
     evidence: Object.freeze(["https://nbviewer.org/github/howardhayden/fogofsea/blob/main/docs/Systems-Atlas.ipynb"]),
     limitations: Object.freeze([]),
     emphasis: Object.freeze(["operational uncertainty", "naval learning"]),
@@ -146,15 +148,16 @@ export const projects = Object.freeze([
     name: "CHORUS",
     type: "VideoGame",
     canonicalPath: "/projects/chorus/",
+    lastUpdated: SIMULATION_CONTENT_UPDATED,
     url: "https://chorus.observer/",
     icon: "diagram-3",
-    thesis: "CHORUS makes collective belief visible as a system of influence, uncertainty, and consequence.",
+    thesis: "Can you correct a rumor without spreading it further?",
     summary: Object.freeze([
-      "CHORUS makes collective belief visible as a system of influence, uncertainty, and consequence.",
-      "This multi-agent social simulation models disinformation propagation, algorithmic amplification, social capital, and cross-scenario effects through interconnected actors. Procedural scenarios and network-scale coherence checks keep state changes traceable as one system’s pressures become another system’s conditions.",
+      "Can you correct a rumor without spreading it further?",
+      "In CHORUS, six rooms share one clock. What you say in one room changes what happens in the other five. The simulation keeps a fixed record of the facts as the story spreads. A Rust engine compiled to WebAssembly runs in your browser and can replay the night from the same scenario and sequence of choices.",
     ]),
-    capabilities: Object.freeze(["Multi-agent social systems", "Disinformation propagation", "Procedural scenarios", "Cross-system coherence validation"]),
-    technologies: Object.freeze(["TypeScript", "JavaScript", "React", "Next.js", "Node.js", "Vite", "npm", "Cloudflare Workers", "Wrangler"]),
+    capabilities: Object.freeze(["Multi-agent social simulation", "Disinformation propagation", "Procedural scenarios", "Cross-room effects on a shared clock", "Deterministic replay", "Save validation against a TypeScript reference"]),
+    technologies: Object.freeze(["Rust", "WebAssembly", "wasm-bindgen", "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "Vinext", "Vite", "Cargo", "npm", "Cloudflare Workers", "Wrangler"]),
     evidence: Object.freeze(["https://chorus.observer/notebooks/"]),
     limitations: Object.freeze([]),
     emphasis: Object.freeze(["social systems", "epistemic systems", "collective belief"]),

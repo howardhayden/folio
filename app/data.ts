@@ -116,7 +116,7 @@ export const skillStacks: SkillStack[] = [
     sections: [
       {
         label: "Languages",
-        items: ["TypeScript", "JavaScript", "Python", "C#", "C++", "Java", "Bash", "GLSL"],
+        items: ["Rust", "TypeScript", "JavaScript", "Python", "C#", "C++", "Java", "Bash", "GLSL"],
       },
       {
         label: "Design Practices",
@@ -131,12 +131,14 @@ export const skillStacks: SkillStack[] = [
     sections: [
       {
         label: "Application frameworks and runtimes",
-        items: [".NET", "React", "Next.js", "Node.js", "Three.js", "Bootstrap"],
+        items: [".NET", "React", "Next.js", "Node.js", "Vinext", "WebAssembly", "WebGL", "Three.js", "Bootstrap"],
       },
       {
         label: "Build and delivery",
         items: [
           "Vite",
+          "Cargo",
+          "wasm-bindgen",
           "Git",
           "npm",
           "GitHub Actions",

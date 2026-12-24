@@ -2480,9 +2480,24 @@
         "bytes": 44194,
         "sha256": "6c4ce1b9429fe0fd821a091e4e0a56198f5de02fb2934f6b39de15a67c4de6aa"
       }
+    },
+    "forestPortfolio": {
+      "source": "fab614fc7767c7ffbc5a7e14e1769cefd65ec7ca",
+      "previousSourceSetSha256": "1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691",
+      "ownerDecision": "The owner approved reuse of the original browser evidence for unchanged converter behavior and authorized this portfolio deployment. Publication requires a verified build, a current main branch, a successful conversion on the existing service and a saved receipt.",
+      "scope": "Forest rendering, timeline and project descriptions, search, skills, Terminal carets, tests, source qualification and one Pages publication with the preceding portfolio as the sole parent. The converter, confirmation and output handlers, privacy code, Workers and network policy retain their previous bytes.",
+      "evidenceLimit": "The hosted browser traces describe release 729. The local WebKit checks measure the portfolio interface. They do not show a new live conversion.",
+      "comparisonBase": "fe17e7ea67e6e320f5ca034700f44c3ed650b336",
+      "changes": 48,
+      "additions": 37,
+      "comparison": {
+        "path": "docs/release-evidence/text-to-lattice/forest-portfolio-source-digests.json",
+        "bytes": 46304,
+        "sha256": "9d6bf5bb3ee02cc3c964f17d5a9d45d06e3363ceca27f1062234d1c5ec436059"
+      }
     }
   },
-  "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the release owner's one-time source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
+  "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the separate owner-approved forest source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
   "publicClient": {
     "status": "enabled",
     "publicationMode": "interactive-client",
@@ -2510,7 +2525,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The site owner accepts occasional refusals and possible changes in meaning for a demonstration using non-sensitive text. Withdraw the converter if consent, privacy, admission or result clearing fails. The November 23 capacity reset was a one-time operation.",
-    "qualifiedSourceSetSha256": "1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691"
+    "qualifiedSourceSetSha256": "96ade599fb373170e839bb87ecbd5f7bb5aca4563b412903106d454f5fe6320a"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -2525,7 +2540,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "54c13bef415e6dc42e548df2c6a96217fc6480516404bf15c2225db7b910cab0",
+    "qualificationDossierSha256": "cb370047ada6e591ce113cbb10d8cd904e416502676a9bc598853be98985d289",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -2591,6 +2606,7 @@
       "trees": [
         "LICENSES",
         "app",
+        "rust",
         "scripts",
         "tests",
         "workers/text-to-lattice-api",
@@ -2598,24 +2614,24 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691",
-      "claim": "This digest binds the named source paths only, including the current remote contract, complete application and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
+      "sha256": "96ade599fb373170e839bb87ecbd5f7bb5aca4563b412903106d454f5fe6320a",
+      "claim": "This digest binds the named source paths only, including the current remote contract, complete application, Rust, build script and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
     "marginalValueRule": "Classify a finding by consequence multiplied by plausibility multiplied by lifecycle value. Novelty or rarity alone neither opens nor closes a release gate.",
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "production-evidence-portfolio-publication-20261223",
+      "authorization": "production-evidence-forest-portfolio",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "1bf5edcbae182ae46342d5b9e0cc2d1a50d947c442b37b4152c84854a2247691",
+      "currentSourceSetSha256": "96ade599fb373170e839bb87ecbd5f7bb5aca4563b412903106d454f5fe6320a",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/dec23-portfolio-publication-source-digests.json",
-        "bytes": 44194,
-        "sha256": "6c4ce1b9429fe0fd821a091e4e0a56198f5de02fb2934f6b39de15a67c4de6aa"
+        "path": "docs/release-evidence/text-to-lattice/forest-portfolio-source-digests.json",
+        "bytes": 46304,
+        "sha256": "9d6bf5bb3ee02cc3c964f17d5a9d45d06e3363ceca27f1062234d1c5ec436059"
       }
     }
   },

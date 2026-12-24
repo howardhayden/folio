@@ -903,7 +903,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
       sections: [
         {
           label: "Languages",
-          items: ["TypeScript", "JavaScript", "Python", "C#", "C++", "Java", "Bash", "GLSL"],
+          items: ["Rust", "TypeScript", "JavaScript", "Python", "C#", "C++", "Java", "Bash", "GLSL"],
         },
         { label: "Design Practices", items: ["Object-Oriented Design", "SOLID Principles"] },
       ],
@@ -915,12 +915,14 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
       sections: [
         {
           label: "Application frameworks and runtimes",
-          items: [".NET", "React", "Next.js", "Node.js", "Three.js", "Bootstrap"],
+          items: [".NET", "React", "Next.js", "Node.js", "Vinext", "WebAssembly", "WebGL", "Three.js", "Bootstrap"],
         },
         {
           label: "Build and delivery",
           items: [
             "Vite",
+            "Cargo",
+            "wasm-bindgen",
             "Git",
             "npm",
             "GitHub Actions",
@@ -1523,7 +1525,7 @@ test("renders current projects and terminal resource manifests without documenta
   assert.match(html, /href="\/projects\/chorus\/"[^>]*>CHORUS<\/a>/);
   assert.match(
     html,
-    /CHORUS makes collective belief visible as a system of influence, uncertainty, and consequence\./,
+    /Can you correct a rumor without spreading it further\?/,
   );
   assert.match(
     html,

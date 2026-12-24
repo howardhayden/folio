@@ -21,6 +21,25 @@ test("the overlapping lines cover the register and the native directory lists ea
   assert.match(workbench, /Hold a line of thought/);
 });
 
+test("each project answers the question on its own trail, even at a crossing", async () => {
+  const { readings, sequence } = await import("../app/resume/experienceMap.ts");
+  const seen = new Set();
+  for (const line of thoughts) {
+    const answers = readings[line.id];
+    assert.deepEqual(Object.keys(answers).sort(), [...line.projectIds].sort());
+    for (const id of line.projectIds) {
+      const answer = answers[id].trim();
+      assert.ok(answer, line.title + "/" + id);
+      assert.notEqual(answer, projects.find(project => project.id === id).summary[0]);
+      assert.ok(!seen.has(answer), "Repeated reading for " + line.title + "/" + id);
+      seen.add(answer);
+    }
+  }
+  const evidence = sequence(thoughts.find(line => line.id === "verification"));
+  assert.deepEqual([...new Set(evidence.map(item => item.date.slice(0,4)))], ["2021", "2022", "2024", "2025", "2026"]);
+  assert.match(readings.verification.lattice, /^A friendlier reminder can still be wrong\. .*Friday/);
+});
+
 test("skill filters round trip and refer only to recorded work and the original resources", () => {
   const labels = skillStacks.flatMap(stack => [...stack.items, ...stack.sections.flatMap(group => group.items)]);
   for (const label of labels) {

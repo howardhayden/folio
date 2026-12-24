@@ -31,7 +31,7 @@ export default function ProjectBrowser({ children }: {
           const visible = listing
             ? proof ? Boolean(match) : !line || line.projectIds.includes(project.id)
             : selected === project.id;
-          const reading = line && !listing ? readings[line.id]?.[project.id] : undefined;
+          const reading = visible && line ? readings[line.id]?.[project.id] : undefined;
           return (
             <div className={visible && !listing ? "thought-project trace-project" : "thought-project"}
               key={project.id} data-project-id={project.id} data-match={visible}>

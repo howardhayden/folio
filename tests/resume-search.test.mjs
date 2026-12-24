@@ -28,7 +28,7 @@ test("Resume Search covers every canonical content class and preserves evidence 
     experiences: 8,
     skills: 9,
     education: 5,
-    evidence: 1696,
+    evidence: 1715,
   });
   for (const indexed of resumeSearchIndex.records) {
     assert.ok(indexed.record.evidence.length > 0, indexed.record.id);
@@ -530,7 +530,7 @@ test("Resume subject ontology exposes high-value occupational paths without adja
     [["privacy"], [fog, evenward, inKeeping, chorus]],
     [["NLP", "LLM", "generative AI", "semantic transformation", "linguistic register", "API wrapper", "WebGPU"], [lattice]],
     [["CSP", "content security policy"], [lattice, security]],
-    [["WebGL"], [fog, evenward]],
+    [["WebGL"], [fog, evenward, "resume-skill-frameworks-platforms-and-delivery"]],
     [["MARC", "RIS", "BibTeX", "parser hardening", "rollback"], [inKeeping]],
     [["hostile imports"], [inKeeping, fog]],
     [["database", "databases"], [comparativeDatabases, data, miami]],
@@ -642,6 +642,12 @@ test("Resume Search tracks project evidence for languages, frameworks, runtimes,
   const chorus = "resume-project-chorus";
   const evenward = "resume-project-evenward";
 
+  for (const query of ["Rust", "WebAssembly", "Wasm", "Web Assembly", "Cargo"]) {
+    assert.deepEqual(projectIds(query), [fog, chorus], query);
+  }
+  assert.deepEqual(projectIds("wasm-bindgen"), [chorus]);
+  assert.deepEqual(projectIds("Vinext"), [chorus]);
+  assert.deepEqual(projectIds("Playwright"), [fog]);
   assert.deepEqual(projectIds("TypeScript"), [lattice, inKeeping, fog, chorus, evenward]);
   assert.deepEqual(projectIds("TypScript"), [lattice, inKeeping, fog, chorus, evenward]);
   assert.deepEqual(projectIds("React"), [inKeeping, fog, chorus, evenward]);
