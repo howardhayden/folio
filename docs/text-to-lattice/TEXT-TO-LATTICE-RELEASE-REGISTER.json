@@ -2510,9 +2510,24 @@
         "bytes": 46724,
         "sha256": "9347382b2bf095d3748d63f239aba548586fdb55f1a40d1af8fb246673f3bfe6"
       }
+    },
+    "dec24Tokenizer": {
+      "source": "556a34af4bda17bb55336112fb9c1cdad00d54af",
+      "previousSourceSetSha256": "11add02315a4bdd39004e503b4781b43cbf2d8aacd474b86bc3bc3f885e3fd75",
+      "ownerDecision": "The owner authorized deployment and limited reuse of the Safari and Brave observations to unchanged submission, privacy and result clearing. The new prompts require fresh capacity tests, a live conversion and rollback protection.",
+      "scope": "The local planner uses compact source references. The hosted analyzer avoids repeated guidance. Both build jobs require the three pinned tokenizer fixtures. The eight changed qualified sources include two prompt files, four tests, the workflow and the verifier.",
+      "evidenceLimit": "The release 729 browser observations cover the unchanged submission, privacy and clearing paths only. They do not test the new prompts. The staged Worker must pass a fresh conversion and deployment checks before publication.",
+      "comparisonBase": "556a34af4bda17bb55336112fb9c1cdad00d54af",
+      "changes": 8,
+      "additions": 0,
+      "comparison": {
+        "path": "docs/release-evidence/text-to-lattice/dec24-tokenizer-source-digests.json",
+        "bytes": 48745,
+        "sha256": "8f4ac774cc46cdde83fce13017d674fada5c5dfb2c06554339673dc4c82f29f9"
+      }
     }
   },
-  "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence carries those original results through the owner-approved December 24 portfolio source comparison. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
+  "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence for submission, privacy and result clearing comes from release 729. Tokenizer capacity and the staged service require separate checks. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
   "publicClient": {
     "status": "enabled",
     "publicationMode": "interactive-client",
@@ -2540,7 +2555,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The site owner accepts occasional refusals and possible changes in meaning for a demonstration using non-sensitive text. Withdraw the converter if consent, privacy, admission or result clearing fails. The November 23 capacity reset was a one-time operation.",
-    "qualifiedSourceSetSha256": "11add02315a4bdd39004e503b4781b43cbf2d8aacd474b86bc3bc3f885e3fd75"
+    "qualifiedSourceSetSha256": "3e1e348135c5b4a4c09aab3288b2a741fe0a34ab9a5122c6a3c95c1dbcf64629"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -2555,7 +2570,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "cc2fbf73c8bda6dd488165f0669a8e451053ba5688332660671b6a80ba572f32",
+    "qualificationDossierSha256": "ff959e077cb9c0e47d73a19be35ae5ef8b0c2d785f7522801ea7a54742821dd5",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -2629,7 +2644,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "11add02315a4bdd39004e503b4781b43cbf2d8aacd474b86bc3bc3f885e3fd75",
+      "sha256": "3e1e348135c5b4a4c09aab3288b2a741fe0a34ab9a5122c6a3c95c1dbcf64629",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application, Rust, build script and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -2637,16 +2652,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "production-evidence-dec24-portfolio",
+      "authorization": "production-lifecycle-dec24-tokenizer",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "11add02315a4bdd39004e503b4781b43cbf2d8aacd474b86bc3bc3f885e3fd75",
+      "currentSourceSetSha256": "3e1e348135c5b4a4c09aab3288b2a741fe0a34ab9a5122c6a3c95c1dbcf64629",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/dec24-portfolio-source-digests.json",
-        "bytes": 46724,
-        "sha256": "9347382b2bf095d3748d63f239aba548586fdb55f1a40d1af8fb246673f3bfe6"
+        "path": "docs/release-evidence/text-to-lattice/dec24-tokenizer-source-digests.json",
+        "bytes": 48745,
+        "sha256": "8f4ac774cc46cdde83fce13017d674fada5c5dfb2c06554339673dc4c82f29f9"
       }
     }
   },

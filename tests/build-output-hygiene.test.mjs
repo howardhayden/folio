@@ -187,6 +187,20 @@ test("Pages CI verifies the remote privacy boundary before the held build", asyn
   assert.equal(mandatoryCapacityFlags.length, 2);
   assert.equal(measuredCapacitySteps.length, 2);
   assert.equal(fullTestSteps.length, 2);
+  for (const job of ["pull-request-validation", "build"]) {
+    const block = workflow.split("\n  " + job + ":\n")[1].split(/\n  [a-z][a-z_-]*:\n/u)[0];
+    const capacity = block.split("      - name: Verify the measured Text to Lattice output budget\n")[1]
+      .split("\n      - ")[0];
+    assert.deepEqual(capacity.split("\n").map(line => line.trim()), [
+      "env:",
+      'LATTICE_REQUIRE_ACTIVE_VERIFIER_CAPACITY: "1"',
+      'LATTICE_REQUIRE_ALL_TOKENIZER_CAPACITY: "1"',
+      "run: >-",
+      "node scripts/fetch-lattice-tokenizers.mjs --active-verifier-only &&",
+      "node scripts/fetch-lattice-tokenizers.mjs &&",
+      "node --test tests/lattice-protocol-capacity.test.mjs",
+    ], job);
+  }
   for (let index = 0; index < fullTestSteps.length; index += 1) {
     assert.ok(mandatoryCapacityFlags[index] < tokenizerFetchSteps[index]);
     assert.ok(tokenizerFetchSteps[index] < measuredCapacitySteps[index]);

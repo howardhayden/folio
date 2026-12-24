@@ -908,16 +908,16 @@ function browserEvidenceIdentity(evidence) {
   });
 }
 
-// A separate owner-approved comparison covers the December 24 portfolio. The
-// original recordings and the nine-file Pages recovery retain their scope.
-const dec24Comparison = "production-evidence-dec24-portfolio";
+// The lifecycle observations apply to submission, privacy and clearing.
+// Prompt capacity and the service update require separate, current checks.
+const tokenizerComparison = "production-lifecycle-dec24-tokenizer";
 const sourceCarryCapture = Object.freeze({
   commit: "6166a3f430338331ca3f0336450e500571cbb896",
   source: "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/dec24-portfolio-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/dec24-tokenizer-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -1009,7 +1009,7 @@ function approvedSourceCarry(register) {
   const carry = register?.authority?.browserEvidenceSourceCarry;
   const record = register?.authority?.browserEvidence;
   return carry?.format === "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    && carry.authorization === dec24Comparison
+    && carry.authorization === tokenizerComparison
     && carry.capturedCommit === sourceCarryCapture.commit && record?.deployedCommit === carry.capturedCommit
     && carry.capturedSourceSetSha256 === sourceCarryCapture.source && record.qualifiedSourceSetSha256 === carry.capturedSourceSetSha256
     && carry.evidenceId === sourceCarryCapture.evidenceId && record.evidenceId === carry.evidenceId
@@ -1055,9 +1055,39 @@ function sourceFingerprint(files) {
 const portfolioWorkflow = ".github/workflows/pages.yml";
 const portfolioWorkflowSha256 = "59c13833e8a2ca5eca6a570c46c761e4f2efac483f32f46a09f051b526942c64";
 const priorPortfolioDigests = "0110827021c55f75ca7a3195d8fd6b2fb76980520c64ef8ad6023338cd9e1a82";
-const reviewedPortfolioDigests = "ac1bc41c0a123cfba24a3c4e014745c0cb9e53ff48645545f17278bae54dece1";
+const reviewedPortfolioDigests = "dd20c3b6c44aee512e09a1389984ffa8a8072da334d637b7acf6cfe837bb7fc6";
 const pathOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const fileListDigest = (entries) => digest(Buffer.from(JSON.stringify(entries)));
+
+// Keep the portfolio review closed to processing and Worker changes. Check
+// this maintenance release separately against the entire published inventory.
+// Every before-image belongs to 556a34a and every new byte is pinned below.
+const publishedDecember24Digests = "d220db2ae464a44e76c8900cdb14fb87f2a186d30f50ad96d26d01053f5a85c3";
+const capacityFiles = Object.freeze([
+  ".github/workflows/pages.yml",
+  "app/resume/lattice/promptContract.js",
+  "scripts/verify-text-to-lattice-release.mjs",
+  "tests/build-output-hygiene.test.mjs",
+  "tests/lattice-deployment-workflow.test.mjs",
+  "tests/lattice-protocol-capacity.test.mjs",
+  "tests/lattice-release-boundary.test.mjs",
+  "workers/text-to-lattice-api/huggingFaceAdapter.js",
+]);
+
+function readCapacityChanges(rows) {
+  if (!Array.isArray(rows) || rows.length !== capacityFiles.length) {
+    fail("tokenizer maintenance requires exactly the reviewed changes.");
+  }
+  return new Map(rows.map((row, i) => {
+    exactObjectFields(row, ["path", "previousSha256", "afterSha256"], "tokenizer maintenance change");
+    if (row.path !== capacityFiles[i] || typeof row.previousSha256 !== "string"
+      || typeof row.afterSha256 !== "string" || !sha256Pattern.test(row.previousSha256)
+      || !sha256Pattern.test(row.afterSha256) || row.previousSha256 === row.afterSha256) {
+      fail("invalid tokenizer maintenance path or digest.");
+    }
+    return [row.path, row];
+  }));
+}
 
 function readPortfolioComparison(files, proof) {
   if (!Array.isArray(proof.capturedPaths) || proof.capturedPaths.length !== 267
@@ -1089,12 +1119,18 @@ function readPortfolioComparison(files, proof) {
     fail("source carry requires the same sorted267 captured paths plus reviewed additions.");
   }
 
-  const previous = new Map(), current = new Map(), reviewed = [];
+  const maintenance = readCapacityChanges(proof.maintenance);
+  const previous = new Map(), published = new Map(), reviewed = [];
   for (const { path, bytes } of files) {
     const change = changes.get(path);
     const hash = digest(bytes);
-    current.set(path, hash);
-    if (change?.previousSha256 !== null) previous.set(path, change?.previousSha256 ?? hash);
+    const update = maintenance.get(path);
+    if (update && hash !== update.afterSha256) {
+      fail("maintenance requires exact approved before and after bytes and frozen approved publication bytes.");
+    }
+    const priorHash = update?.previousSha256 ?? hash;
+    published.set(path, priorHash);
+    if (change?.previousSha256 !== null) previous.set(path, change?.previousSha256 ?? priorHash);
     // The independent review pin covers this script too. Normalize only
     // that one literal to avoid self-reference. The register and proof also
     // verify the complete, unmodified bytes through sourceFingerprint.
@@ -1106,7 +1142,7 @@ function readPortfolioComparison(files, proof) {
       : hash;
     reviewed.push([path, pin]);
   }
-  return { previous, current, reviewed };
+  return { previous, published, reviewed };
 }
 
 /** Compare actual source bytes with the one owner-approved original capture.
@@ -1118,7 +1154,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
     ["format", "authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256", "proof"],
     "authority.browserEvidenceSourceCarry");
   if (carry.format !== "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    || carry.authorization !== dec24Comparison
+    || carry.authorization !== tokenizerComparison
     || carry.capturedCommit !== sourceCarryCapture.commit || record.deployedCommit !== carry.capturedCommit
     || carry.capturedSourceSetSha256 !== sourceCarryCapture.source || record.qualifiedSourceSetSha256 !== carry.capturedSourceSetSha256
     || carry.evidenceId !== sourceCarryCapture.evidenceId || record.evidenceId !== carry.evidenceId
@@ -1135,9 +1171,9 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   }
   let proof;
   try { proof = JSON.parse(proofBytes.toString("utf8")); } catch { fail("source carry appendix must be JSON."); }
-  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review"], "source carry appendix");
-  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V3") fail("expected the reviewed portfolio source comparison.");
-  const { previous, current, reviewed } = readPortfolioComparison(files, proof);
+  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance"], "source carry appendix");
+  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V4") fail("expected the reviewed tokenizer source comparison.");
+  const { previous, published, reviewed } = readPortfolioComparison(files, proof);
   if (sourceFingerprint(files) !== carry.currentSourceSetSha256) fail("source carry current source fingerprint differs.");
   if (!Array.isArray(proof.exceptions)
     || JSON.stringify(proof.exceptions.map((entry) => entry?.path)) !== JSON.stringify(Object.keys(sourceCarryExceptions))) {
@@ -1146,7 +1182,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   const originals = new Map();
   for (const entry of proof.exceptions) {
     exactObjectFields(entry, ["path", "beforeSha256", "afterSha256"], "source carry exception");
-    const actual = current.get(entry.path);
+    const actual = published.get(entry.path);
     if (!actual || entry.beforeSha256 !== sourceCarryExceptions[entry.path]
       || !sha256Pattern.test(entry.afterSha256 ?? "") || actual !== entry.afterSha256
       || entry.afterSha256 === entry.beforeSha256) fail("source carry exception must bind exact approved before and after bytes.");
@@ -1162,7 +1198,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
     originals.set(entry.path, entry.beforeSha256);
   }
   for (const change of proof.review) {
-    if (current.get(change.path) !== change.afterSha256) {
+    if (published.get(change.path) !== change.afterSha256) {
       fail("portfolio review requires frozen approved publication bytes for " + change.path);
     }
   }
@@ -1171,6 +1207,10 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   }
   if (fileListDigest(reviewed) !== reviewedPortfolioDigests) {
     fail("portfolio review requires frozen approved publication bytes across the full source inventory.");
+  }
+  if (fileListDigest([...published]) !== publishedDecember24Digests
+    || capacityFiles.some(path => !published.has(path))) {
+    fail("tokenizer maintenance does not reconstruct the complete published inventory.");
   }
   // The ordered digest list is independently derived from the immutable G06
   // checkout. Keep test passages and original file bodies out of this evidence.

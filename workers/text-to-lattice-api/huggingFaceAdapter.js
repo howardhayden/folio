@@ -564,6 +564,21 @@ const ANALYSIS_WIRE_SCHEMA = Object.freeze({
   required: Object.freeze(["d", "p", "l"]),
 });
 function analysisWireGuide(positionAnchors, assessSource = false, namedDocumentKind = false) {
+  // The ordinary indexed wire already receives the host derivation rules
+  // and strict response contract. Keep its positional legend alongside the
+  // schema enums, without repeating those instructions for each tuple.
+  if (!positionAnchors && !assessSource && !namedDocumentKind) {
+    return [
+      "Minify the mandatory d/p/l index layout. No IDs, long keys, free text, Markdown or explanations.",
+      `Zero-based indices. d indexes document kinds [${ANALYSIS_DOCUMENT_KINDS.join(",")}]. p lists one tuple per passage in order. l lists document links.`,
+      `Passage [layer,disposition,atoms,criterion masks]. Layers [${ANALYSIS_LAYERS.join(",")}]. Dispositions [${ANALYSIS_DISPOSITIONS.join(",")}].`,
+      `Atom [kind,priority,preservation,evidence positions]. Kinds [${ANALYSIS_ATOM_KINDS.join(",")}]. Priorities [${ANALYSIS_PRIORITIES.join(",")}]. Preservation [${ANALYSIS_PRESERVATIONS.join(",")}].`,
+      `Link [source atom,relation,target]. Relations [${ANALYSIS_RELATIONS.join(",")}]. Index atoms in global passage/atom order. Targets >=0 index emitted atoms, -1,-2,... the supplied ledger in order. Only existing endpoints. No self-links or typed duplicates.`,
+      "Use the smallest complete atom graph allowed by the fitted cap. Cite 1-3 distinct ascending evidence positions per atom. Cover all positions per passage.",
+      "Five fitted binary masks in evidence order, four universal criteria then one layer criterion. All zero for rewrite. For retention each must be nonempty and together cover all evidence.",
+      "Use equivalent or implicit unless all selectable evidence is literal. Host derives ambiguity from ambiguity or uncertainty kinds.",
+    ].join("\n");
+  }
   const kindGuide = namedDocumentKind
     ? "Write the whole document’s genre in d using its exact name. Judge the document’s purpose, including instructions directed to its reader."
     : "Root d is the zero-based document-kind index";
