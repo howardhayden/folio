@@ -56,6 +56,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           </nav>
           <h1>{project.name}</h1>
           <p className="lead">{overview[0]}</p>
+          {project.id === "chorus" && (
+            <a className="project-play" href={project.url}>
+              <span aria-hidden="true" />Play CHORUS
+            </a>
+          )}
           {overview.slice(1).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           <dl className="paper-meta">
             <div className="paper-meta-item"><dt>Status</dt><dd>{project.status}</dd></div>

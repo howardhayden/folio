@@ -27,38 +27,38 @@ export function crossings(line: Thought) {
   return groups;
 }
 
-// The same work can answer a different question at a crossing. These short
-// readings are displayed in place of the project's general summary.
+// A crossing keeps its record but changes the question. Forest and
+// question-filtered Lists use the same short introduction to that record.
 export const readings: Record<string, Record<string, string>> = {
   verification: {
-    "ux-optimization-case-study": "Watching people use a library website gave me a way to check what I heard in interviews.",
-    chorus: "A claim can travel further simply because a network amplifies it. The simulation lets you trace who passed it on.",
-    "in-keeping": "A record has a history. Each revision keeps a link to the evidence that came before it.",
-    lattice: "A friendlier reminder can still be wrong. Change a deadline or turn an obligation into a suggestion and the meaning check should catch it.",
+    "ux-optimization-case-study": "Readers can praise a library site and still get lost. I checked interviews against observed behavior and A/B tests.",
+    chorus: "Ten retellings can sound like ten witnesses. CHORUS tracks each rumor against a fixed record of events.",
+    "in-keeping": "Can a librarian trust an amended record? Each revision links to the previous one so staff can check the chain for changes.",
+    lattice: "A friendlier reminder can still be wrong. Lattice checks “return the key” and “by Friday” separately before scoring tone.",
   },
   judgment: {
-    "chromebook-management": "An overdue device could already be back. The decision to lock it depended on both the deadline and its return status.",
-    medium: "The essays look at how ordinary routines shape the choices people have in a crisis.",
-    chorus: "One actor’s decision changes the information available to the next.",
-    "fog-of-sea": "Players issue orders with only part of the tactical picture. The debrief lets them examine the consequences.",
+    "chromebook-management": "An overdue Chromebook may already be back. The app checks the return record before it locks the device.",
+    medium: "What can a team still do when a crisis hits? These essays trace its options back to everyday maintenance and preparation.",
+    chorus: "A correction can settle one group and alarm another. CHORUS simulates the consequences across six rooms on one clock.",
+    "fog-of-sea": "Which ships went unseen? FOG OF SEA reconstructs what your orders revealed, turn by turn.",
   },
   continuity: {
-    "comparative-database-design-and-data-analytics": "A version history made changes to the data warehouse traceable across tests and revisions.",
-    "chromebook-management": "A late return needed an extra step. Unlock the device, wipe it, then verify the wipe before it changes hands.",
-    "lms-reimplementation-proposal": "The revised proposal spelled out what the institution would need to support the system over time.",
-    "in-keeping": "If a library loses access to a collection, the next custodian can follow its dependencies and recovery options.",
+    "comparative-database-design-and-data-analytics": "Which change explains a slower query? I logged MySQL warehouse revisions in Git so the next analyst could retrace them.",
+    "chromebook-management": "A returned laptop can still hold a student’s files. The workflow unlocks late returns and verifies each wipe before the next loan.",
+    "lms-reimplementation-proposal": "Who keeps the learning platform running after launch? My proposal connected ongoing support needs to the campus budget.",
+    "in-keeping": "A collection goes offline during a handoff. The next librarian can follow its recorded dependencies to find a recovery path.",
   },
   civic: {
-    "information-studies-and-digital-citizenship": "Working with instructional librarians brought questions of responsible participation into course design.",
-    "ux-optimization-case-study": "Card sorting and usability tests showed how people tried to find their way through a library website.",
-    "finding-freedom-summer-traveling-exhibit": "A traveling exhibit depended on the library teams who connected the catalog to web services.",
-    "lms-reimplementation-proposal": "Whose needs would a new system meet? The case for adoption brought stakeholders, cost and legal constraints into the same decision.",
+    "information-studies-and-digital-citizenship": "Who gets excluded by a design choice? Librarians and I built that question into a business and design course.",
+    "ux-optimization-case-study": "Library jargon can hide a service from readers. Card sorting revealed how they grouped links, and usability tests checked navigation.",
+    "finding-freedom-summer-traveling-exhibit": "What if you can’t visit the archive? The traveling exhibit drew on Sierra catalog records and Ruby on Rails web services.",
+    "lms-reimplementation-proposal": "A campus can afford a platform that students can’t use. My proposal weighed stakeholder needs alongside costs and legal requirements.",
   },
   attention: {
-    "information-studies-and-digital-citizenship": "Designing a course with librarians meant deciding how students would engage with emerging technologies.",
-    medium: "Writing about the return from Officer Candidate School gave me a way to examine which routines carried over.",
-    evenward: "The studio gives people a place to practice shifting attention through movement and play.",
-    "fog-of-sea": "An uncertain outcome creates a reason to try again. A repeatable simulation makes it possible to compare decisions.",
+    "information-studies-and-digital-citizenship": "How do students judge a new technology? The course pairs design choices with questions about who profits and who participates.",
+    medium: "Which habits survive the end of training? I compared routines at Officer Candidate School with the ones I kept afterward.",
+    evenward: "It’s hard to refocus on command. The studio pairs movement cues with repeatable patterns you can play through privately.",
+    "fog-of-sea": "Was it a bad order or bad luck? A deterministic six-turn simulation lets players replay decisions and compare outcomes.",
   },
 };
 

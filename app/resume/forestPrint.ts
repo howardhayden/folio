@@ -26,6 +26,10 @@ export function threshold(x: number, y: number) {
 // It follows their projection as the crown turns into the light.
 export const highlights = new WeakMap<HTMLCanvasElement,HTMLCanvasElement>();
 
+// Record the same four ink codes as we draw. Reading each completed
+// canvas separately can stall the browser's compositor during the fog.
+export const stampInk = new WeakMap<HTMLCanvasElement, Uint8Array>();
+
 export function conifer(height: number, seed: number, ink: string, paper: string) {
   const rnd = randomSource(seed);
   const radius = Math.ceil(height * (.164 + rnd() * .118));
@@ -33,6 +37,7 @@ export function conifer(height: number, seed: number, ink: string, paper: string
   const width = half * 2 + 1;
   const print = sheet(width, height + 2);
   const value = new Float32Array(width * (height + 2));
+  const colors = new Uint8Array(value.length);
   const lean = (rnd() - .5) * radius * .38;
   const trunk = (y: number) => half + lean * (1-y/height) + Math.sin(y * .1 + seed) * .5;
   const needle = (x: number, y: number, tone: number) => {
@@ -86,6 +91,7 @@ export function conifer(height: number, seed: number, ink: string, paper: string
       if(!tone && !lit && offset<.58 && y>4 && y<height*skirt){
         // Shadows from successive boughs merge on the sheltered side.
         if(threshold(x,y)<.85-offset*.76) {
+          colors[y*width+x]|=1;
           print.fillStyle=ink;
           print.fillRect(x,y,1,1);
         }
@@ -97,6 +103,7 @@ export function conifer(height: number, seed: number, ink: string, paper: string
           const beside=value[y*width+x+(lit?k:-k)];
           if((lit && (above || beside)) || (!lit && k<=rim && beside && !above)){
             if(lit || threshold(x,y)<.52){
+              colors[y*width+x]|=lit?3:4;
               print.globalAlpha=lit?.86:.65;
               print.fillStyle=paper;
               print.fillRect(x,y,1,1);
@@ -115,13 +122,18 @@ export function conifer(height: number, seed: number, ink: string, paper: string
       const ribbon=(row-reach*.73+1)%1;
       const exposed=height>26 && lit && reach>.16;
       const relief=exposed ? (ribbon<.3?-.35:ribbon>.68?.21:0) : 0;
-      print.fillStyle = tone+relief > threshold(x,y) ? ink : paper;
+      const shaded=tone+relief > threshold(x,y);
+      colors[y*width+x]|=shaded?1:2;
+      print.fillStyle = shaded ? ink : paper;
       print.fillRect(x,y,1,1);
       if(gleam && lit && !value[(y-1)*width+x] && threshold(y,x)<.82){
+        colors[y*width+x]|=8;
+        if(height>=72)colors[(y+1)*width+x]|=8;
         gleam.fillRect(x,y,1,height>=72?2:1);
       }
     }
   }
+  stampInk.set(print.canvas,colors);
   if(gleam)highlights.set(print.canvas,gleam.canvas);
   return print.canvas;
 }

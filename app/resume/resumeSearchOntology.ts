@@ -25,7 +25,7 @@ export function resumeSearchEmptyMessage(query: string): string {
   }
 }
 
-export const RESUME_SEARCH_ONTOLOGY_VERSION = "hah-resume-search.v6";
+export const RESUME_SEARCH_ONTOLOGY_VERSION = "hah-resume-search.v7";
 export const RESUME_SEARCH_CLASS_ORDER = Object.freeze(["Projects", "Experiences", "Skills", "Education"] as const);
 
 type ProjectResource = Readonly<{
@@ -1291,6 +1291,8 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "software-engineering", label: "Software Engineering", aliases: Object.freeze(["Software Engineer", "Application Engineering", "Application Engineer"]), abbreviations: Object.freeze(["SWE", "SDE"]), broader: Object.freeze(["software-development"]), related: Object.freeze(["systems-architecture", "requirements"]) }),
   Object.freeze({ id: "web-development", label: "Web Development", aliases: Object.freeze(["Frontend Development", "Front-end Development", "Frontend Engineer", "Front End", "Frontend", "Web Engineering", "Web Developer", "UI Engineering"]), broader: Object.freeze(["software-development"]), related: Object.freeze(["interaction-design"]) }),
   Object.freeze({ id: "programming", label: "Programming", aliases: Object.freeze(["Coding", "Software Coding", "Code Development"]), broader: Object.freeze(["software-development"]) }),
+  Object.freeze({ id: "rust", label: "Rust", broader: Object.freeze(["programming"]) }),
+  Object.freeze({ id: "webassembly", label: "WebAssembly", aliases: Object.freeze(["Web Assembly"]), abbreviations: Object.freeze(["Wasm"]), broader: Object.freeze(["web-development"]) }),
   Object.freeze({ id: "typescript", label: "TypeScript", abbreviations: Object.freeze(["TS"]), broader: Object.freeze(["programming"]) }),
   Object.freeze({ id: "javascript", label: "JavaScript", aliases: Object.freeze(["ECMAScript"]), abbreviations: Object.freeze(["JS"]), broader: Object.freeze(["programming"]) }),
   Object.freeze({ id: "glsl", label: "GLSL", aliases: Object.freeze(["OpenGL Shading Language"]), broader: Object.freeze(["programming"]) }),
@@ -1481,7 +1483,9 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "software-development", pattern: /\bsoftware(?:application|sourcecode)?\b|\bsource code\b|\b(?:web|front-?end|application) development\b|\bapplication frameworks?\b|\b(?:react|next\.js|node\.js|typescript|javascript|python|c#|c\+\+|java|bash|glsl)\b/iu },
   { id: "software-engineering", pattern: /\bsoftware engineer(?:ing)?\b|\bapplication engineering\b/iu },
   { id: "web-development", pattern: /\bweb\b|front-?end/iu },
-  { id: "programming", pattern: /programming|coding|typescript|javascript|python|c#|c\+\+|java\b|bash|glsl/iu },
+  { id: "programming", pattern: /programming|coding|\brust\b|typescript|javascript|python|c#|c\+\+|java\b|bash|glsl/iu },
+  { id: "rust", pattern: /\brust\b/iu },
+  { id: "webassembly", pattern: /\bweb ?assembly\b|^wasm$/iu },
   { id: "typescript", pattern: /\btypescript\b|^ts$/iu },
   { id: "javascript", pattern: /\bjavascript\b|\becmascript\b|^js$/iu },
   { id: "glsl", pattern: /\bglsl\b|\bopengl shading language\b/iu },

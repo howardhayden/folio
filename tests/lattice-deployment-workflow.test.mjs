@@ -2233,6 +2233,151 @@ test("portfolio Pages requires the qualified build and live receipt and never wr
   assert.equal(runs("enforce_text_to_lattice_held_api"), true);
 });
 
+const forestBase = "fab614fc7767c7ffbc5a7e14e1769cefd65ec7ca";
+
+test("forest Pages requires the qualified enabled push, its sole parent and all 40 exact file modes", async () => {
+  const boundary = workflowJob(await readFile(workflowPath, "utf8"), "publication-boundary");
+  const step = workflowStep(boundary, "Verify the forest publication against its exact parent");
+  assert.ok(step.includes("if: steps.editorial.outputs.forest_pages == 'true'"));
+  assert.ok(step.includes("PHASE: ${{ steps.release-state.outputs.release_phase }}"));
+  assert.ok(step.includes("CLIENT: ${{ steps.release-state.outputs.public_client_status }}"));
+  assert.ok(step.includes("PUSH_HEAD: ${{ github.event.after }}"));
+  assert.ok(step.endsWith("node scripts/verify-text-to-lattice-release.mjs --source"));
+  const shell = step.split("run: |")[1].split("node --input-type")[0];
+  const head = "a".repeat(40);
+  const check = (env = {}) => execFileSync("bash", ["-c", shell], {
+    env: { PHASE: "qualified", CLIENT: "enabled", PUSH_HEAD: head, GITHUB_SHA: head, ...env },
+  });
+  check();
+  for (const env of [{ PHASE: "held" }, { PHASE: "qualification-pending" }, { CLIENT: "held" }, { PUSH_HEAD: forestBase }])
+    assert.throws(() => check(env));
+
+  const code = step.match(/import \{ execFileSync \} from "node:child_process";([\s\S]+)\n +NODE/u)?.[1];
+  assert.ok(code);
+  const verify = (raw, parents = forestBase) => runInNewContext(code, {
+    process: { env: { GITHUB_SHA: head } },
+    execFileSync(command, args) {
+      assert.equal(command, "git");
+      if (args[0] === "rev-list") {
+        assert.deepEqual([...args], ["rev-list", "--parents", "-1", "HEAD"]);
+        return head + " " + parents + "\n";
+      }
+      assert.deepEqual([...args], ["diff", "--no-renames", "--raw", "-z", forestBase, "HEAD"]);
+      return raw;
+    },
+  }, { timeout: 100 });
+  const added = [
+    "app/resume/forest.generated.js", "app/resume/forest.wasm", "app/resume/forestEngine.ts",
+    "app/resume/forestGlyphs.ts",
+    "docs/release-evidence/text-to-lattice/forest-portfolio-source-digests.json", "rust/forest/lib.rs",
+    "scripts/build-forest.mjs", "tests/forest-raster.test.mjs", "tests/forest-text.test.mjs",
+  ];
+  const modified = [
+    ".github/workflows/pages.yml", "app/components/AsciiDrawing.tsx",
+    "app/components/DisclosureMotion.tsx", "app/components/terminal-motion.css", "app/data.ts",
+    "app/globals.css", "app/projects/[slug]/page.tsx", "app/resume/ForestTimeline.tsx",
+    "app/resume/ProjectBrowser.tsx", "app/resume/experienceMap.ts", "app/resume/forest-timeline.css",
+    "app/resume/forest.ts", "app/resume/forestPrint.ts", "app/resume/forestType.ts",
+    "app/resume/projects.js", "app/resume/resumeSearchOntology.ts", "app/resume/skillEvidence.ts",
+    "app/workbench.css", "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
+    "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
+    "public/documentation/text-to-lattice/artifact-manifest.json",
+    "scripts/verify-text-to-lattice-release.mjs", "tests/lattice-deployment-workflow.test.mjs",
+    "tests/lattice-release-boundary.test.mjs", "tests/lines-of-thought.test.mjs",
+    "tests/rendered-html.test.mjs", "tests/resume-search.test.mjs", "tests/semantic-layer.test.mjs",
+    "tests/shelf-ontology-search.test.mjs",
+  ];
+  const raw = modified.map(path => ":100644 100644 abcdef0 abcdef1 M\0" + path + "\0").join("")
+    + added.map(path => ":000000 100644 0000000 abcdef2 A\0" + path + "\0").join("");
+  verify(raw);
+  for (const parents of [head, forestBase + " " + head]) assert.throws(() => verify(raw, parents), /only parent/u);
+  for (const invalid of [
+    raw.replace(modified[0], "workers/text-to-lattice-api/worker.js"),
+    raw.replace(modified[1], "app/privacy/networkCapabilities.js"),
+    raw.replace(added[0], added[1]), raw.replace(added[0], "app/resume/lattice/remoteRequest.js"),
+    raw.replace("100644 100644", "100644 120000"), raw.replace("000000 100644", "000000 100755"),
+    raw.replace("000000 100644", "100644 100644"), raw.replace(" A\0", " M\0"),
+    raw.slice(0, raw.lastIndexOf(":000000")), raw + raw, raw.slice(0, -1),
+  ]) assert.throws(() => verify(invalid), /Unexpected forest change|exactly 40/u);
+});
+
+test("the forest push checks the live service before Pages and cannot change Workers on success or failure", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const boundary = workflowJob(workflow, "publication-boundary");
+  const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
+  const { github, needs } = context;
+  github.repository = "howardhayden/folio";
+  github.event.before = forestBase;
+  github.event.head_commit.message = "Publish the forest [forest-pages-v1]";
+  const expression = boundary.match(/FOREST_PAGES: \$\{\{ (.+) \}\}/u)?.[1];
+  assert.ok(expression);
+  const selected = () => runInNewContext(expression, { github, contains: (text, marker) => text.includes(marker) }, { timeout: 100 });
+  assert.equal(selected(), true);
+  assert.ok(boundary.includes('echo "forest_pages=$FOREST_PAGES" >> "$GITHUB_OUTPUT"'));
+  assert.ok(boundary.includes("forest_pages: ${{ steps.editorial.outputs.forest_pages }}"));
+  assert.match(boundary, /documentation_only: .*steps\.editorial\.outputs\.forest_pages == 'true'/u);
+  const outputs = needs["publication-boundary"].outputs;
+  Object.assign(outputs, { documentation_only: "true", forest_pages: "true", public_client_status: "enabled" });
+  const runs = name => workflowJobGuard(workflow, name, context);
+  const noWrites = () => {
+    for (const job of ["deploy_text_to_lattice_services", "deploy_held", "restore_long_prose_incumbent",
+      "enforce_text_to_lattice_held_api", "restore_text_to_lattice_qualification_api", "expire_text_to_lattice_qualification_api"])
+      assert.equal(runs(job), false, job);
+  };
+  assert.equal(runs("deploy"), true);
+  noWrites();
+  for (const [key, bad] of [["public_client_status", "held"], ["release_phase", "held"],
+    ["release_phase", "qualification-pending"], ["documentation_only", ""], ["forest_pages", ""]]) {
+    const previous = outputs[key];
+    outputs[key] = bad;
+    assert.equal(runs("deploy"), false);
+    noWrites();
+    outputs[key] = previous;
+  }
+  for (const job of ["build", "publication-boundary"]) {
+    needs[job].result = "failure";
+    assert.equal(runs("deploy"), false);
+    noWrites();
+    needs[job].result = "success";
+  }
+  needs.deploy.result = "failure";
+  noWrites();
+  needs["publication-boundary"].result = "failure";
+  needs["publication-boundary"].outputs = { long_prose_update: "true" };
+  needs.deploy_text_to_lattice_services.outputs = { incumbent_version: "original", candidate_version: "candidate" };
+  noWrites();
+  for (const [obj, key, bad] of [[github, "ref", "refs/heads/topic"], [github, "repository", "other/folio"],
+    [github.event, "before", "other"], [github.event.head_commit, "message", "ordinary"], [github, "event_name", "workflow_dispatch"]]) {
+    const previous = obj[key];
+    obj[key] = bad;
+    assert.equal(selected(), false);
+    if (key !== "ref") assert.equal(runs("enforce_text_to_lattice_held_api"), true);
+    obj[key] = previous;
+  }
+
+  const deploy = workflowJob(workflow, "deploy");
+  const steps = [
+    "Use the reviewed documentation runtime", "Match the verified portfolio build to the qualified source",
+    "Install the pinned service-check transport", "Require current main before the documentation service check",
+    "Verify the existing service before publishing the forest", "Retain the sanitized forest service receipt",
+    "Require current main before deployment", "Deploy interactive Pages",
+  ].map(name => workflowStep(deploy, name));
+  for (const [i, step] of steps.entries()) {
+    if (i < 6) assert.ok(step.includes("needs.publication-boundary.outputs.forest_pages == 'true'"));
+    if (i) assert.ok(deploy.indexOf(step) > deploy.indexOf(steps[i - 1]));
+  }
+  const receipt = "${{ runner.temp }}/forest-pages-check/live-boundary.json";
+  for (const required of ["LATTICE_API_BASE_URL: https://hah.dev", "LATTICE_API_EVIDENCE_PATH: " + receipt,
+    'LATTICE_RETRY_MAINTENANCE_SMOKE: "false"', 'LATTICE_REQUIRE_ADMISSION_EVIDENCE: "false"',
+    "LATTICE_CANARY_REQUEST_MODE: operative", "run: node scripts/verify-text-to-lattice-api-production.mjs"])
+    assert.ok(steps[4].includes(required));
+  assert.ok(steps[5].includes("name: forest-pages-live-${{ github.run_id }}-${{ github.run_attempt }}"));
+  assert.ok(steps[5].includes("path: " + receipt) && steps[5].includes("if-no-files-found: error"));
+  assert.doesNotMatch(deploy, /continue-on-error|CLOUDFLARE_API_TOKEN|--prepare-release-smoke|wrangler/u);
+});
+
 test("the reviewed Chromebook diagram publication builds Pages without starting a service or held rollback", async () => {
   const workflow = await readFile(new URL("../.github/workflows/pages.yml", import.meta.url), "utf8");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });

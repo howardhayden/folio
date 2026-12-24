@@ -54,6 +54,7 @@ import {
 import {
   PROJECT_CONTENT_UPDATED,
   PROJECT_CONTENT_VERSION,
+  SIMULATION_CONTENT_UPDATED,
   projects,
 } from "../app/resume/projects.js";
 import { resumeDetailList } from "../app/resume/resumeDetails.js";
@@ -171,7 +172,7 @@ const expectedSkillStacks = [
     sections: [
       {
         label: "Languages",
-        items: ["TypeScript", "JavaScript", "Python", "C#", "C++", "Java", "Bash", "GLSL"],
+        items: ["Rust", "TypeScript", "JavaScript", "Python", "C#", "C++", "Java", "Bash", "GLSL"],
       },
       { label: "Design Practices", items: ["Object-Oriented Design", "SOLID Principles"] },
     ],
@@ -182,12 +183,14 @@ const expectedSkillStacks = [
     sections: [
       {
         label: "Application frameworks and runtimes",
-        items: [".NET", "React", "Next.js", "Node.js", "Three.js", "Bootstrap"],
+        items: [".NET", "React", "Next.js", "Node.js", "Vinext", "WebAssembly", "WebGL", "Three.js", "Bootstrap"],
       },
       {
         label: "Build and delivery",
         items: [
           "Vite",
+          "Cargo",
+          "wasm-bindgen",
           "Git",
           "npm",
           "GitHub Actions",
@@ -858,9 +861,9 @@ test("the not-found document contains only exclusionary crawler directives", asy
 test("project and Text to Lattice implementation provenance stays source-aligned", async () => {
   const graphById = new Map(knowledgeGraph["@graph"].map((node) => [node["@id"], node]));
   const resumeMarkdown = renderResumeMarkdown();
-  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v12");
+  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v13");
   assert.equal(projectsManifest.version, PROJECT_CONTENT_VERSION);
-  assert.equal(projectsManifest.asOf, TEXT_TO_LATTICE_CONTENT_UPDATED);
+  assert.equal(projectsManifest.asOf, SIMULATION_CONTENT_UPDATED);
   const mediumProject = projects.find(({ id }) => id === "medium");
   assert.equal(mediumProject?.resources[0]?.label, "Howie’s Medium Articles");
   assert.match(resumeMarkdown, /Howie’s Medium Articles: https:\/\/medium\.com\/@howardhayden/u);
@@ -1204,7 +1207,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
     assert.ok(namespaceTerms.some((term) => term.id === id), `${id} has a vocabulary definition`);
   }
   assert.equal(SITE_CONTENT_VERSION, resumeManifest.version);
-  assert.equal(resumeManifest.asOf, TEXT_TO_LATTICE_CONTENT_UPDATED);
+  assert.equal(resumeManifest.asOf, SIMULATION_CONTENT_UPDATED);
   assert.equal(resumeManifest.provenance.lastUpdated, resumeManifest.asOf);
 });
 
@@ -1243,8 +1246,35 @@ test("the published Firefox release result agrees with the visible project page"
   assert.ok(authoredDocument(html).includes(published.operationalAssessment.documentationPublication.browserResult));
 });
 
+test("the CHORUS play link precedes the technical detail and both simulations publish their browser skills", async () => {
+  for (const id of ["chorus", "fog-of-sea"]) {
+    const html = authoredDocument(await readFile(staticFileUrl(`projects/${id}/index.html`), "utf8"));
+    const record = projectsManifest.projects.find((project) => project.id === id);
+    for (const skill of ["Rust", "WebAssembly", "Cargo"]) {
+      assert.ok(record.technologies.items.includes(skill));
+      assert.ok(html.includes(`<li>${skill}</li>`));
+    }
+    const links = tagsWithAttribute(html, "a", "class", "project-play");
+    if (id === "chorus") {
+      assert.equal(links.length, 1);
+      assert.equal(attributeFromTag(links[0], "href"), "https://chorus.observer/");
+      assert.equal(record.externalUrl, "https://chorus.observer/");
+      const article = decodedText(html);
+      assert.match(article, /Can you correct a rumor without spreading it further\? Play CHORUS .*Rust engine compiled to WebAssembly/u);
+      assert.deepEqual(record.documentation.map(({ url }) => url), [
+        "https://chorus.observer/notebooks/",
+        "https://chorus.observer/documentation/chorus-concept-map.html",
+        "https://chorus.observer/documentation/chorus-csd-matrix.html",
+      ]);
+    } else {
+      assert.equal(links.length, 0);
+    }
+  }
+});
+
 test("Text to Lattice dates agree across published surfaces without refreshing unrelated projects", async () => {
   assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-12-14");
+  assert.equal(SIMULATION_CONTENT_UPDATED, "2026-12-23");
   assert.equal(textToLatticeContract.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   assert.equal(projects.find(({ id }) => id === "lattice")?.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   const [contractHtml, projectHtml, manifestText, resumeText, graphText, projectMarkdown, sitemap] = await Promise.all([
@@ -1265,8 +1295,8 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
   assert.ok(projectMarkdown.includes(`Last updated: ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
   const manifest = JSON.parse(manifestText);
   const resume = JSON.parse(resumeText);
-  assert.equal(manifest.asOf, TEXT_TO_LATTICE_CONTENT_UPDATED);
-  assert.equal(resume.asOf, TEXT_TO_LATTICE_CONTENT_UPDATED);
+  assert.equal(manifest.asOf, SIMULATION_CONTENT_UPDATED);
+  assert.equal(resume.asOf, SIMULATION_CONTENT_UPDATED);
   assert.equal(resume.provenance.lastUpdated, resume.asOf);
   assert.ok(manifest.asOf >= PROJECT_CONTENT_UPDATED);
   assert.ok(resume.asOf >= SITE_CONTENT_UPDATED && resume.asOf >= manifest.asOf);
@@ -1279,25 +1309,29 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
   ]) assert.equal(graph.get(id)?.dateModified, TEXT_TO_LATTICE_CONTENT_UPDATED, id);
   const sitemapDates = new Map([...sitemap.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>\s*<\/url>/gu)]
     .map((match) => [match[1], match[2]]));
-  const updatedUrls = new Set(["https://hah.dev/projects/lattice/", "https://hah.dev/projects/lattice/text-to-lattice/"]);
-  for (const url of updatedUrls) assert.equal(sitemapDates.get(url), TEXT_TO_LATTICE_CONTENT_UPDATED);
+  const updatedUrls = new Map([
+    ["https://hah.dev/projects/lattice/", TEXT_TO_LATTICE_CONTENT_UPDATED],
+    ["https://hah.dev/projects/lattice/text-to-lattice/", TEXT_TO_LATTICE_CONTENT_UPDATED],
+    ["https://hah.dev/projects/chorus/", SIMULATION_CONTENT_UPDATED],
+    ["https://hah.dev/projects/fog-of-sea/", SIMULATION_CONTENT_UPDATED],
+  ]);
+  for (const [url, date] of updatedUrls) assert.equal(sitemapDates.get(url), date);
   for (const [url, lastmod] of sitemapDates) {
     if (!updatedUrls.has(url)) assert.equal(lastmod, SITE_CONTENT_UPDATED, `${url} keeps its prior date`);
   }
   for (const source of projects) {
     const record = manifest.projects.find(({ id }) => id === source.id);
     const resumed = resume.projects.find(({ id }) => id === source.id);
-    const expectedDate = source.id === "lattice" ? TEXT_TO_LATTICE_CONTENT_UPDATED : PROJECT_CONTENT_UPDATED;
+    const override = updatedUrls.get(record.canonicalUrl);
+    const expectedDate = override ?? PROJECT_CONTENT_UPDATED;
     assert.equal(record.status.asOf, expectedDate);
     assert.equal(record.provenance.lastUpdated, expectedDate);
     assert.equal(resumed.status.asOf, expectedDate);
     assert.ok(manifest.asOf >= record.status.asOf && manifest.asOf >= record.provenance.lastUpdated);
     assert.ok(resume.asOf >= resumed.status.asOf);
-    if (source.id !== "lattice") {
-      assert.equal(source.lastUpdated, undefined, `${source.id} has no new override`);
-      assert.equal(graph.get(`${record.canonicalUrl}#work`)?.dateModified, undefined);
-      assert.equal(graph.get(`${record.canonicalUrl}#page`)?.dateModified, undefined);
-    }
+    assert.equal(source.lastUpdated, override, `${source.id} has the expected date override`);
+    assert.equal(graph.get(`${record.canonicalUrl}#work`)?.dateModified, override);
+    assert.equal(graph.get(`${record.canonicalUrl}#page`)?.dateModified, override);
   }
 });
 

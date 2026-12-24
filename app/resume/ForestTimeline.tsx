@@ -10,6 +10,8 @@ import { navigateTimeline, selectionEvent } from "./projectSelection";
 import { thoughts, type Thought } from "./thoughts";
 import { trailhead } from "./trails";
 import { growForest, prepareForest } from "./forest";
+import { forestInk } from "./forestType";
+import { forestDetail } from "./forestEngine";
 import { TimelineProjects } from "./ProjectBrowser";
 import { skillFromId } from "./skillEvidence";
 import "./forest-timeline.css";
@@ -44,6 +46,18 @@ function stopAnchor(id: string) {
   if (id === degree) return "resume-university-title";
   const project = projects.find(entry => entry.id === id);
   return project ? "project-" + project.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : id;
+}
+
+function TrailYears({ path, step }: { path: ReturnType<typeof sequence>; step: number }) {
+  const current = path[step]?.date.slice(0, 4);
+  const years = new Set(path.map(stop => stop.date.slice(0, 4)));
+  return (
+    <ol className="trail-years" aria-label="Years on this line">
+      {Array.from(years, year => (
+        <li key={year}><time dateTime={year} aria-current={year === current ? "date" : undefined}>{year}</time></li>
+      ))}
+    </ol>
+  );
 }
 
 function TimelineLines({ ready, filter, onSelect }: {
@@ -193,6 +207,7 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
 }) {
   const request = useSyncExternalStore(subscribe, locationState, () => "");
   const ready = Boolean(request);
+  const gpuEligible = ready && forestDetail() && !!forestInk();
   const [requestedMode, requestedLine, requestedStop] = request.split("/");
   const result = useFog(request);
   const [mode, lineId, selected = "", skill] = result.shown.split("/");
@@ -223,11 +238,11 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
     if (ready && surface.current && !listing) return growForest(surface.current);
   }, [ready, listing]);
 
-  function keepTitleInView() {
-    const title = field.current?.querySelector(".trace-project h3, .forest-stop[data-selected=true] h3, .timeline-university[data-match=true] h3") ??
-      field.current?.querySelector(".forest-core p");
-    if (!title || !surface.current) return;
-    const missing = title.getBoundingClientRect().bottom + 28 - innerHeight;
+  function keepReadingInView() {
+    // Keep the question's answer visible alongside the project title.
+    const reading = field.current?.querySelector(".trace-project .project-card-title + .card-text, .forest-stop[data-selected=true] h3, .timeline-university[data-match=true] h3");
+    if (!reading || !surface.current) return;
+    const missing = reading.getBoundingClientRect().bottom + 28 - innerHeight;
     if (missing <= 0) return;
     // Leave the trail on screen, even when the title spans two lines.
     const top = Math.min(missing, Math.max(0, surface.current.getBoundingClientRect().top + innerHeight * .1));
@@ -246,7 +261,7 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
       landing.current = false;
       if (scrollAfterPick.current) {
         scrollAfterPick.current = false;
-        keepTitleInView();
+        keepReadingInView();
       } else if (scrollAfterFilter.current) {
         scrollAfterFilter.current = false;
         const reading = document.getElementById("trace-readout");
@@ -287,6 +302,13 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
     <section className="container forest-timeline" aria-label="Career timeline">
       <header className="forest-heading">
         <h2 id="timeline" tabIndex={-1}>Timeline</h2>
+        {!listing && line && (
+          <div className="forest-core shelf-fog" data-icing={result.icing && result.previous.split("/")[1] !== requestedLine || undefined}>
+            <h3><span className="signal-fuzz">{line.title}</span></h3>
+            <p>{line.question}</p>
+            <TrailYears path={path} step={step} />
+          </div>
+        )}
         {ready && <div role="group" aria-label="Timeline view" className="forest-switch">
           {!listing && <TrailChooser line={mapLine} select={next => follow(next, false)} />}
           <button type="button" aria-pressed={requestedMode === "map"} aria-controls="timeline-body"
@@ -295,7 +317,7 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
             onClick={() => switchView(true)}>Lists</button>
         </div>}
       </header>
-      <div id="timeline-body" className="forest-field shelf-fog" data-icing={icing || undefined} ref={field} data-ready={ready} data-mode={listing ? "list" : "map"}>
+      <div id="timeline-body" className="forest-field shelf-fog" data-icing={icing || undefined} ref={field} data-ready={ready} data-gpu-eligible={gpuEligible || undefined} data-mode={listing ? "list" : "map"}>
         {!listing && (
           <div className="forest-space" ref={surface} role="group" aria-label="Choose a trailhead"
             data-line={mapLine?.id ?? ""} data-stop={requestedStop}
@@ -317,8 +339,10 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
               if (onTrail) reveal(buttons[next].value, true);
             }}>
             <div className="forest-map">
-              <pre className="forest-ascii" aria-hidden="true" />
-              <pre className="forest-dark" aria-hidden="true" />
+              <div className="forest-type">
+                <pre className="forest-ascii" aria-hidden="true" />
+                <pre className="forest-dark" aria-hidden="true" />
+              </div>
               {thoughts.map(item => {
                 const {x,y}=trailhead(item.id);
                 const active=mapLine===item;
@@ -330,22 +354,21 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
                     onClick={() => follow(active ? null : item)} />
                 );
               })}
-              {mapLine && sequence(mapLine).map(({id,label,date}) => (
+              {mapLine && sequence(mapLine).map(({id,label,date}, index, stops) => (
                 <button key={mapLine.id + "/" + id} type="button" className="forest-pick" value={id}
-                  aria-label={date.slice(0,4) + " " + label}
+                  aria-label={`Clearing ${index + 1} of ${stops.length}, ${date.slice(0,4)} ${label}`}
+                  title={date.slice(0,4) + " " + label}
                   aria-pressed={requestedStop===id} aria-controls="trace-readout"
-                  onClick={()=>reveal(id, true)} />
+                  onClick={()=>reveal(id, true)}>
+                  <span aria-hidden="true">{index + 1}</span>
+                </button>
               ))}
             </div>
           </div>
         )}
         {!listing && (
           <div className="forest-caption shelf-fog" data-icing={readoutIcing || undefined}>
-            {line && <>
-              <div className="forest-core">
-                <h3><span className="signal-fuzz">{line.title}</span></h3>
-                <p>{line.question}</p>
-              </div>
+            {line && (
               <nav className="trace-steps" aria-label="Follow this question by date">
                 {step < 0 ? <>
                   <button type="button" onClick={() => reveal(path[0].id, true)}>First</button>
@@ -354,11 +377,11 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
                 </> : <>
                   <time dateTime={path[step].date}>{path[step].date.slice(0,4)}</time>
                   <button type="button" disabled={step === 0} onClick={() => reveal(path[step - 1].id)}>Earlier</button>
-                  <span>{step + 1} / {path.length}</span>
+                  <span aria-live="polite">{step + 1} of {path.length}</span>
                   <button type="button" disabled={step === path.length - 1} onClick={() => reveal(path[step + 1].id)}>Later</button>
                 </>}
               </nav>
-            </>}
+            )}
           </div>
         )}
         {listing && <TimelineLines ready={ready} filter={filter}
@@ -369,7 +392,12 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
           }} />}
         <div className="forest-readout shelf-fog" id="trace-readout" data-icing={readoutIcing || undefined}
           aria-live={listing ? "off" : "polite"}>
-          {listing && filter && <p className="forest-question" role="status">{filter.question}</p>}
+          {listing && filter && (
+            <div className="forest-question">
+              <p role="status">{filter.question}</p>
+              <TrailYears path={path} step={step} />
+            </div>
+          )}
           <section className="timeline-projects" aria-label="Projects" data-match={listing || Boolean(line?.projectIds.includes(selected))}>
             <h3 className="list-heading" id="projects-title" tabIndex={-1}>
               Projects{skill && <span> / {skill}</span>}

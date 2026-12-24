@@ -60,13 +60,22 @@ export function AsciiDrawing() {
       stage.dataset.asciiGesture=motion.gesture;
       stage.dataset.asciiPlayCount=String(motion.taps);
     };
+    const fog=new MutationObserver(()=>{
+      fog.disconnect();
+      start();
+    });
     const tick=(timestamp:number)=>{
       raf=0;if(!visible||document.hidden||reduced.matches)return;
       // The cat and desk can share a compositor tile on narrow screens.
       // Hold the character clock through both legs of a desk transition.
-      if(stage.closest("[data-icing=true],[data-fog-moving]")
-        || desk?.querySelector("[data-icing=true],[data-fog-moving]")){
-        lastTime=0;raf=requestAnimationFrame(tick);return;
+      const sheet=stage.closest("[data-icing=true],[data-fog-moving]")
+        || desk?.querySelector("[data-icing=true],[data-fog-moving]");
+      if(sheet){
+        lastTime=0;
+        // Sleep until the fog changes, including interrupted transitions.
+        fog.observe(sheet,{attributes:true,attributeFilter:["data-icing","data-fog-moving"]});
+        if(desk?.contains(sheet))fog.observe(desk,{childList:true,subtree:true});
+        return;
       }
       const dt=lastTime?Math.min(80,timestamp-lastTime):0;
       lastTime=timestamp;activeTime+=dt;
@@ -80,6 +89,7 @@ export function AsciiDrawing() {
       raf=requestAnimationFrame(tick);
     };
     const start=()=>{
+      fog.disconnect();
       cancelAnimationFrame(raf);lastTime=0;raf=0;
       if(visible&&!document.hidden&&!reduced.matches)raf=requestAnimationFrame(tick);
     };
@@ -113,6 +123,7 @@ export function AsciiDrawing() {
     reduced.addEventListener("change",preferences);fine.addEventListener("change",preferences);
     preferences();
     return()=>{
+      fog.disconnect();
       observer?.disconnect();
       cancelAnimationFrame(raf);window.removeEventListener("pointermove",move);window.removeEventListener("blur",leave);
       document.removeEventListener("pointerleave",leave);document.removeEventListener("visibilitychange",start);

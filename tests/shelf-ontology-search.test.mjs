@@ -177,3 +177,22 @@ test("Shelf Search keeps the trigger readable and reveals the same borderless me
   assert.ok(dropdown.includes('margin-top: var(--branch-gap)'));
   assert.ok(motion.includes("clip-path: inset(0 0 100%)") && motion.includes("clip-path: inset(0)"));
 });
+
+test("the terminal block follows the visible text through hover, focus and linked headings", async () => {
+  const [motion, css] = await Promise.all(["components/terminal-motion.css", "globals.css"]
+    .map(name => readFile(new URL("../app/" + name, import.meta.url), "utf8")));
+  const [targets, cell] = motion.split("{", 2);
+  assert.match(cell, /background-color: var\(--cell-ink, currentColor\)/u);
+  assert.doesNotMatch(motion, /--cell-ink:\s*(?:var|#|color-mix)/u, "the block cannot substitute another color");
+  assert.match(motion, /:where\(input, textarea\) \{ caret-color: currentColor; \}/u);
+  assert.match(targets, /\.trace-project\) h3 > a::after/u, "a linked title and its block share the same hover filter");
+  assert.doesNotMatch(targets, /\.trace-project h3::after/u);
+  for (const target of [".tool-branch-line", ".shelf-manifest-line", ".timeline-manifest-line",
+    ".project-resource-line", ".skill-proof-name", ".teaching-manifest-key", ".chromebook-blueprint-action",
+    ".filter-prompt", ".university-detail", "kbd::after"]) {
+    assert.ok(targets.includes(target), target + " uses the shared blink, grain and ink");
+  }
+  for (const tone of ["red-orange", "blue-green", "storm-gray"]) {
+    assert.ok(css.includes(".teaching-manifest-entry--" + tone + " :is(.teaching-manifest-percent,.teaching-manifest-caret)"));
+  }
+});

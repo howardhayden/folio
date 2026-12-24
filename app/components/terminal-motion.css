@@ -1,16 +1,25 @@
 /* Set the cursor against the type. Headings use the cap height and
-   baseline of Jost, while terminal rows occupy a single fixed pitch. */
+   baseline of Jost, while terminal rows occupy a single fixed pitch.
+   Attach the block to the ink itself. A link filters its descendants
+   on hover, so a sibling block would miss that color change. */
 .terminal-caret, .teaching-manifest-fill .teaching-manifest-caret,
 :where(.dropdown-menu :is([data-preview] > input, input:focus)[data-block]) + .filter-prompt::after,
 :is(.thought-rail, .bench-lines) :is(a, button):is([aria-current],[aria-pressed=true],:hover,:focus-visible)::after,
 :where(.trail-chooser .dropdown-menu) :where([data-preview] > button, button:focus-visible, button[aria-current])::after,
-:where(.tool-branch-line, .shelf-manifest-line, .timeline-manifest:not(.chromebook-blueprint-lanes) .timeline-manifest-line):where(:hover,:focus-within) > span:last-child::after,
+:where(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line:not(.chromebook-blueprint-action)):where(:hover,:focus-within) > span:last-child::after,
+:where(.chromebook-blueprint-action:is(:hover,:focus-within)) .teaching-manifest-percent::after,
+:where(.project-resource-line:is(:hover,:focus-within)) > .project-resource-label::after,
+:where(.trail-crossings) button:is(:hover,:focus-visible)::after,
+:where(.desk-tree:not(.bench-lines)) a:not(.writing-sample):is(:hover,:focus-visible)::after,
+.writing-sample:is(:hover,:focus-visible) > :last-child::after,
 :where(.tool-branch-line:is(:hover,:focus-within)) .skill-proof-name::after,
 :where(.teaching-manifest-entry:is(:hover,:focus-within)) .teaching-manifest-key::after,
-:where(#resume-modal-undergrad) p:has(kbd):where(:hover,:focus-within)::after,
+:where(#resume-modal-undergrad p:is(:hover,:focus-within)) kbd::after,
 p:hover > .university-detail::after,
-[data-mode=map] .forest-stop[data-selected=true] .timeline-entry h3::after,
-.trace-project h3::after {
+:where([data-mode=map] .forest-stop[data-selected=true], .trace-project) h3 > a::after,
+:where([data-mode=map] .forest-stop[data-selected=true]) h3:not(:has(> a))::after,
+:where(.project-card-title, .forest-output h3) > a:is(:hover,:focus-visible)::after,
+.forest-output h3:not(:has(> a)):hover::after {
   content: "";
   display: inline-block;
   width: .42em;
@@ -40,20 +49,25 @@ p:hover > .university-detail::after,
   }
   @media print { display: none; }
 }
-/* Ease the weight of the large solid area beside the name. */
-.terminal-caret {
-  --cell-ink: color-mix(in srgb, currentColor 87%, var(--paper));
-}
+/* The progress block shares the percentage's tone. A hairline separates
+   the two dark colors where the gradient meets the block. */
 .teaching-manifest-fill .teaching-manifest-caret {
-  --cell-ink: var(--teaching-caret-fill);
   width: min(6px, 100%);
   height: auto;
   margin: 0;
   inset: 0 0 0 auto;
+  box-shadow: -1px 0 var(--paper);
 }
-/* This bar ends on the light side of its scale. Reverse the ink. */
-.teaching-manifest-entry--storm-gray .teaching-manifest-caret {
-  --cell-ink: #454b52;
+:is(.project-card-title, .forest-output h3):not(:has(> a))::after,
+:is(.project-card-title, .forest-output h3) > a::after {
+  margin-inline-end: calc(-.14em - .6cap);
+}
+/* Move the active card's cursor from its title to the branch under review. */
+:is(.trace-project,.forest-output):has(:is(.project-resource-line,.timeline-manifest-line):is(:hover,:focus-within))
+  h3:not(:has(> a))::after,
+:is(.trace-project,.forest-output):has(:is(.project-resource-line,.timeline-manifest-line):is(:hover,:focus-within))
+  h3 > a:not(:focus-visible)::after {
+  visibility: hidden;
 }
 /* A single block follows the active row. Reserve no extra advance when
    a pointer or keyboard moves it away from the committed selection. */
@@ -70,6 +84,9 @@ p:hover > .university-detail::after,
 :is(.thought-rail, .bench-lines) :is(a, button):is([aria-current],[aria-pressed=true],:hover,:focus-visible)::after,
 :where(.trail-chooser .dropdown-menu) :where([data-preview] > button, button:focus-visible, button[aria-current])::after,
 :is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child::after,
+.desk-tree:not(.bench-lines) a::after, .writing-sample > :last-child::after,
+.trail-crossings button::after, .project-resource-label::after,
+.chromebook-blueprint-action .teaching-manifest-percent::after,
 .skill-proof-name::after, .teaching-manifest-key::after, .filter-prompt::after {
   width: 1ch;
   /* Base the height on the rendered pitch as well. Touch inputs use
@@ -80,11 +97,19 @@ p:hover > .university-detail::after,
 /* Keep the cell with the final printed character, even when a long value
    wraps right to the edge. Its width comes from the card's existing gutter. */
 :is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child::after,
+.desk-tree:not(.bench-lines) a::after, .writing-sample > :last-child::after,
+.trail-crossings button::after, .project-resource-label::after,
+.chromebook-blueprint-action .teaching-manifest-percent::after,
 .skill-proof-name::after, .teaching-manifest-key::after {
   margin-inline: .5ch -1.5ch;
 }
 .skill-stack-details:has(:focus-visible) .tool-branch-line:not(:focus-within)
-  :is(.skill-proof-name, span.tool-branch-label)::after { visibility:hidden; }
+  :is(.skill-proof-name, span.tool-branch-label)::after,
+.project-resources:has(:focus-visible) .project-resource-line:not(:focus-within) .project-resource-label::after,
+.desk-tree:has(:focus-visible) a:hover:not(:focus-visible)::after,
+.desk-tree:has(:focus-visible) .writing-sample:hover:not(:focus-visible) > :last-child::after {
+  visibility: hidden;
+}
 /* Keep the course and skill names aligned. The shared tool tree uses an
    extra trailing space, which the course chart supplies with its grid gap. */
 .skill-stack-details .skill-stack-group h4 {
@@ -106,11 +131,14 @@ p:hover > .university-detail::after,
 /* Let the course name wrap before its cursor reaches the percentage. */
 .teaching-manifest-line .teaching-manifest-key { padding-right: .7ch; overflow-wrap: anywhere; }
 .teaching-manifest .sr-only { display: block; }
-/* The degree's keycaps keep their reversed text. Render the cursor on
-   the paper immediately after the key, without shifting the centered row. */
-#resume-modal-undergrad p:has(kbd)::after, .university-detail::after {
-  --cell-ink: var(--mark);
-  font: .875em/1 var(--mono);
+/* Keep the reversed cursor on the keycap. Extend the background into
+   the gutter without shifting the centered line or its baseline. */
+#resume-modal-undergrad p:is(:hover,:focus-within) kbd {
+  padding-inline-end: calc(.4em + 1.5ch);
+  margin-inline-end: -1.5ch;
+}
+.university-detail::after { font: .875em/1 var(--mono); }
+#resume-modal-undergrad kbd::after, .university-detail::after {
   width: 1ch;
   height: .9em;
   margin-inline: .5ch -1.5ch;
@@ -126,7 +154,7 @@ p:hover > .university-detail::after,
     }
   }
 }
-:where(input, textarea) { caret-color: var(--mark); }
+:where(input, textarea) { caret-color: currentColor; }
 /* A discrete ink value keeps the blink binary. Animating opacity directly
    promotes the cursor to a separate layer and can hide its entire card in
    WebKit when the card grows in the second or third column. */
@@ -154,12 +182,12 @@ p:hover > .university-detail::after,
   /* Card prefixes already include vertical strokes. Trace them only while
      reading a branch. Each additional nesting level indents three cells. */
   :is(.tool-branch-node, .shelf-manifest-entry, .teaching-manifest-entry,
-    :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry) {
+    .timeline-manifest-entry) {
     --branch-pad: 0px;
     --stem: transparent;
   }
   :is(.tool-manifest .tool-branch-node, .shelf-manifest-entry,
-    :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry) {
+    .timeline-manifest-entry) {
     font: clamp(.7rem, 1.7vw, .86rem)/1.4 var(--mono);
     --branch-gap: .55rem;
     --joint: .7em;
@@ -178,12 +206,12 @@ p:hover > .university-detail::after,
     --branch-indent: 3ch;
   }
   :is(.desk-tree > li, .thought-lines > li, .dropdown-menu .form-group, .tool-branch-node, .shelf-manifest-entry,
-    .teaching-manifest-entry, :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry,
+    .teaching-manifest-entry, .timeline-manifest-entry,
     .timeline-manifest-details li) {
     position: relative;
   }
   :is(.desk-tree > li, .thought-lines > li, .dropdown-menu .form-group, .tool-branch-node, .shelf-manifest-entry,
-    .teaching-manifest-entry, :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry,
+    .teaching-manifest-entry, .timeline-manifest-entry,
     .timeline-manifest-details li):not(:last-child)::after {
     content: "";
     position: absolute;
@@ -212,7 +240,7 @@ p:hover > .university-detail::after,
   .dropdown-menu:not(:has([data-preview])) .form-group:has(~ .form-group:focus-within)::after,
   .dropdown-menu:not(:has([data-preview],:focus)) .form-group:has(~ .form-group [aria-current])::after,
   :is(.tool-branch-node, .shelf-manifest-entry, .teaching-manifest-entry,
-    :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry,
+    .timeline-manifest-entry,
     .timeline-manifest-details li):has(~ :is(:hover,:focus-within))::after,
   :is(.desk-tree, .thought-lines) > li:has(~ li :is(a,button):is(:hover, :focus-visible))::after,
   :is(.desk-tree, .thought-lines):not(:has(:is(a,button):is(:hover, :focus-visible))) > li:has(~ li :is([aria-current],[aria-pressed=true]))::after {
@@ -221,9 +249,10 @@ p:hover > .university-detail::after,
   }
   /* A label and its value share a branch. A nested row also lights its
      parent joint, even over the whitespace beside a link. */
-  :is(.tool-branch-node, .shelf-manifest-entry, :where(.timeline-manifest:not(.chromebook-blueprint-lanes)) .timeline-manifest-entry):is(:hover,:focus-within)
+  :is(.tool-branch-node, .shelf-manifest-entry, .timeline-manifest-entry):is(:hover,:focus-within)
     > :is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child,
   .timeline-manifest-details .timeline-manifest-line:is(:hover,:focus-within) > span:last-child,
+  .project-resource-node:is(:hover,:focus-within) > .project-resource-line > .project-resource-label,
   .teaching-manifest-entry:is(:hover,:focus-within) .teaching-manifest-key,
   p:hover > .university-detail,
   .tool-manifest .tool-branch-note-line:is(:hover,:focus-within) > .tool-branch-label {
@@ -259,7 +288,7 @@ p:hover > .university-detail::after,
     transition: color .16s, text-shadow .16s;
   }
   :is(.tool-branch-line, .shelf-manifest-line, .timeline-manifest-line) > span:last-child,
-  .teaching-manifest-key {
+  .project-resource-group-label, .teaching-manifest-key {
     transition: color .16s;
   }
   :is(.desk-tree,.thought-lines,.dropdown-menu,.dropdown-menu form,.teaching-manifest-list,.paper-meta,

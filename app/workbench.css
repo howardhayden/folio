@@ -101,7 +101,7 @@
 .home-desk :is(a,button):hover:not(.bench-lines a), .home-end a:hover { color: var(--mark); text-decoration: underline; text-underline-offset: .25em; }
 .home-qa .desk-pair { row-gap: 0; }
 .home-qa summary { padding-block: .6rem; cursor: pointer; }
-.home-qa summary::marker { font-size: .75rem; color: var(--mark); }
+.home-qa summary::marker { font-size: .75rem; color: currentColor; }
 .home-qa .pulse-effect { text-align: left !important; }
 @media (prefers-reduced-motion: reduce) {
   .home-qa .pulse-effect { animation: none; color: #950F22; }
@@ -122,6 +122,34 @@
 .semantic-page:not([data-page-view=projects]) { max-width: min(100%,48rem); }
 .semantic-page h2:not(.card-title) { margin: 2.5rem 0 1.2rem; font: 1.4rem/1.3 var(--mono); }
 .semantic-page h3 { font-size: 1.25rem; margin-top: 1.45rem; }
+.semantic-page .project-play {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  gap: .75rem;
+  margin: .25rem 0 1.5rem;
+  padding: .75rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: .1875rem;
+  background: var(--mark);
+  color: var(--paper);
+  font: 600 1rem/1.4 var(--mono);
+  text-decoration: none;
+}
+.project-play > span {
+  border-block: .38em solid transparent;
+  border-left: .6em solid currentColor;
+}
+.project-play:is(:hover, :focus-visible) {
+  background: var(--ink);
+  filter: none;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.project-play:focus-visible { outline: 2px solid var(--mark); outline-offset: .25rem; }
+@media print {
+  .semantic-page .project-play { display: none; }
+}
 .semantic-page .paper-meta-item {
   display: grid;
   grid-template-columns: 13rem minmax(0,1fr);
