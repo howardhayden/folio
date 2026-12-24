@@ -1,9 +1,51 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { conifer, highlights, stampInk } from "../app/resume/forestPrint.ts";
+import { forestProfile, nativeCadence, typeset } from "../app/resume/forestType.ts";
 
-test("forest ink accepts measured device scales and returns native for other profiles", async () => {
-  const {forestProfile}=await import("../app/resume/forestType.ts");
+test("native forest waits for sustained late refreshes and discards interrupted samples", () => {
+  const cadence=nativeCadence();
+  let now=0;
+  const sample=ms=>cadence.slow(now+=ms);
+  assert.equal(sample(0),false);
+  for(const gap of [16,17,16,17,34,112,33,34,40,33])assert.equal(sample(gap),false);
+  for(let i=0;i<9;i++)assert.equal(sample(75),false);
+  cadence.reset();
+  assert.equal(sample(60000),false);
+  for(const gap of [16,75,16,75,75,75,75,75,75])assert.equal(sample(gap),false);
+  assert.equal(sample(75),true);
+  for(let i=0;i<30;i++)assert.equal(sample(1000/30),false);
+});
+
+test("classic density retains the whole map and both native text layers", t => {
+  const previous=globalThis.document;
+  t.after(()=>{
+    if(previous===undefined)delete globalThis.document;
+    else globalThis.document=previous;
+  });
+  globalThis.document={createTextNode:data=>({data})};
+  const width=1410, height=783;
+  const dense=typeset(width,height,true);
+  const classic=typeset(width,height,false);
+  assert.equal(dense.detail,true);
+  assert.equal(classic.detail,false);
+  assert.ok(classic.cols*classic.rows < dense.cols*dense.rows*.26);
+  const plates=[0,1].map(()=>({style:{},offsetWidth:width,replaceChildren(...nodes){this.nodes=nodes;}}));
+  const map={querySelector:selector=>plates[selector===".forest-ascii" ? 0 : 1]};
+  for(const grid of [dense,classic,dense]){
+    grid.attach(map);
+    const cells=grid.rows*grid.cols;
+    grid.commit(new Uint8Array(cells*2).fill(65,0,cells).fill(66,cells));
+    for(const [i,plate] of plates.entries()){
+      const rows=plate.nodes.map(node=>node.data).join("").split("\n");
+      assert.equal(rows.length,grid.rows);
+      assert.ok(rows.every(row=>row===(i?"B":"A").repeat(grid.cols)));
+      assert.equal(plate.style.lineHeight,grid.detail?"2px":"4px");
+    }
+  }
+});
+
+test("forest ink accepts measured device scales and returns native for other profiles", () => {
   for(const d of [1,2]) {
     assert.equal(forestProfile(d,false,false,1),"srgb");
     assert.equal(forestProfile(d,false,false,1.25),undefined);
@@ -50,8 +92,7 @@ test("the packed tree ink includes every canvas stroke and highlight, even where
   for(const value of [0,1,2,3,4,9,10]) assert.ok(seen.has(value), "Missing ink " + value);
 });
 
-test("whole-row text batches retain the selectable grid, native line endings and unchanged nodes", async t => {
-  const { typeset } = await import("../app/resume/forestType.ts");
+test("whole-row text batches retain the selectable grid, native line endings and unchanged nodes", t => {
   const previous = globalThis.document;
   t.after(() => {
     if(previous === undefined) delete globalThis.document;
@@ -99,8 +140,7 @@ test("whole-row text batches retain the selectable grid, native line endings and
   }
 });
 
-test("the prepared GPU opening matches both selectable inks before the first paint", async t => {
-  const { typeset } = await import("../app/resume/forestType.ts");
+test("the prepared GPU opening matches both selectable inks before the first paint", t => {
   const previous = globalThis.document;
   t.after(() => {
     if(previous === undefined) delete globalThis.document;

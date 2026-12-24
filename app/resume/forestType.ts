@@ -37,6 +37,29 @@ export function forestInk() {
     matchMedia("(color-gamut:rec2020)").matches,window.visualViewport?.scale ?? 1);
 }
 
+// Sample display callbacks, including the refreshes between wind updates.
+// One expensive layout or a return from a hidden tab cannot force a regrid.
+export function nativeCadence() {
+  let previous: number | undefined;
+  let samples = 0, missed = 0;
+  function reset() {
+    previous = undefined;
+    samples = missed = 0;
+  }
+  function slow(now: number) {
+    const last = previous;
+    previous = now;
+    if (last === undefined) return false;
+    // Allow jitter around 30 Hz. Require eight late callbacks out of ten.
+    if (now - last > 40) missed++;
+    if (++samples < 10) return false;
+    const sustained = missed >= 8;
+    samples = missed = 0;
+    return sustained;
+  }
+  return { reset, slow };
+}
+
 export function typeset(w:number,h:number,detail=false) {
   const step=detail?2:w<780?3:w<1490?4:5;
   const size=step*1.115;
@@ -151,5 +174,5 @@ export function typeset(w:number,h:number,detail=false) {
       publish(r);
     }
   }
-  return {attach,print,proof,commit,w,h,cols,rows,grain:dither,last};
+  return {attach,print,proof,commit,w,h,cols,rows,detail,grain:dither,last};
 }

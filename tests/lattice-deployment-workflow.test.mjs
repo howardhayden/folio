@@ -2455,10 +2455,13 @@ test("December 24 Pages requires one published parent and an exact regular-file 
 
 const navigationBase = "ea45fc47128f9bff399781b386b58dbccba76524";
 
+const cadenceBase = "b439840ea92df22fdcdd7cbb9d1a25d7be5965f0";
+
 for (const [gate, base, marker] of [
   ["portfolio_dec24", dec24Base, "[portfolio-pages-dec24]"],
-  ["portfolio_navigation", navigationBase, "[portfolio-navigation-dec24]"],
-]) test(`${gate} requires its own gate and the existing service receipt without Worker writes`, async () => {
+  ["portfolio_patch", navigationBase, "[portfolio-navigation-dec24]"],
+  ["portfolio_patch", cadenceBase, "[portfolio-cadence-dec24]"],
+]) test(`${marker} requires its own gate and the existing service receipt without Worker writes`, async () => {
   const workflow = await readFile(workflowPath, "utf8");
   const boundary = workflowJob(workflow, "publication-boundary");
   const context = workflowGuardContext({ event: "push", phase: "qualified", results: { build: "success" } });
@@ -2471,7 +2474,7 @@ for (const [gate, base, marker] of [
     return runInNewContext(expression, { github, contains: (text, marker) => text.includes(marker) }, { timeout: 100 });
   };
   const selector = gate.toUpperCase();
-  for (const key of ["PORTFOLIO_DEC24", "PORTFOLIO_NAVIGATION", "TOKENIZER_UPDATE"])
+  for (const key of ["PORTFOLIO_DEC24", "PORTFOLIO_PATCH", "TOKENIZER_UPDATE"])
     assert.equal(selected(key), key === selector);
   assert.equal(selected("FOREST_PAGES"), false);
   assert.equal(selected("PORTFOLIO_DEC23"), false);
@@ -2480,6 +2483,11 @@ for (const [gate, base, marker] of [
   assert.ok(boundary.split("documentation_only: ")[1].split("\n")[0].includes("steps.editorial.outputs." + gate + " == 'true'"));
   const outputs = needs["publication-boundary"].outputs;
   Object.assign(outputs, { documentation_only: "true", [gate]: "true", public_client_status: "enabled" });
+  const patch = gate === "portfolio_patch";
+  if (patch) {
+    assert.ok(boundary.includes("patch_verified: ${{ steps.patch-guard.outcome }}"));
+    outputs.patch_verified = "success";
+  }
   const runs = name => workflowJobGuard(workflow, name, context);
   const noWrites = () => {
     for (const job of ["deploy_text_to_lattice_services", "deploy_held", "restore_long_prose_incumbent",
@@ -2489,7 +2497,8 @@ for (const [gate, base, marker] of [
   assert.equal(runs("deploy"), true);
   noWrites();
   for (const [key, bad] of [["public_client_status", "held"], ["release_phase", "held"],
-    ["release_phase", "qualification-pending"], ["documentation_only", ""], [gate, ""]]) {
+    ["release_phase", "qualification-pending"], ["documentation_only", ""], [gate, ""],
+    ...(patch ? [["patch_verified", "skipped"], ["patch_verified", "failure"]] : [])]) {
     const previous = outputs[key];
     outputs[key] = bad;
     assert.equal(runs("deploy"), false);
@@ -2509,7 +2518,8 @@ for (const [gate, base, marker] of [
   needs.deploy_text_to_lattice_services.outputs = { incumbent_version: "original", candidate_version: "candidate" };
   noWrites();
   for (const [obj, key, bad] of [[github, "ref", "refs/heads/topic"], [github, "repository", "other/folio"],
-    [github.event, "before", forestBase], [github.event.head_commit, "message", "[forest-pages-v1]"], [github, "event_name", "workflow_dispatch"]]) {
+    [github.event, "before", forestBase], [github.event, "before", base === cadenceBase ? navigationBase : cadenceBase],
+    [github.event.head_commit, "message", "[forest-pages-v1]"], [github, "event_name", "workflow_dispatch"]]) {
     const previous = obj[key];
     obj[key] = bad;
     assert.equal(selected(selector), false);
@@ -2546,16 +2556,20 @@ const tokenizerBase = "556a34af4bda17bb55336112fb9c1cdad00d54af";
 for (const [kind, base, name] of [
   ["tokenizer", tokenizerBase, "tokenizer maintenance"],
   ["navigation", navigationBase, "navigation"],
+  ["cadence", cadenceBase, "cadence"],
 ]) test(`${name} requires the exact qualified parent and only the reviewed regular files`, async () => {
   const boundary = workflowJob(await readFile(workflowPath, "utf8"), "publication-boundary");
-  const step = workflowStep(boundary, `Verify the ${name} release against its published parent`);
+  const step = workflowStep(boundary, kind === "tokenizer"
+    ? "Verify the tokenizer maintenance release against its published parent"
+    : "Verify the portfolio patch against its published parent");
   assert.ok(boundary.includes("fetch-depth: 2"));
   if (kind === "tokenizer") {
     assert.ok(boundary.includes("tokenizer_verified: ${{ steps.tokenizer-guard.outcome }}"));
     assert.ok(step.includes("id: tokenizer-guard\n        if: steps.editorial.outputs.tokenizer_update == 'true'"));
     assert.ok(step.includes("MAINTENANCE: ${{ steps.editorial.outputs.long_prose_update }}"));
   } else {
-    assert.ok(step.includes("if: steps.editorial.outputs.portfolio_navigation == 'true'"));
+    assert.ok(step.includes("id: patch-guard\n        if: steps.editorial.outputs.portfolio_patch == 'true'"));
+    assert.ok(step.includes("PUSH_BASE: ${{ github.event.before }}"));
   }
   assert.ok(step.includes("PHASE: ${{ steps.release-state.outputs.release_phase }}"));
   assert.ok(step.includes("CLIENT: ${{ steps.release-state.outputs.public_client_status }}"));
@@ -2571,8 +2585,8 @@ for (const [kind, base, name] of [
     { CLIENT: "held" }, { PUSH_HEAD: base }]) assert.throws(() => check(env));
 
   const code = step.match(/import \{ execFileSync \} from "node:child_process";([\s\S]+)\n +NODE/u)[1];
-  const verify = (raw, parents = base) => runInNewContext(code, {
-    process: { env: { GITHUB_SHA: head } },
+  const verify = (raw, parents = base, before = base) => runInNewContext(code, {
+    process: { env: { GITHUB_SHA: head, PUSH_BASE: before } },
     execFileSync(command, args) {
       assert.equal(command, "git");
       if (args[0] === "rev-list") {
@@ -2588,9 +2602,11 @@ for (const [kind, base, name] of [
     ...(kind === "tokenizer" ? [
       "app/resume/lattice/promptContract.js", "workers/text-to-lattice-api/huggingFaceAdapter.js",
       "tests/build-output-hygiene.test.mjs", "tests/lattice-protocol-capacity.test.mjs",
-    ] : [
+    ] : kind === "navigation" ? [
       "app/components/PortfolioShell.tsx", "app/components/Workbench.tsx",
       "app/resume/ResumeSearch.tsx", "tests/resume-search.test.mjs",
+    ] : [
+      "app/resume/forest.ts", "app/resume/forestEngine.ts", "app/resume/forestType.ts", "tests/forest-text.test.mjs",
     ]),
     "tests/lattice-deployment-workflow.test.mjs",
     "tests/lattice-release-boundary.test.mjs", "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
@@ -2603,6 +2619,10 @@ for (const [kind, base, name] of [
   const raw = modified.map(path => ":100644 100644 abcdef0 abcdef1 M\0" + path + "\0").join("")
     + ":000000 100644 0000000 abcdef2 A\0" + proof + "\0";
   verify(raw);
+  if (kind !== "tokenizer") {
+    assert.throws(() => verify(raw, dec24Base, dec24Base), /only parent/u);
+    assert.throws(() => verify(raw, base, base === cadenceBase ? navigationBase : cadenceBase), /only parent/u);
+  }
   for (const parents of ["", dec24Base, base + " " + head]) assert.throws(() => verify(raw, parents), /only parent/u);
   for (const invalid of [
     raw.replace(modified[1], "app/resume/lattice/outputProtection.js"),
