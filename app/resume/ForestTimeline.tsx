@@ -209,7 +209,8 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
   const ready = Boolean(request);
   const gpuEligible = ready && forestDetail() && !!forestInk();
   const [requestedMode, requestedLine, requestedStop] = request.split("/");
-  const result = useFog(request);
+  const field = useRef<HTMLDivElement>(null);
+  const result = useFog(request, false, false, { sheet: field });
   const [mode, lineId, selected = "", skill] = result.shown.split("/");
   const listing = !ready || mode === "list";
   // A view change frosts the entire field. Following a path only changes
@@ -220,7 +221,6 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
   const path = line ? sequence(line) : [];
   const step = path.findIndex(node => node.id === selected);
   const mapLine = icing ? line : thoughts.find(item => item.id === requestedLine);
-  const field = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const landing = useRef(true);
   const scrollAfterPick = useRef(false);

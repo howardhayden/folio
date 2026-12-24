@@ -7,6 +7,7 @@ import { skillStacks, timeline } from "../app/data.ts";
 import { normalizeSearchText, searchOntology } from "../app/search/ontologySearch.ts";
 import { projects } from "../app/resume/projects.js";
 import { resumeDetailList } from "../app/resume/resumeDetails.js";
+import { searchResume } from "../app/resume/thoughtSearch.ts";
 import {
   RESUME_SEARCH_CLASS_ORDER,
   resumeSearchAttachmentCoverageContract,
@@ -28,7 +29,7 @@ test("Resume Search covers every canonical content class and preserves evidence 
     experiences: 8,
     skills: 9,
     education: 5,
-    evidence: 1715,
+    evidence: 1723,
   });
   for (const indexed of resumeSearchIndex.records) {
     assert.ok(indexed.record.evidence.length > 0, indexed.record.id);
@@ -663,6 +664,44 @@ test("Resume Search tracks project evidence for languages, frameworks, runtimes,
     inKeeping, fog, chorus, evenward, "resume-skill-frameworks-platforms-and-delivery",
   ]);
   assert.equal(projectIds("TypeScript").includes("resume-project-medium"), false);
+});
+
+test("Resume Search finds playable games by title, domain, technology and the decisions players make", () => {
+  const paths = query => searchResume(query).hits.map(({ record }) => record.href);
+  const fog = "/projects/fog-of-sea/";
+  const chorus = "/projects/chorus/";
+
+  for (const query of [
+    "play", "play games", "browser games", "video game", "Rust games", "Web Assembly game",
+    "Rust Wasm", "Rust and Web Assembly", "Rust/Wasm", "Rust/WebAssembly", "Rust+Wasm",
+    "Which projects use Rust and Wasm?", "Where did you use Rust and Web Assembly?",
+  ]) {
+    assert.deepEqual(paths(query), [fog, chorus], query);
+  }
+  for (const [path, queries] of [
+    [fog, [
+      "FOG OF SEA", "Play FOG OF SEA", "Where can I play FOG OF SEA?", "fog-of-sea", "fogofsea", "fogofsea.app", "https://fogofsea.app/",
+      "FOG OF SEA Web Assembly", "Rust Wasm fogofsea.app", "Wasm SIMD", "SIMD128", "Web Assembly SIMD",
+      "six turns", "one turn undo", "shared match scoring", "fleet formations", "tactical plot", "ocean waves",
+    ]],
+    [chorus, [
+      "CHORUS", "Play CHORUS", "Where can I play CHORUS?", "chorus.observer", "chorus.observer/", "https://chorus.observer/",
+      "Rust Web Assembly CHORUS", "Wasm Bindgen CHORUS", "six rooms", "shared clock",
+      "rumour", "rumors", "social trust", "Rust replay",
+    ]],
+  ]) {
+    for (const query of queries) assert.deepEqual(paths(query), [path], query);
+  }
+
+  // The Lattice relationship is searchable, but only its playable examples
+  // answer this compound query. A mention of play in a thesis is insufficient.
+  assert.deepEqual(paths("play Lattice"), [fog, chorus]);
+  for (const query of [
+    "play Evenward", "CHORUS SIMD", "CHORUS Playwright", "CHORUS WebGL", "CHORUS shared match",
+    "FOG OF SEA wasm-bindgen", "FOG OF SEA Vinext", "FOG OF SEA rumor",
+  ]) {
+    assert.deepEqual(paths(query), [], query);
+  }
 });
 
 test("historical project records preserve supplied dates, collaborators, qualifications, and technical metadata", () => {

@@ -181,12 +181,21 @@ impl Scene {
                 *pose,
             );
         }
+        self.typeset(0, self.rows);
+    }
+
+    fn typeset(&mut self, first: usize, end: usize) {
         // The original halftone uses red only. Keep the exact number of
         // source samples per cell, including the fractional far edge.
         let w = self.width;
         let cols = self.cols;
         let fine = w <= cols * 2 && self.height <= self.rows * 2;
-        for (r, ys) in self.y.windows(2).enumerate() {
+        // Local contrast needs one neighboring row on each side. Include
+        // these samples even if a new opening is split across callbacks.
+        let above = first.saturating_sub(1);
+        let below = (end + 1).min(self.rows);
+        for (i, ys) in self.y[above..=below].windows(2).enumerate() {
+            let r = above + i;
             let dst = &mut self.tone[r * cols..][..cols];
             if fine {
                 // High detail cells are either one or two pixels on each
@@ -219,7 +228,7 @@ impl Scene {
             }
         }
         let (body, shadow) = self.output.split_at_mut(self.rows * cols);
-        for r in 0..self.rows {
+        for r in first..end {
             let start = r * cols;
             let up = r.saturating_sub(1) * cols;
             let down = (r + 1).min(self.rows - 1) * cols;
@@ -297,6 +306,21 @@ buffer!(scratch);
 buffer!(poses);
 buffer!(grain);
 buffer!(last);
+buffer!(pixels);
+
+// The opening comes from Canvas, including its original shear rounding.
+// Only the idle scene is borrowed. Start with fresh hysteresis on each
+// strip so interrupted proofs and the prior trail cannot affect a visit.
+#[no_mangle]
+pub extern "C" fn proof(first: usize, end: usize) -> usize {
+    SCENE.with_borrow_mut(|s| {
+        assert!(first < end && end <= s.rows);
+        s.last[first * s.cols..end * s.cols].fill(0.);
+        s.typeset(first, end);
+        s.output.as_ptr() as usize
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn stamp(w: usize, h: usize) {
     SCENE.with_borrow_mut(|s| s.stamps.push(Stamp::new(w, &s.scratch[..w * h])));

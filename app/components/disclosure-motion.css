@@ -28,7 +28,10 @@
 .modal.resume-modal[data-dismissing] > .modal-content { pointer-events: none; }
 /* Begin clearing the existing fog as the panel recedes. Its original filter
    strength, timing, and transparency preferences stay in globals.css. */
-.resume-modal-open:has(.resume-modal[data-dismissing]) :is(
+/* A closing dialog can be hidden or unmounted one paint before React
+   releases the body scroll lock. Keep clearing through that paint, too.
+   Otherwise WebKit briefly targets 5px again and restarts the transition. */
+.resume-modal-open:not(:has(.resume-modal:not([hidden], [data-dismissing]))) :is(
   main > .container, main.container, .resume-search-canonical > .container,
   .resume-search-results, .resume-content-is-blurred
 ) { filter: none; }

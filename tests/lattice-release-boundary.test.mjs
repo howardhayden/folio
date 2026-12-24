@@ -1081,7 +1081,15 @@ test("one-release source carry independently binds the unchanged original proof 
   const proof = JSON.parse(fixture.proofBytes);
   assert.equal(proof.capturedPaths.length, 267);
   const added = proof.review.filter(({ previousSha256 }) => previousSha256 === null);
-  assert.equal(added.length, 37);
+  assert.equal(added.length, 38);
+  const forest = fixture.register.evidenceAppendix.forestPortfolio;
+  const forestBytes = await readFile(join(root, forest.comparison.path));
+  assert.equal(sha256(forestBytes), "9d6bf5bb3ee02cc3c964f17d5a9d45d06e3363ceca27f1062234d1c5ec436059");
+  assert.deepEqual(proof.capturedPaths, JSON.parse(forestBytes).capturedPaths);
+  assert.deepEqual(added.map(row => row.path), [
+    ...JSON.parse(forestBytes).review.filter(row => row.previousSha256 === null).map(row => row.path),
+    "app/resume/ProjectPlay.tsx",
+  ].sort());
   const prior = fixture.register.evidenceAppendix.dec23PortfolioPublication;
   const previous = await readFile(join(root, prior.comparison.path));
   assert.equal(sha256(previous), "6c4ce1b9429fe0fd821a091e4e0a56198f5de02fb2934f6b39de15a67c4de6aa");
@@ -1096,13 +1104,19 @@ test("one-release source carry independently binds the unchanged original proof 
   assert.equal(sha256(await readFile(join(root, fixture.record.path))), result.evidenceSha256);
 });
 
-test("the forest comparison cannot reuse the previous publication authorization or proof", async () => {
+test("the December 24 comparison cannot reuse either previous publication authorization or proof", async () => {
   const fixture = await sourceCarryFixture();
   const carry = fixture.register.authority.browserEvidenceSourceCarry;
   const authorization = carry.authorization;
+  assert.equal(authorization, "production-evidence-dec24-portfolio");
+  carry.authorization = "production-evidence-forest-portfolio";
+  assert.throws(() => checkSourceCarry(fixture), /approved original729 proof/u);
   carry.authorization = "production-evidence-portfolio-publication-20261223";
   assert.throws(() => checkSourceCarry(fixture), /approved original729 proof/u);
   carry.authorization = authorization;
+  carry.proof = fixture.register.evidenceAppendix.forestPortfolio.comparison;
+  fixture.proofBytes = await readFile(join(root, carry.proof.path));
+  assert.throws(() => checkSourceCarry(fixture), /fixed path/u);
   carry.proof = fixture.register.evidenceAppendix.dec23PortfolioPublication.comparison;
   fixture.proofBytes = await readFile(join(root, carry.proof.path));
   assert.throws(() => checkSourceCarry(fixture), /fixed path/u);
@@ -1125,6 +1139,8 @@ test("the portfolio comparison rejects a changed prior digest, missing addition 
     "app/components/Workbench.tsx", "app/resume/ResumeProjects.tsx", "scripts/terminal/export.mjs",
     "rust/forest/lib.rs", "app/resume/forest.generated.js", "app/resume/forest.wasm",
     "app/resume/forest.ts", "app/resume/forestGlyphs.ts", "scripts/build-forest.mjs",
+    "app/resume/ProjectPlay.tsx", "app/resume/SkillStacks.tsx", "app/resume/resumeSearchOntology.ts",
+    "app/components/useFog.ts", "app/shelf/ShelfExplorer.tsx",
   ]) {
     const fixture = await sourceCarryFixture();
     const proof = JSON.parse(fixture.proofBytes);

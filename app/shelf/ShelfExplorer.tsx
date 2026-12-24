@@ -1,7 +1,7 @@
 "use client";
 
 import { terminalMenuEvents } from "../components/TerminalBranchTree";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { SiteHeader, type SiteRouteKey } from "../components/SiteChrome";
 import type { Paper } from "../data";
 import { arrangeShelfPapers, randomShelfSeed } from "./shelfLogic.js";
@@ -36,10 +36,21 @@ const formatDate = (value: string) => {
   return sourceDate;
 };
 
+// A direct visit must initially match the server's ordered list. On an
+// in-site visit there is no server tree to hydrate. Shuffle before laying
+// out the columns so they never change places during the clearing blur.
+const subscribeToHydration = () => () => {};
+const clientMount = () => true;
+const serverMount = () => false;
+
 export default function ShelfExplorer({ papers, onNavigate }: { papers: Paper[]; onNavigate?: (route: SiteRouteKey, event: React.MouseEvent<HTMLAnchorElement>) => void }) {
   const [open, setOpen] = useState(false);
   const [filters, setFilters] = useState({ language: "", publisher: "", author: "", collection: "" });
-  const [filtered, setFiltered] = useState(papers);
+  const client = useSyncExternalStore(subscribeToHydration, clientMount, serverMount);
+  const [filtered, setFiltered] = useState(() => client
+    ? arrangeShelfPapers(papers, filters, randomShelfSeed(), papers.map(paper => paper.title))
+    : papers);
+  const initialOrder = useRef(filtered === papers);
   // Keep the original Terminal record number through every shuffle and filter.
   const recordNumbers = useMemo(() => new Map(papers.map((paper, i) => [paper, i + 1])), [papers]);
   const menuRef = useRef<HTMLLIElement>(null);
@@ -54,7 +65,7 @@ export default function ShelfExplorer({ papers, onNavigate }: { papers: Paper[];
         current.map((paper) => paper.title),
       ));
     };
-    const timer = window.setTimeout(randomize, 0);
+    const timer = initialOrder.current ? window.setTimeout(randomize, 0) : undefined;
     const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted) randomize();
     };
@@ -119,10 +130,10 @@ export default function ShelfExplorer({ papers, onNavigate }: { papers: Paper[];
           setOpen(false);
           document.getElementById("navbarDropdown")?.focus();
         }}>
-          <SearchField id="languageInput" label="Language" value={filters.language} onChange={(value) => changeFilter("language", value)} />
-          <SearchField id="publisherInput" label="Publisher" value={filters.publisher} onChange={(value) => changeFilter("publisher", value)} />
-          <SearchField id="authorInput" label="Author" value={filters.author} onChange={(value) => changeFilter("author", value)} />
-          <SearchField id="collectionInput" label="Collection" value={filters.collection} onChange={(value) => changeFilter("collection", value)} />
+          <SearchField open={open} id="languageInput" label="Language" value={filters.language} onChange={(value) => changeFilter("language", value)} />
+          <SearchField open={open} id="publisherInput" label="Publisher" value={filters.publisher} onChange={(value) => changeFilter("publisher", value)} />
+          <SearchField open={open} id="authorInput" label="Author" value={filters.author} onChange={(value) => changeFilter("author", value)} />
+          <SearchField open={open} id="collectionInput" label="Collection" value={filters.collection} onChange={(value) => changeFilter("collection", value)} />
         </form>
       </div>
     </li>
@@ -176,11 +187,11 @@ const ShelfCard = memo(function ShelfCard({ paper, number }: { paper: Paper; num
   );
 });
 
-function SearchField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+function SearchField({ open, id, label, value, onChange }: { open: boolean; id: string; label: string; value: string; onChange: (value: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const field = input.current;
-    if (!field) return;
+    if (!open || !field) return;
     // The block belongs after the last character. Hand back to the real
     // caret for inline edits, scrolling, selection and composing text.
     let composing = false;
@@ -201,7 +212,7 @@ function SearchField({ id, label, value, onChange }: { id: string; label: string
     const resize = new ResizeObserver(update);
     resize.observe(field);
     return () => { events.abort(); resize.disconnect(); };
-  }, []);
+  }, [open]);
 
   return (
     <div className="form-group">

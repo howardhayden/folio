@@ -50,6 +50,30 @@ function masks(grid:Grid, pre:HTMLPreElement, d:number, x:number) {
   return tiles;
 }
 
+// Warm only the reusable font coverage. The real layout still validates
+// every part of the key (including fractional origin) before using it.
+export function warmGlyphs(sample:HTMLElement,grid:Grid) {
+  const profile=forestInk();
+  if(!profile)return;
+  const pre=document.createElement("pre");
+  pre.className="forest-ascii";
+  pre.style.fontSize="2.23px";
+  pre.style.width=grid.cols+"ch";
+  sample.append(pre);
+  document.body.append(sample);
+  try {
+    const d=devicePixelRatio;
+    const x=sample.getBoundingClientRect().left*d;
+    if(pre.offsetWidth)masks(grid,pre,d,x);
+    if(profile==="display-p3")p3Table();
+  } catch {
+    // Optional warmup. The live map still has its native text fallback.
+  } finally {
+    sample.remove();
+    pre.remove();
+  }
+}
+
 const vertex=`#version 300 es
 void main() {
   vec2 p=vec2(gl_VertexID==1?3.0:-1.0,gl_VertexID==2?3.0:-1.0);
@@ -193,26 +217,24 @@ function surface(map:HTMLElement,grid:Grid,pre:HTMLPreElement,d:number,profile:N
   const filtered=()=>!!map.closest("[data-fog-moving],[data-icing=true],.resume-modal-open")
     || !!chooser?.classList.contains("show")
     || layers.some(el=>el.style.filter.startsWith("blur(") && parseFloat(el.style.filter.slice(5))>0);
-  // Deep P3 blur can round GPU pixels differently from native type.
-  // The wind is held under fog, so expose the matching live text once,
-  // then restore the uploaded frame without sampling the transition.
-  let fog=filtered();
-  const observer=new MutationObserver(()=>{
+  // The P3 shader already produces the transparent layer required by
+  // the filter. Let WebKit blur that same frame. Exposing the two hidden
+  // text runs here makes it lay out and paint the entire map on menu open.
+  // Only the sRGB path switches between white paper and transparent ink.
+  let fog=!displayP3 && filtered();
+  const observer=displayP3 ? undefined : new MutationObserver(()=>{
     const next=filtered();
     if(fog===next)return;
     fog=next;
-    if(displayP3)map.toggleAttribute("data-forest-fog",fog);
-    if(displayP3 && fog)return;
     gl.uniform1i(gl.getUniformLocation(program,"filtered"),Number(fog));
     gl.drawArrays(gl.TRIANGLES,0,3);
   });
   function dispose(){
-    observer.disconnect();
+    observer?.disconnect();
     canvas.removeEventListener("webglcontextlost",fail);
     canvas.remove();
     delete map.dataset.forestGlyphs;
     delete map.dataset.forestSelecting;
-    delete map.dataset.forestFog;
     for(const tex of textures)gl.deleteTexture(tex);
     gl.deleteProgram(program);
     gl.getExtension("WEBGL_lose_context")?.loseContext();
@@ -262,7 +284,7 @@ function surface(map:HTMLElement,grid:Grid,pre:HTMLPreElement,d:number,profile:N
     gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8UI,cols,2*rows);
     if(gl.getError()!==gl.NO_ERROR || gl.drawingBufferWidth!==canvas.width ||
        gl.drawingBufferHeight!==canvas.height)throw Error("Glyph textures unavailable");
-    for(const node of layers)observer.observe(node,{
+    if(observer)for(const node of layers)observer.observe(node,{
       attributes:true,attributeFilter:["data-fog-moving","data-icing","style","class"]
     });
     canvas.addEventListener("webglcontextlost",fail);
@@ -275,7 +297,6 @@ function surface(map:HTMLElement,grid:Grid,pre:HTMLPreElement,d:number,profile:N
       if(!canvas.parentElement){
         if(gl.getError()!==gl.NO_ERROR)throw Error("Glyph draw failed");
         pre.parentElement!.prepend(canvas);
-        if(displayP3)map.toggleAttribute("data-forest-fog",fog);
         map.dataset.forestGlyphs="gpu";
       }
     }};

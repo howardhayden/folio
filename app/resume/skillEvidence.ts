@@ -51,23 +51,23 @@ link("lattice", "Concept and Ecosystem Map", "Trace each claim to the meaning th
 link("lattice", undefined, "Use the pen to open Text to Lattice, then select Network map.", ["Network Diagrams"]);
 
 link("chorus", "CSD Matrix", "See which assumptions shape the simulation of collective belief.", ["Multi-Agent Systems"]);
-link("chorus", "Concept Map", "Trace how influence moves between actors and affects the next scenario.", [
+link("chorus", "Concept Map", "Watch a correction change who believes a rumor as the Rust simulation runs in WebAssembly.", [
   "Service and Ecosystem Mapping", "State Modeling",
 ]);
-link("chorus", undefined, "The browser replays a night from its starting scenario and the choices you made, in order.", [
+link("chorus", undefined, "Rust replays the night in WebAssembly from the original scenario and your sequence of choices.", [
   "Local-First Architecture", "Deterministic Simulation",
 ]);
-link("chorus", undefined, "Tests compare the WebAssembly simulation with a TypeScript reference, including restored saves and rejected actions.", [
+link("chorus", undefined, "Tests compare Rust running in WebAssembly with a TypeScript reference, including restored saves and rejected actions.", [
   "Regression Testing", "Input and Import Validation",
 ]);
-link("fog-of-sea", undefined, "The browser resolves each turn locally and can save a campaign on the same device.", [
+link("fog-of-sea", undefined, "Rust resolves each turn in WebAssembly. You can undo the last turn or save the campaign in your browser.", [
   "Local-First Architecture",
 ]);
-link("fog-of-sea", undefined, "Browser tests check the tactical view under different lighting conditions.", ["Regression Testing"]);
-link("fog-of-sea", "Systems Atlas", "Explore how a player’s decisions change the simulation under uncertainty.", [
+link("fog-of-sea", undefined, "Tests compare the Rust and TypeScript results for orders, formations and waves. Playwright checks the tactical view in different lighting.", ["Regression Testing", "Playwright"]);
+link("fog-of-sea", "Systems Atlas", "Replay a turn with one order changed. The Rust engine in WebAssembly holds the starting conditions fixed.", [
   "State Modeling", "Deterministic Simulation", "Architecture and Design Documentation",
 ]);
-link("fog-of-sea", "Systems Atlas", "See how tactical information reaches the player during play.", [
+link("fog-of-sea", "Systems Atlas", "The tactical plot shows which contacts your crew detected after the Rust engine resolved your orders in WebAssembly.", [
   "Interaction Design", "Accessibility Engineering",
 ]);
 link("in-keeping", "Technical Report", "Follow a local record through revisions, custody changes and recovery.", [
@@ -84,10 +84,19 @@ link("ux-optimization-case-study", undefined, "Open Read More for the library st
 ]);
 link("evenward", "Studio", "Try the movement and attention exercises in the studio.", ["Interaction Design"]);
 
+link("chorus", undefined, "Rust replays choices across six rooms in WebAssembly. TypeScript checks restored saves against the same rules.", ["Rust", "TypeScript"]);
+link("chorus", undefined, "Cargo builds the Rust engine. The browser uses wasm-bindgen to send your choices to WebAssembly for replay.", ["Cargo", "wasm-bindgen", "WebAssembly"]);
+link("fog-of-sea", undefined, "Rust resolves orders and fits ships into formation. TypeScript takes over if the browser lacks WebAssembly SIMD.", ["Rust", "TypeScript"]);
+link("fog-of-sea", undefined, "The Rust engine uses WebAssembly SIMD to compute waves and surface normals for WebGL.", ["WebAssembly"]);
+link("fog-of-sea", undefined, "Cargo builds the Rust engine for WebAssembly with SIMD enabled and the dependencies locked.", ["Cargo"]);
+link("fog-of-sea", undefined, "Three.js uses the same wave field to draw the sea in WebGL and to move ships with the swell.", ["Three.js", "WebGL"]);
+
 for (const skill of skills) {
-  const matches = projects.filter(project => project.technologies.some(value => value === skill));
+  const linked = evidence.get(skill) ?? [];
+  const matches = projects.filter(project => project.technologies.some(value => value === skill)
+    && !linked.some(item => item.project === project));
   if (matches.length) evidence.set(skill, [
-    ...(evidence.get(skill) ?? []),
+    ...linked,
     ...matches.map(project => ({ project })),
   ]);
 }

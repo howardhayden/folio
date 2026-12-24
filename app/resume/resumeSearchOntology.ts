@@ -25,7 +25,7 @@ export function resumeSearchEmptyMessage(query: string): string {
   }
 }
 
-export const RESUME_SEARCH_ONTOLOGY_VERSION = "hah-resume-search.v7";
+export const RESUME_SEARCH_ONTOLOGY_VERSION = "hah-resume-search.v8";
 export const RESUME_SEARCH_CLASS_ORDER = Object.freeze(["Projects", "Experiences", "Skills", "Education"] as const);
 
 type ProjectResource = Readonly<{
@@ -1281,7 +1281,28 @@ export const resumeSearchAttachmentCoverageContract: readonly ResumeSearchAttach
 ]);
 
 
+// Compound searches omit stop words such as “of”. Keep each game title,
+// slug and public host together so a cross-reference cannot claim the title.
+const gameTitles = projects.filter(({ type }) => type === "VideoGame").map(({ name, slug, url }) => {
+  const { hostname } = new URL(url);
+  const aliases = new Set([slug, slug.replaceAll("-", ""), name.replace(/ of /iu, " "), hostname, hostname + "/"]);
+  return Object.freeze({
+    id: "game-" + slug,
+    label: name,
+    aliases: Object.freeze([...aliases].filter(alias => normalizeSearchText(alias) !== normalizeSearchText(name))),
+  });
+});
+
 export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.freeze([
+  ...gameTitles,
+  Object.freeze({ id: "play", label: "Play", aliases: Object.freeze(["Playable", "Video Game", "Video Games", "VideoGame", "VideoGames"]) }),
+  Object.freeze({ id: "turn-based", label: "Turn-based", aliases: Object.freeze(["Turn based", "Six turns", "Six-turn", "6 turns", "6-turn", "Turn", "Turns"]) }),
+  Object.freeze({ id: "undo", label: "Undo", aliases: Object.freeze(["One turn undo", "One-turn undo"]) }),
+  Object.freeze({ id: "shared-match", label: "Shared match", aliases: Object.freeze(["Shared matches", "Match scoring"]) }),
+  Object.freeze({ id: "tactical-plot", label: "Tactical plot", aliases: Object.freeze(["Tactical view"]) }),
+  Object.freeze({ id: "rumor", label: "Rumor", aliases: Object.freeze(["Rumors", "Rumour", "Rumours"]) }),
+  Object.freeze({ id: "six-rooms", label: "Six rooms", aliases: Object.freeze(["6 rooms"]) }),
+  Object.freeze({ id: "shared-clock", label: "Shared clock" }),
   Object.freeze({ id: "work-experience", label: "Work Experience", aliases: Object.freeze(["Work", "Employment", "Professional Experience", "Professional Background", "Work History", "Career Experience", "On-the-Job Experience", "Job"]) }),
   Object.freeze({ id: "engineering", label: "Engineering" }),
   Object.freeze({ id: "systems", label: "Systems", related: Object.freeze(["engineering"]) }),
@@ -1293,6 +1314,9 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "programming", label: "Programming", aliases: Object.freeze(["Coding", "Software Coding", "Code Development"]), broader: Object.freeze(["software-development"]) }),
   Object.freeze({ id: "rust", label: "Rust", broader: Object.freeze(["programming"]) }),
   Object.freeze({ id: "webassembly", label: "WebAssembly", aliases: Object.freeze(["Web Assembly"]), abbreviations: Object.freeze(["Wasm"]), broader: Object.freeze(["web-development"]) }),
+  Object.freeze({ id: "rust-wasm", label: "Rust/Wasm", aliases: Object.freeze(["Rust/WebAssembly", "Rust/Web Assembly", "Rust+Wasm", "Rust+WebAssembly"]) }),
+  Object.freeze({ id: "wasm-bindgen", label: "wasm-bindgen", aliases: Object.freeze(["Wasm Bindgen", "WasmBindgen"]) }),
+  Object.freeze({ id: "wasm-simd", label: "WebAssembly SIMD", aliases: Object.freeze(["Wasm SIMD", "SIMD128"]), abbreviations: Object.freeze(["SIMD"]) }),
   Object.freeze({ id: "typescript", label: "TypeScript", abbreviations: Object.freeze(["TS"]), broader: Object.freeze(["programming"]) }),
   Object.freeze({ id: "javascript", label: "JavaScript", aliases: Object.freeze(["ECMAScript"]), abbreviations: Object.freeze(["JS"]), broader: Object.freeze(["programming"]) }),
   Object.freeze({ id: "glsl", label: "GLSL", aliases: Object.freeze(["OpenGL Shading Language"]), broader: Object.freeze(["programming"]) }),
@@ -1341,7 +1365,7 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "api-integration", label: "API Integration", aliases: Object.freeze(["API Design", "API Development", "Web API", "REST API", "RESTful API", "Serverless API", "Systems Integration", "Backend Integration"]), abbreviations: Object.freeze(["API"]), related: Object.freeze(["systems-architecture", "web-development"]) }),
   Object.freeze({ id: "api-wrapper", label: "API Wrapper", aliases: Object.freeze(["Model API Wrapper", "LLM Wrapper"]), broader: Object.freeze(["api-integration"]) }),
   Object.freeze({ id: "webgpu", label: "WebGPU", broader: Object.freeze(["web-development"]), related: Object.freeze(["human-computer-interaction"]) }),
-  Object.freeze({ id: "webgl", label: "WebGL", broader: Object.freeze(["web-development"]), related: Object.freeze(["human-computer-interaction"]) }),
+  Object.freeze({ id: "webgl", label: "WebGL", aliases: Object.freeze(["Web GL"]), broader: Object.freeze(["web-development"]), related: Object.freeze(["human-computer-interaction"]) }),
   Object.freeze({ id: "react", label: "React", aliases: Object.freeze(["React.js", "ReactJS"]), broader: Object.freeze(["web-development"]) }),
   Object.freeze({ id: "threejs", label: "Three.js", aliases: Object.freeze(["ThreeJS"]), broader: Object.freeze(["web-development"]), related: Object.freeze(["webgl"]) }),
   Object.freeze({ id: "vite", label: "Vite", aliases: Object.freeze(["Vite.js"]), broader: Object.freeze(["devops"]) }),
@@ -1486,6 +1510,14 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "programming", pattern: /programming|coding|\brust\b|typescript|javascript|python|c#|c\+\+|java\b|bash|glsl/iu },
   { id: "rust", pattern: /\brust\b/iu },
   { id: "webassembly", pattern: /\bweb ?assembly\b|^wasm$/iu },
+  { id: "wasm-bindgen", pattern: /^wasm-bindgen$/iu },
+  { id: "wasm-simd", pattern: /\bSIMD(?:128)?\b/iu },
+  { id: "play", pattern: /^VideoGame$/u, fieldPattern: /\.type$/u },
+  { id: "undo", pattern: /\bundo\b/iu },
+  { id: "tactical-plot", pattern: /\btactical plot\b/iu },
+  { id: "rumor", pattern: /\brumou?rs?\b/iu },
+  { id: "six-rooms", pattern: /\bsix rooms\b/iu },
+  { id: "shared-clock", pattern: /\bshared clock\b/iu },
   { id: "typescript", pattern: /\btypescript\b|^ts$/iu },
   { id: "javascript", pattern: /\bjavascript\b|\becmascript\b|^js$/iu },
   { id: "glsl", pattern: /\bglsl\b|\bopengl shading language\b/iu },
@@ -1596,7 +1628,8 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "national-security", pattern: /\bnational (?:security|defen[cs]e)\b/iu },
   { id: "naval", pattern: /naval|navy|shipboard|seamanship|shiphandling|marine navigation/iu },
   { id: "public-safety", pattern: /\bpublic safety\b/iu },
-  { id: "corrections", pattern: /\bcorrection(?:s|al)?\b/iu },
+  // Correcting a rumor does not describe a corrections role.
+  { id: "corrections", pattern: /\b(?:corrections|correctional|correction officers?)\b/iu },
   { id: "first-response", pattern: /\bfirst respond(?:er|ers)\b|\bfirst response\b/iu },
   { id: "uniformed-public-safety", pattern: /\bthin blue line\b|\buniformed public safety\b/iu },
   { id: "institutional-security", pattern: /\binstitutional security\b|\bfacility security\b/iu },
@@ -1620,6 +1653,10 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
 ]);
 
 function conceptsFor(text: string, fieldPath: string) {
+  if (fieldPath.endsWith(".name")) {
+    const game = gameTitles.find(({ label }) => label === text);
+    if (game) return Object.freeze([game.id]);
+  }
   return Object.freeze(CONCEPT_PATTERNS.filter(({ pattern, fieldPattern, excludedFieldPattern }) => (
     (!fieldPattern || fieldPattern.test(fieldPath))
     && (!excludedFieldPattern || !excludedFieldPattern.test(fieldPath))
@@ -1733,8 +1770,14 @@ const PROJECT_AUTHORED_SEARCH_METADATA: Readonly<Record<string, readonly Authore
     Object.freeze({ text: "Teaching", conceptIds: Object.freeze(["teaching"]) }),
     Object.freeze({ text: "Learning", conceptIds: Object.freeze(["education"]) }),
     Object.freeze({ text: "Educational", conceptIds: Object.freeze(["education"]) }),
+    Object.freeze({ text: "Browser games", conceptIds: Object.freeze(["play"]) }),
+    Object.freeze({ text: "Six turns of naval strategy", conceptIds: Object.freeze(["turn-based"]) }),
+    Object.freeze({ text: "Shared match scoring and fleet formations", conceptIds: Object.freeze(["shared-match"]) }),
+    Object.freeze({ text: "Ocean waves, surface normals and visible stars", conceptIds: Object.freeze([]) }),
   ]),
   chorus: Object.freeze([
+    Object.freeze({ text: "Browser games", conceptIds: Object.freeze(["play"]) }),
+    Object.freeze({ text: "Social trust and deterministic replay", conceptIds: Object.freeze([]) }),
     Object.freeze({ text: "Strategic communications", conceptIds: Object.freeze(["strategic-communications"]) }),
     Object.freeze({ text: "State-transition provenance", conceptIds: Object.freeze(["provenance"]) }),
     Object.freeze({ text: "Decision-making under uncertainty", conceptIds: Object.freeze(["decision-under-uncertainty"]), strength: "derived" }),
@@ -1805,6 +1848,17 @@ function projectRecords(): SearchRecord[] {
     project.summary.forEach((value, index) => pushText(items, value, "app/resume/projects.js", `projects[${order}].summary[${index}]`));
     project.capabilities.forEach((value, index) => pushText(items, value, "app/resume/projects.js", `projects[${order}].capabilities[${index}]`));
     project.technologies.forEach((value, index) => pushText(items, value, "app/resume/projects.js", `projects[${order}].technologies[${index}]`));
+    // Slashes and plus signs are significant in the shared search engine.
+    // Require both technologies before accepting either shorthand.
+    if (project.technologies.includes("Rust") && project.technologies.includes("WebAssembly")) {
+      items.push(Object.freeze({
+        text: "Rust/Wasm",
+        sourcePath: "app/resume/projects.js",
+        fieldPath: `projects[${order}].technologies`,
+        strength: "curated",
+        conceptIds: Object.freeze(["rust-wasm"]),
+      }));
+    }
     project.evidence.forEach((value, index) => pushText(items, value, "app/resume/projects.js", `projects[${order}].evidence[${index}]`));
     project.limitations.forEach((value, index) => pushText(items, value, "app/resume/projects.js", `projects[${order}].limitations[${index}]`));
     project.emphasis.forEach((value, index) => pushText(items, value, "app/resume/projects.js", `projects[${order}].emphasis[${index}]`));

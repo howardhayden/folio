@@ -4,6 +4,7 @@ import { SiteHeader } from "../../components/SiteChrome";
 import { practiceStandards, sharedRequirements, SITE_CONTENT_TERMS_URL } from "../../content/siteContent.js";
 import { latticeReadingGuide, projectDocuments } from "../../content/projectDocuments.js";
 import { projectBySlug, projects } from "../../resume/projects.js";
+import ProjectPlay from "../../resume/ProjectPlay";
 import { JsonLd } from "../../semantic/JsonLd";
 import { semanticMetadata } from "../../semantic/metadata";
 import { jsonLdForPage, projectsManifest } from "../../semantic/portfolio.js";
@@ -56,11 +57,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           </nav>
           <h1>{project.name}</h1>
           <p className="lead">{overview[0]}</p>
-          {project.id === "chorus" && (
-            <a className="project-play" href={project.url}>
-              <span aria-hidden="true" />Play CHORUS
-            </a>
-          )}
+          <ProjectPlay slug={project.slug} />
           {overview.slice(1).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
           <dl className="paper-meta">
             <div className="paper-meta-item"><dt>Status</dt><dd>{project.status}</dd></div>

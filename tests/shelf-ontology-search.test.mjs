@@ -138,6 +138,29 @@ test("Shelf applies generic progressive correction independently across every fi
     "Charles/Cara is a distinct corrected-surface tie and must fail closed");
 });
 
+test("only navigating between pages carries Shelf Search through the page filter", async () => {
+  const css = (await readFile(new URL("../app/globals.css", import.meta.url), "utf8"))
+    .replace(/\/\*[\s\S]*?\*\//gu, "").replace(/\s+/gu, " ");
+  const outgoing = ".portfolio-shell[data-icing=true]";
+  const arriving = outgoing + "[data-arriving=true]";
+  const trigger = " > .site-header button[aria-controls=shelf-filters]";
+  const together = (state, filter) => `${state}${trigger}, ${state} > main { filter: ${filter}; }`;
+  // A normal departure and a reversed navigation use the same transition.
+  // Older browsers mount under the outgoing rule before icing is released.
+  assert.ok(css.includes(together(outgoing, "blur(5px)")));
+  assert.ok(css.includes(together(arriving, "none")));
+  assert.ok(css.includes(`@starting-style { ${together(arriving, "blur(5px)")} }`));
+  assert.match(css, /\.nav-btn#navbarDropdown \{[^}]*transition: color 0\.5s ease, filter 0\.5s;/u);
+  const headerBlur = [...css.matchAll(/([^{}]+)\{[^{}]*filter: blur\([^)]*\);/gu)]
+    .flatMap(match => match[1].split(",").map(selector => selector.trim()))
+    .filter(selector => /site-header|navbar|nav-link|nav-btn|shelf-filters|dropdown/iu.test(selector));
+  assert.deepEqual(headerBlur, [outgoing + trigger, arriving + trigger],
+    "Opening Search must leave its button, menu and the shared route links sharp");
+  const reduced = "@media (prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)";
+  const override = ".nav-btn#navbarDropdown { filter: none; transition: color 0.5s ease; }";
+  assert.ok(css.split(reduced).slice(1).some(block => block.split("@media")[0].includes(override)));
+});
+
 test("Shelf Search keeps the trigger readable and reveals the same borderless menu as Timeline", async () => {
   const [source, css, motion] = await Promise.all([
     readFile(new URL("../app/shelf/ShelfExplorer.tsx", import.meta.url), "utf8"),

@@ -1246,7 +1246,7 @@ test("the published Firefox release result agrees with the visible project page"
   assert.ok(authoredDocument(html).includes(published.operationalAssessment.documentationPublication.browserResult));
 });
 
-test("the CHORUS play link precedes the technical detail and both simulations publish their browser skills", async () => {
+test("each simulation leads with its public play link and describes its Rust and WebAssembly engine", async () => {
   for (const id of ["chorus", "fog-of-sea"]) {
     const html = authoredDocument(await readFile(staticFileUrl(`projects/${id}/index.html`), "utf8"));
     const record = projectsManifest.projects.find((project) => project.id === id);
@@ -1255,11 +1255,12 @@ test("the CHORUS play link precedes the technical detail and both simulations pu
       assert.ok(html.includes(`<li>${skill}</li>`));
     }
     const links = tagsWithAttribute(html, "a", "class", "project-play");
+    const expectedUrl = id === "chorus" ? "https://chorus.observer/" : "https://fogofsea.app/";
+    assert.equal(links.length, 1);
+    assert.equal(attributeFromTag(links[0], "href"), expectedUrl);
+    assert.equal(record.externalUrl, expectedUrl);
+    const article = decodedText(html);
     if (id === "chorus") {
-      assert.equal(links.length, 1);
-      assert.equal(attributeFromTag(links[0], "href"), "https://chorus.observer/");
-      assert.equal(record.externalUrl, "https://chorus.observer/");
-      const article = decodedText(html);
       assert.match(article, /Can you correct a rumor without spreading it further\? Play CHORUS .*Rust engine compiled to WebAssembly/u);
       assert.deepEqual(record.documentation.map(({ url }) => url), [
         "https://chorus.observer/notebooks/",
@@ -1267,14 +1268,15 @@ test("the CHORUS play link precedes the technical detail and both simulations pu
         "https://chorus.observer/documentation/chorus-csd-matrix.html",
       ]);
     } else {
-      assert.equal(links.length, 0);
+      assert.match(article, /Was the route clear, or did your crew miss a ship\? Play FOG OF SEA .*Rust engine .*WebAssembly.*WebGL/u);
+      assert.ok(article.includes("WebAssembly SIMD"));
     }
   }
 });
 
 test("Text to Lattice dates agree across published surfaces without refreshing unrelated projects", async () => {
   assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-12-14");
-  assert.equal(SIMULATION_CONTENT_UPDATED, "2026-12-23");
+  assert.equal(SIMULATION_CONTENT_UPDATED, "2026-12-24");
   assert.equal(textToLatticeContract.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   assert.equal(projects.find(({ id }) => id === "lattice")?.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
   const [contractHtml, projectHtml, manifestText, resumeText, graphText, projectMarkdown, sitemap] = await Promise.all([
