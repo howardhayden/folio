@@ -1,6 +1,6 @@
 import { FROSTED_STATE_DURATION_MS } from "./frostedStateTransition.js";
 import { forestDetail, forestEngine, loadForest, prepareGlyphs, prepareInk, prepareProof, warmGlyphs } from "./forestEngine";
-import { typeset } from "./forestType";
+import { forestInk, nativeCadence, typeset } from "./forestType";
 import { relief } from "./relief";
 import { highlights, plant, sheet, type Tree } from "./forestPrint";
 import { part, rim, survey, trailhead, type Offset } from "./trails";
@@ -40,8 +40,8 @@ function printTree(pen:CanvasRenderingContext2D,tree:Tree,time:number,push=0,pos
 
 // Prepare only the opening frame. These are the actual text nodes used by
 // the moving canopy, so there is no intermediate image to fade or replace.
-function* firstFrame(w:number,h:number,paper:string,scene:Landscape) {
-  const type=typeset(w,h,forestDetail());
+function* firstFrame(w:number,h:number,paper:string,scene:Landscape,detail:boolean) {
+  const type=typeset(w,h,detail);
   yield;
   // The opening always starts from the original planting. Only the
   // leading saplings have zero shear and zero push at every timestamp.
@@ -64,7 +64,7 @@ function* firstFrame(w:number,h:number,paper:string,scene:Landscape) {
     scene.base=base={surface:ground.canvas,first};
     yield;
   }
-  const gpu=prepareGlyphs();
+  const gpu=detail && prepareGlyphs();
   const pen=sheet(w,h);
   pen.imageSmoothingEnabled=false;
   pen.drawImage(base.surface,0,0);
@@ -158,7 +158,7 @@ function prepare(w:number,h:number,ink:string,paper:string) {
     }
     return ready;
   }
-  return {w,h,ink,paper,advance,get ready(){return !!ready;},opening:null as {time:number; type:ReturnType<typeof typeset>; planes?:Uint8Array; stand?:Stand} | null};
+  return {w,h,ink,paper,advance,classic:false,get ready(){return !!ready;},opening:null as {time:number; type:ReturnType<typeof typeset>; planes?:Uint8Array; stand?:Stand} | null};
 }
 function plan(w:number,h:number,style:CSSStyleDeclaration) {
   const ink=style.getPropertyValue("--ink").trim();
@@ -189,7 +189,7 @@ export function prepareForest() {
   }
   function* preview(scene:Landscape) {
     const {w,h,paper}=job;
-    const opening=yield* firstFrame(w,h,paper,scene);
+    const opening=yield* firstFrame(w,h,paper,scene,forestDetail() && (!job.classic || !!forestInk()));
     job.opening=opening;
     yield;
     const trees=scene.trees.map(tree=>({...tree}));
@@ -239,6 +239,9 @@ export function growForest(space:HTMLElement) {
   let stops:HTMLButtonElement[]=[],spread:number[]=[];
   let pointed:EventTarget|null=null;
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  const detail=forestDetail();
+  const cadence=nativeCadence();
+  let job:ReturnType<typeof plan>;
   let trees:Tree[]=[],moving:Tree[]=[],moves:Move[]=[];
   let floor:CanvasRenderingContext2D;
   let plate:Landscape["plate"];
@@ -295,15 +298,23 @@ export function growForest(space:HTMLElement) {
     const line=space.dataset.line || "";
     if(resized || line!==currentLine || currentStop!==space.dataset.stop)selecting(true);
     currentStop=space.dataset.stop;
+    if(resized)job=plan(w,h,style);
+    // A trail can shift the P3 baseline by a fraction of a device pixel.
+    // Retry the atlas on a new mount or when the heading lines up again.
+    if(job.classic) {
+      const profile=forestInk();
+      if(profile && (resized || (profile==="display-p3"
+        && Number.isInteger(map.getBoundingClientRect().top*devicePixelRatio))))job.classic=false;
+    }
     if(!resized && line===currentLine)return;
     engine?.reset(resized);
-    const job=plan(w,h,style);
+    cadence.reset();
     const opening=resized && !reduced.matches ? job.opening : null;
     job.opening=null;
     if(resized) {
       width=canvas.width=w;
       height=canvas.height=h;
-      type=opening?.type ?? typeset(w,h,forestDetail());
+      type=opening?.type ?? typeset(w,h,detail && (reduced.matches || !job.classic));
       const planes=opening?.planes;
       type.attach(map,planes ? ()=>engine?.opening(type,planes) : undefined);
 
@@ -363,6 +374,7 @@ export function growForest(space:HTMLElement) {
       return;
     }
     if(heldAt) {
+      cadence.reset();
       heldFor+=now-heldAt;
       // A different trail can be selected while the canopy is held.
       // Never charge the new route for time spent reading the menu.
@@ -371,10 +383,25 @@ export function growForest(space:HTMLElement) {
       nextPaint=0;
     }
     const still=reduced.matches;
+    // Reuse the same trees, trail, wind clock and selectable text. Only
+    // change the grid on a struggling native surface, once per landscape.
+    if (map.dataset.forestGlyphs === "gpu") cadence.reset();
+    else if (!still && type.detail && type.cols * type.rows >= 150_000 && lastPaint && cadence.slow(now)) {
+      job.classic=true;
+    }
     const t=still ? 2 : Math.max(0,(now-start)/1180);
     // Follow the display clock without accumulating rounding error when
     // a refresh arrives late. Drop missed deadlines instead of queuing work.
     if(!still && lastPaint && (now+1<nextPaint || performance.now()<inputUntil))return wake();
+    // Attach only when this callback can fill both text layers before paint.
+    const detailed = detail && (still || !job.classic);
+    if (type.detail !== detailed) {
+      engine?.reset(true);
+      type=typeset(width,height,detailed);
+      type.attach(map);
+      nextPaint=0;
+      cadence.reset();
+    }
     // Three refresh intervals on a 120 Hz panel. A 30 ms timer drifts
     // between refresh boundaries and some updates get presented together.
     // Keep the lower rate for native text. Wind follows elapsed time.
@@ -469,7 +496,8 @@ export function growForest(space:HTMLElement) {
   function changed(){dirty=true;wake();}
   const resize=new ResizeObserver(changed);
   const changes=new MutationObserver(changed);
-  const watch=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;wake();});
+  const watch=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;cadence.reset();wake();});
+  const resume=()=>{cadence.reset();wake();};
   // Print beneath the full blur, before its first clearing frame. Waiting
   // for IntersectionObserver here can expose a blank sheet for one paint.
   if(space.closest("[data-icing=true]") && map.getClientRects().length) {
@@ -478,9 +506,12 @@ export function growForest(space:HTMLElement) {
   }
   watch.observe(space);
   resize.observe(map);
+  // The title settles after the line selection and can move the map
+  // without changing its width or height.
+  if(heading)resize.observe(heading);
   changes.observe(space,{attributes:true,attributeFilter:["data-line","data-stop"]});
-  document.addEventListener("visibilitychange",wake);
-  reduced.addEventListener("change",wake);
+  document.addEventListener("visibilitychange",resume);
+  reduced.addEventListener("change",resume);
   document.addEventListener("selectionchange",wake,options);
   return ()=>{
     fog.disconnect();
@@ -489,7 +520,7 @@ export function growForest(space:HTMLElement) {
     clearTimeout(deadline);
     events.abort();
     resize.disconnect();changes.disconnect();watch.disconnect();
-    document.removeEventListener("visibilitychange",wake);
-    reduced.removeEventListener("change",wake);
+    document.removeEventListener("visibilitychange",resume);
+    reduced.removeEventListener("change",resume);
   };
 }

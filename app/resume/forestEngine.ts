@@ -247,7 +247,9 @@ export function forestEngine(map:HTMLElement, wake:()=>void) {
     const output=new Uint8Array(raster.memory.buffer,start,2*type.rows*type.cols);
     // Let the GPU start while we synchronize the selectable text. Both
     // operations finish in the same task, before input or presentation.
-    glyphs?.draw(type,output);
+    // The GPU atlas is calibrated for two-pixel rows. Offering it a native
+    // fallback grid would disable acceleration even after a later resize.
+    if(type.detail)glyphs?.draw(type,output);
     type.commit(output);
     if(map.dataset.forestEngine!=="rust")map.dataset.forestEngine="rust";
     map.dataset.forestFrame=String(++frames);
@@ -258,7 +260,7 @@ export function forestEngine(map:HTMLElement, wake:()=>void) {
     setup=undefined;
   }
   function opening(grid:Type,planes:Uint8Array) {
-    glyphs?.draw(grid,planes);
+    if(grid.detail)glyphs?.draw(grid,planes);
   }
   return {begin,print,opening,select:()=>glyphs?.select(),installing:()=>!!setup,reset,stop};
 }

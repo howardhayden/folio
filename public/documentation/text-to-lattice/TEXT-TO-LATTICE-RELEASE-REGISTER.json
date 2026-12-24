@@ -2539,9 +2539,23 @@
         "bytes": 50721,
         "sha256": "43ceddaa78c2349ed7e631f32634c45e26d1efd71287c512e0ab07953fa4cba6"
       }
+    },
+    "dec24Cadence": {
+      "source": "b439840ea92df22fdcdd7cbb9d1a25d7be5965f0",
+      "previousSourceSetSha256": "e4e6260f36e2faa2de9ed3086470cd8d3237605d1804bbbc3b0ca49d6a7dbfc7",
+      "scope": "Forest rendering and timing, related tests, release verification and a single Pages publication. The converter, prompts, privacy controls, network policy and Workers retain their published bytes.",
+      "evidenceLimit": "The release 729 browser observations cover submission, privacy and result clearing only. Publication requires a fresh live conversion on the existing service and a saved receipt.",
+      "comparisonBase": "b439840ea92df22fdcdd7cbb9d1a25d7be5965f0",
+      "changes": 8,
+      "additions": 0,
+      "comparison": {
+        "path": "docs/release-evidence/text-to-lattice/dec24-cadence-source-digests.json",
+        "bytes": 52674,
+        "sha256": "b2f55911a1bfbe4a64f44389b04d0ff768fcebe3a56ffea680ffe5d47a6ad1d2"
+      }
     }
   },
-  "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence for submission, privacy and result clearing comes from release 729. Tokenizer capacity and the existing service require separate checks for the navigation release. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
+  "qualificationScope": "Safari and Brave supplied the canonical-browser traces for the qualified remote capability. The current production evidence for submission, privacy and result clearing comes from release 729. Tokenizer capacity and the existing service require separate checks for the forest cadence release. The last pulled hah.dev deployment and ancestry baseline are recorded in the evidence appendix. The earlier browser-local implementation is historical and inactive.",
   "publicClient": {
     "status": "enabled",
     "publicationMode": "interactive-client",
@@ -2569,7 +2583,7 @@
     "decidedOn": "2026-11-28",
     "record": "The site owner authorized a ceiling of 64 provider calls for requests of at least 500 words and seven initial groups, plus targeted jobs for the deciding check in the same regular Firefox session. Ordinary visitor admission remains three per browser and 30 globally each UTC day. The release decision requires a visible accepted result. Only counts and outcomes enter release evidence.",
     "note": "The site owner accepts occasional refusals and possible changes in meaning for a demonstration using non-sensitive text. Withdraw the converter if consent, privacy, admission or result clearing fails. The November 23 capacity reset was a one-time operation.",
-    "qualifiedSourceSetSha256": "e4e6260f36e2faa2de9ed3086470cd8d3237605d1804bbbc3b0ca49d6a7dbfc7"
+    "qualifiedSourceSetSha256": "85874060a5093d7b3eb95e33abaf24c98664ed2f80b343879a8aa5644b5f41d8"
   },
   "implementationBaselineRevision": "b211964213cd49e8335a73bcbebce3221c3a6bc2",
   "statusVocabulary": [
@@ -2584,7 +2598,7 @@
   "authority": {
     "canonicalSource": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "qualificationDossier": "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
-    "qualificationDossierSha256": "17d625e27a722af764d9d2a04f68055ac313311e0a2f1cdc26ceb25045fddf64",
+    "qualificationDossierSha256": "2b070e51504cc8bc2fc223f49dbbe784d6d063859a6b7ba987e75bedb6cb4dd8",
     "browserEvidence": {
       "status": "verified-sanitized-bundle",
       "path": "docs/text-to-lattice/browser-evidence/ttl-browser-20261123T143941Z-a495af12/TEXT-TO-LATTICE-BROWSER-EVIDENCE.json",
@@ -2658,7 +2672,7 @@
         "workers/text-to-lattice-lease",
         "workers/text-to-lattice-response-policy"
       ],
-      "sha256": "e4e6260f36e2faa2de9ed3086470cd8d3237605d1804bbbc3b0ca49d6a7dbfc7",
+      "sha256": "85874060a5093d7b3eb95e33abaf24c98664ed2f80b343879a8aa5644b5f41d8",
       "claim": "This digest binds the named source paths only, including the current remote contract, complete application, Rust, build script and test trees, API and response-policy Workers, historical inactive Worker sources, controlling Owner terms and baseline record, license-routing map, package metadata, and shipped legal-notice set. It excludes this register, the qualification dossier, the atlas, and generated output so the qualification record is not self-referential. A matching source digest is not deployment evidence."
     },
     "decisionRule": "The public client is enabled if and only if no gate is an open-release-blocker. Other statuses carry explicit evidence, safeguards, residual-risk rationale, follow-up, and post-deployment rollback conditions where applicable.",
@@ -2666,16 +2680,16 @@
     "claimBoundary": "This register records engineering evidence and release disposition. It is not legal advice, an upstream warranty, independent certification, or proof about artifacts other than the exact revisions and digests named here.",
     "browserEvidenceSourceCarry": {
       "format": "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1",
-      "authorization": "production-lifecycle-dec24-navigation",
+      "authorization": "production-lifecycle-dec24-cadence",
       "capturedCommit": "6166a3f430338331ca3f0336450e500571cbb896",
       "capturedSourceSetSha256": "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
-      "currentSourceSetSha256": "e4e6260f36e2faa2de9ed3086470cd8d3237605d1804bbbc3b0ca49d6a7dbfc7",
+      "currentSourceSetSha256": "85874060a5093d7b3eb95e33abaf24c98664ed2f80b343879a8aa5644b5f41d8",
       "evidenceId": "ttl-browser-20261123T143941Z-a495af12",
       "evidenceSha256": "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
       "proof": {
-        "path": "docs/release-evidence/text-to-lattice/dec24-navigation-source-digests.json",
-        "bytes": 50721,
-        "sha256": "43ceddaa78c2349ed7e631f32634c45e26d1efd71287c512e0ab07953fa4cba6"
+        "path": "docs/release-evidence/text-to-lattice/dec24-cadence-source-digests.json",
+        "bytes": 52674,
+        "sha256": "b2f55911a1bfbe4a64f44389b04d0ff768fcebe3a56ffea680ffe5d47a6ad1d2"
       }
     }
   },
