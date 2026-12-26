@@ -6,7 +6,7 @@ import { LegacyIcon, type LegacyIconName } from "../components/LegacyIcon";
 import { TerminalBranchTree } from "../components/TerminalBranchTree";
 import { skillStacks } from "../data";
 import ProjectPlay from "./ProjectPlay";
-import { proofFor, skillId } from "./skillEvidence";
+import { proofFor, roleProofFor, siteProofFor, skillId } from "./skillEvidence";
 import { projectsTitle, selectProjects } from "./projectSelection";
 
 const iconByStackId: Record<string, LegacyIconName> = {
@@ -30,20 +30,23 @@ function LinkedSkills({ items, onNavigate }: { items: string[]; onNavigate?: Ski
     <ul className="tool-branch-list">
       {items.map((label, index) => {
         const proof = proofFor(label);
+        const role = roleProofFor(label);
+        const site = siteProofFor(label);
+        const id = skillId(label);
         return (
           <li key={label} className="tool-branch-node">
             <div className="tool-branch-line">
               <span className="tool-branch-prefix" aria-hidden="true">
                 {index === items.length - 1 ? "└─ " : "├─ "}
               </span>
-              {proof ? (
+              {proof || role || site ? (
                 <a
                   className="tool-branch-label skill-proof-link"
-                  href={`/resume/?skill=${skillId(label)}#projects-title`}
-                  onClick={event => onNavigate?.(event, event.currentTarget.href)}
+                  href={role?.canonicalPath ?? site?.url ?? `/resume/?skill=${id}#proof-${id}`}
+                  onClick={role || site ? undefined : event => onNavigate?.(event, event.currentTarget.href)}
                 >
                   <span className="skill-proof-name">{label}</span>
-                  <small>{proof.length} {proof.length === 1 ? "project" : "projects"}</small>
+                  <small>{proof ? `${proof.length} ${proof.length === 1 ? "project" : "projects"}` : role ? role.subtitle + " role" : site?.title}</small>
                 </a>
               ) : (
                 <span className="tool-branch-label">{label}</span>
@@ -167,7 +170,7 @@ export default function SkillStacks() {
   const closeSkillStack = useCallback(() => dismiss(() => setSelectedStackId(null)), [dismiss]);
 
   const followSkill: SkillNavigation = (event) => {
-    if (!selectProjects(event)) return;
+    if (!selectProjects(event, selectedStackId)) return;
     // The link selected a different section. Restore focus at the new evidence
     // instead of returning to a disclosure that is now below the viewport.
     returnFocusRef.current = document.getElementById(projectsTitle);

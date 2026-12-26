@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `85874060a5093d7b3eb95e33abaf24c98664ed2f80b343879a8aa5644b5f41d8`
+**Qualified source-set SHA-256:** `2d5d5e9498b1859cb6b83d50547b8437bb2ce9cf466f1cd463bb5cd5e5037092`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -93,6 +93,12 @@ Both builds check the original 4,096-token window and the 10,000-byte canary lim
 The [navigation comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec24-navigation-source-digests.json) accounts for all 305 qualified sources in the [published tokenizer release](https://github.com/howardhayden/folio/commit/ea45fc47128f9bff399781b386b58dbccba76524). Eight changed files cover keyboard navigation, search, tests and release verification. The converter, prompts, privacy controls, network policy and Workers retain their published bytes. The browser observations from release 729 remain limited to submission, privacy and result clearing.
 
 The Pages workflow checks the exact file changes against that single parent. It requires a verified build matching current main, a successful conversion on the existing service and a saved receipt. The navigation release leaves the deployed Workers in place.
+
+### Portfolio evidence and navigation
+
+The [portfolio comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec26-evidence-source-digests.json) verifies all 305 files from the [published forest release](https://github.com/howardhayden/folio/commit/3ffde86e86d63badba60fee3d5c2ae9fb791237b) and identifies six new files separately. The 30 edits and six additions cover portfolio copy, résumé search and history, skill references, public exports, tests and release verification. The converter, prompts, privacy controls, network policy and Workers retain their published bytes.
+
+The Pages workflow checks the exact parent and reviewed paths, verifies the current build and saves a receipt for a fresh conversion on the existing service before publication. Release 729 supplies browser evidence only for submission, privacy and result clearing.
 
 ### Forest timing
 

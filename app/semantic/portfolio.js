@@ -3,12 +3,14 @@ import {
   skillStacks,
   timeline,
   tools,
+  RESUME_CONTENT_UPDATED,
+  SHELF_CONTENT_UPDATED,
   TOOLS_CONTENT_UPDATED,
   TOOLS_CONTENT_VERSION,
 } from "../data.ts";
 import { ASCII_CAT_DRAWING_DESCRIPTION as ASCII_CHARACTER_DESCRIPTION } from "../components/catDrawing.js";
 import {
-  homeIntroduction, homeQuestions, person, practiceStandards,
+  HOME_CONTENT_UPDATED, homeIntroduction, homeQuestions, person, practiceStandards,
   resumeEducationOverview, sharedRequirements, shelfNotice,
   SITE_CONTENT_TERMS_URL, SITE_CONTENT_UPDATED, SITE_CONTENT_VERSION,
   SITE_ORIGIN, SITE_REPOSITORY, SITE_SOURCE_TERMS_URL,
@@ -22,6 +24,8 @@ import {
   PROJECT_CONTENT_UPDATED, PROJECT_CONTENT_VERSION, projectBySlug, projects,
 } from "../resume/projects.js";
 import { resumeDetailBySlug, resumeDetailList } from "../resume/resumeDetails.js";
+import { documents, essays } from "../content/writing.js";
+import { linesOfThought, skillEvidence } from "./curation.js";
 import { canonicalHtmlRoutes } from "./routes.js";
 
 export const absoluteUrl = (pathname) => new URL(pathname, SITE_ORIGIN).href;
@@ -45,7 +49,7 @@ const applicationDescription = applicationReleaseStatus === "held"
 const applicationReleaseNotes = applicationReleaseStatus === "held"
   ? textToLatticeContract.heldReleaseNotes
   : [];
-const provenance = (sourcePaths, version = SITE_CONTENT_VERSION, lastUpdated = SITE_CONTENT_UPDATED) => ({
+const provenance = (sourcePaths, version, lastUpdated) => ({
   repository: SITE_REPOSITORY,
   sourcePaths: [...sourcePaths],
   version,
@@ -192,10 +196,25 @@ function projectRecord(project) {
   };
 }
 
-const projectsContentUpdated = projects.reduce((latest, { lastUpdated }) => (
-  lastUpdated && lastUpdated > latest ? lastUpdated : latest
-), PROJECT_CONTENT_UPDATED);
-const resumeContentUpdated = projectsContentUpdated > SITE_CONTENT_UPDATED ? projectsContentUpdated : SITE_CONTENT_UPDATED;
+// Dates describe authored records. Building the site never refreshes them.
+const latestDate = (...dates) => dates.reduce((latest, date) => date > latest ? date : latest);
+const projectsContentUpdated = latestDate(...projects.map(project => project.lastUpdated ?? PROJECT_CONTENT_UPDATED));
+const resumeContentUpdated = latestDate(RESUME_CONTENT_UPDATED, projectsContentUpdated);
+const terminalIndex = absoluteUrl("/terminal/index.txt");
+const terminalUpdated = latestDate(HOME_CONTENT_UPDATED, resumeContentUpdated, TOOLS_CONTENT_UPDATED, SHELF_CONTENT_UPDATED);
+const updatedByUrl = new Map([
+  [absoluteUrl("/"), HOME_CONTENT_UPDATED],
+  [absoluteUrl("/resume/"), resumeContentUpdated],
+  [absoluteUrl("/projects/"), projectsContentUpdated],
+  [absoluteUrl("/tools/"), TOOLS_CONTENT_UPDATED],
+  [absoluteUrl("/shelf/"), SHELF_CONTENT_UPDATED],
+  [absoluteUrl(textToLatticeContract.canonicalPath), textToLatticeContract.lastUpdated],
+  ...projects.map(project => [absoluteUrl(project.canonicalPath), project.lastUpdated ?? PROJECT_CONTENT_UPDATED]),
+  ...projectDocuments.map(document => [document.htmlUrl, PROJECT_DOCUMENTS_UPDATED]),
+  [terminalIndex, terminalUpdated],
+]);
+const portfolioUpdated = latestDate(SITE_CONTENT_UPDATED, ...updatedByUrl.values());
+const modified = (url) => updatedByUrl.get(url) ?? SITE_CONTENT_UPDATED;
 
 export const projectsManifest = {
   schema: absoluteUrl("/schemas/projects-v2.schema.json"),
@@ -237,7 +256,9 @@ export const resumeManifest = {
     courses: [...(detail.courses ?? [])],
     canonicalUrl: absoluteUrl(detail.canonicalPath),
   })),
+  linesOfThought,
   skillStacks: skillStacks.map(skillStackRecord),
+  skillEvidence,
   projects: projects.map((project) => {
     const { id, name, canonicalUrl, thesis, summary, status, publication, interactiveRelease, documentation, limitations } = projectRecord(project);
     return {
@@ -247,7 +268,10 @@ export const resumeManifest = {
       limitations: { documented: limitations.documented, items: [...limitations.items] },
     };
   }),
-  provenance: provenance(["app/data.ts", "app/resume/resumeDetails.js", "app/resume/projects.js", "app/content/siteContent.js"], SITE_CONTENT_VERSION, resumeContentUpdated),
+  provenance: provenance([
+    "app/data.ts", "app/resume/resumeDetails.js", "app/resume/projects.js", "app/content/siteContent.js",
+    "app/resume/skillEvidence.ts", "app/resume/thoughts.ts", "app/resume/experienceMap.ts", "app/resume/universityChronology.ts",
+  ], SITE_CONTENT_VERSION, resumeContentUpdated),
 };
 
 export const toolsManifest = {
@@ -265,7 +289,7 @@ export const toolsManifest = {
 
 export const shelfManifest = {
   version: SITE_CONTENT_VERSION,
-  asOf: SITE_CONTENT_UPDATED,
+  asOf: SHELF_CONTENT_UPDATED,
   canonicalUrl: absoluteUrl("/shelf/"),
   notice: shelfNotice,
   items: papers.map((paper, index) => ({
@@ -276,7 +300,7 @@ export const shelfManifest = {
     authors: [...paper.authors],
     collections: [...paper.collections],
   })),
-  provenance: provenance(["app/data.ts", "app/content/siteContent.js"]),
+  provenance: provenance(["app/data.ts", "app/content/siteContent.js"], SITE_CONTENT_VERSION, SHELF_CONTENT_UPDATED),
 };
 
 function pageNode(pathname, name, description, type = "WebPage", mainEntity = null) {
@@ -284,6 +308,7 @@ function pageNode(pathname, name, description, type = "WebPage", mainEntity = nu
     "@id": `${absoluteUrl(pathname)}#page`,
     "@type": type,
     url: absoluteUrl(pathname),
+    dateModified: modified(absoluteUrl(pathname)),
     name,
     description,
     isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
@@ -303,7 +328,7 @@ function projectJsonLdNode(project) {
     url: record.canonicalUrl,
     sameAs: project.url,
     datePublished: project.publication.value,
-    ...(project.lastUpdated ? { dateModified: project.lastUpdated } : {}),
+    dateModified: record.provenance.lastUpdated,
     ...(project.publication.start && project.publication.end ? {
       temporalCoverage: `${project.publication.start}/${project.publication.end}`,
     } : {}),
@@ -453,7 +478,7 @@ export const knowledgeGraph = {
   "@graph": [
     {
       "@id": `${SITE_ORIGIN}/#website`, "@type": "WebSite", url: `${SITE_ORIGIN}/`, name: "hah.dev",
-      description: person.headline, author: { "@id": person.id }, dateModified: SITE_CONTENT_UPDATED,
+      description: person.headline, author: { "@id": person.id }, dateModified: portfolioUpdated,
       license: SITE_CONTENT_TERMS_URL, [namespaceGraphId("sourceCodeTerms")]: SITE_SOURCE_TERMS_URL,
     },
     {
@@ -469,14 +494,8 @@ export const knowledgeGraph = {
     pageNode("/requirements/", "Requirements", "Shared public project requirements and practice standards.", "CollectionPage", requirementSetId),
     pageNode("/ns/", "hah.dev semantic vocabulary", "Definitions for the hah.dev JSON-LD extension terms.", "CollectionPage", namespaceSetId),
     pageNode("/third-party-notices/", "Legal and third-party notices", "Current Owner terms, historical license records, and third-party attribution for hah.dev and Text to Lattice.", "WebPage", thirdPartyDocumentsId),
-    ...projects.map((project) => ({
-      ...pageNode(project.canonicalPath, project.name, project.thesis, "WebPage", projectGraphId(project)),
-      ...(project.lastUpdated ? { dateModified: project.lastUpdated } : {}),
-    })),
-    {
-      ...pageNode(textToLatticeContract.canonicalPath, textToLatticeContract.name, applicationDescription, "WebPage", applicationId),
-      dateModified: textToLatticeContract.lastUpdated,
-    },
+    ...projects.map((project) => pageNode(project.canonicalPath, project.name, project.thesis, "WebPage", projectGraphId(project))),
+    pageNode(textToLatticeContract.canonicalPath, textToLatticeContract.name, applicationDescription, "WebPage", applicationId),
     ...resumeDetailList.map((detail) => pageNode(detail.canonicalPath, detail.title, `${detail.title}${detail.subtitle ? `, ${detail.subtitle}` : ""}: ${detail.period}.`, "WebPage", `${absoluteUrl(detail.canonicalPath)}#record`)),
     { "@id": requirementSetId, "@type": "DefinedTermSet", name: "hah.dev project requirements and practice standards", url: absoluteUrl("/requirements/") },
     ...requirementNodes,
@@ -613,12 +632,51 @@ const documentationMarkdownLine = (document) => document.markdownUrl
   ? `${document.label}: HTML ${document.url}; Markdown ${document.markdownUrl}`
   : `${document.label}: ${document.url}`;
 
-export function renderAboutMarkdown() {
+export function renderAboutMarkdown({ includeWorkbench = true } = {}) {
+  const writing = [
+    ...essays.map(({ title, href }) => `[${title}](${absoluteUrl(href)}) — Essay`),
+    ...documents.map(({ title, kind, href }) => `[${title}](${absoluteUrl(href)}) — ${kind}`),
+  ];
   const questions = homeQuestions.map(({ question, answer }) => {
     const rendered = Array.isArray(answer) ? answer.map((item) => `1. ${item}`).join("\n") : answer;
     return `## ${heading(question)}\n\n${rendered}`;
   }).join("\n\n");
-  return `# ${person.name}\n\nCanonical URL: ${SITE_ORIGIN}/\n\nVisual: ${ASCII_CHARACTER_DESCRIPTION}\n\n${homeIntroduction.join("\n\n")}\n\n${questions}\n`;
+  return [
+    `# ${person.name}`,
+    `Canonical URL: ${SITE_ORIGIN}/`,
+    `Visual: ${ASCII_CHARACTER_DESCRIPTION}`,
+    ...homeIntroduction,
+    ...(includeWorkbench ? ["## Workbench", bullets(linesOfThought.map(line => `[${line.title}](${line.url}) — ${line.question}`))] : []),
+    "## Writing", bullets(writing),
+    "## Terminal", `[Terminal index](${terminalIndex})\n\n\`curl -fsSL ${terminalIndex}\``,
+    questions,
+  ].join("\n\n") + "\n";
+}
+
+function renderLinesOfThought() {
+  return linesOfThought.map(line => {
+    const stops = line.stops.map(({ id, date, label, reading }) => {
+      const stop = new URL(line.url);
+      stop.searchParams.set("stop", id);
+      return `${date} · [${label}](${stop.href})${reading ? " — " + reading : ""}`;
+    });
+    return `## [${line.title}](${line.url})\n\n${line.question}\n\n${bullets(stops)}`;
+  }).join("\n\n");
+}
+
+function renderSkillEvidence() {
+  // Group related skills when the example and destination are identical.
+  const examples = new Map();
+  for (const [skill, items] of Object.entries(skillEvidence)) {
+    for (const { title, artifact, sourceTitle, url, basis, note } of items) {
+      const label = [title, artifact ?? sourceTitle].filter(Boolean).join(" · ");
+      const context = basis === "technology" ? "Listed technology" : note;
+      const detail = `[${label}](${url})${context ? " — " + context : ""}`;
+      if (!examples.has(detail)) examples.set(detail, []);
+      examples.get(detail).push(skill);
+    }
+  }
+  return bullets([...examples].map(([detail, labels]) => `${labels.join(", ")} · ${detail}`));
 }
 
 export function renderResumeMarkdown() {
@@ -632,7 +690,7 @@ export function renderResumeMarkdown() {
   }).join("\n\n");
   const activities = resumeManifest.educationOverview.activities.map(({ label, start }) => `- ${label} — ${start}`).join("\n");
   const projectCards = resumeManifest.projects.map((project) => `## ${heading(project.name)}\n\nCanonical URL: ${project.canonicalUrl}${project.interactiveRelease === "not-applicable" ? "" : `\n\nInteractive client: ${heading(project.interactiveRelease)}`}\n\n${project.summary.join("\n\n")}\n\n### Documentation\n\n${bullets(project.documentation.map(documentationMarkdownLine))}\n\n### Limitations\n\n${bullets(project.limitations.items)}`).join("\n\n");
-  return `# Resume\n\nCanonical URL: ${resumeManifest.canonicalUrl}\n\n## University\n\nGraduated ${resumeManifest.educationOverview.graduated}\n\n${activities}\n\n# Experience and education\n\n${experience}\n\n# Expanded résumé details\n\n${details}\n\n# Projects\n\n${projectCards}\n\n# Skill stacks\n\n${skills}\n`;
+  return `# Resume\n\nCanonical URL: ${resumeManifest.canonicalUrl}\n\n## University\n\nGraduated ${resumeManifest.educationOverview.graduated}\n\n${activities}\n\n# Workbench — Lines of thought\n\n${renderLinesOfThought()}\n\n# Experience and education\n\n${experience}\n\n# Expanded résumé details\n\n${details}\n\n# Projects\n\n${projectCards}\n\n# Skill evidence\n\n${renderSkillEvidence()}\n\n# Skill stacks\n\n${skills}\n`;
 }
 
 function relationshipLabel(item) {
@@ -810,13 +868,13 @@ export function renderLlmsTxt() {
     : applicationReleaseStatus === "enabled"
       ? "The Text to Lattice interactive client is enabled."
       : "No Text to Lattice interactive client is represented as available.";
-  return `# hah.dev\n\n> ${person.headline}\n\nAuthoritative public portfolio map. ${releaseBoundary} After explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; standard daily admission is 30 transformations globally and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. The original operator-ended browser qualification temporarily lifted both limits. The server uses Parasail for Qwen generation and CoreWeave for Llama 3.3 70B review. Hugging Face routes both models through OpenRouter. hah.dev does not incorporate submitted text or results into these public files or retain them in application storage, raw-content logs, caches, queues, or analytics; the browser does not retry automatically, and the server does not fall back to another provider or model. ${textToLatticeContract.securityAndPrivacy.huggingFace.residualDisclosure}\n\n## Primary pages\n\n- [About](${SITE_ORIGIN}/)\n- [Resume](${absoluteUrl("/resume/")})\n- [Projects](${absoluteUrl("/projects/")})\n- [Requirements](${absoluteUrl("/requirements/")})\n- [Semantic vocabulary](${absoluteUrl("/ns/")})\n- [Legal and third-party notices](${absoluteUrl("/third-party-notices/")})\n- [Tools](${absoluteUrl("/tools/")})\n- [Shelf](${absoluteUrl("/shelf/")})\n\n## Lattice documentation\n\n${documentation}\n\n### Text to Lattice release evidence\n\n${releaseEvidence}\n\n## Structured records\n\n- [Project manifest](${absoluteUrl("/projects.json")})\n- [Resume manifest](${absoluteUrl("/resume.json")})\n- [Tools manifest](${absoluteUrl("/tools.json")})\n- [Shelf manifest](${absoluteUrl("/shelf.json")})\n- [Knowledge graph](${absoluteUrl("/knowledge-graph.jsonld")})\n- [Project schema, current v2](${absoluteUrl("/schemas/projects-v2.schema.json")})\n- [Project schema, archived v1](${absoluteUrl("/schemas/projects-v1.schema.json")})\n\n## Canonical text\n\n- [About Markdown](${absoluteUrl("/content/about.md")})\n- [Resume Markdown](${absoluteUrl("/content/resume.md")})\n- [Projects Markdown](${absoluteUrl("/content/projects.md")})\n- [Tools Markdown](${absoluteUrl("/content/tools.md")})\n- [Shelf Markdown](${absoluteUrl("/content/shelf.md")})\n- [Complete authoritative text](${absoluteUrl("/llms-full.txt")})\n\n## Provenance and terms\n\n- [Portfolio repository](${SITE_REPOSITORY})\n- Site content version: ${SITE_CONTENT_VERSION}\n- Last updated: ${SITE_CONTENT_UPDATED}\n- [Current source terms](${SITE_SOURCE_TERMS_URL})\n- [Authored portfolio-content terms](${SITE_CONTENT_TERMS_URL})\n- [Legal, historical, and third-party notices](${absoluteUrl("/third-party-notices/")})\n`;
+  return `# hah.dev\n\n> ${person.headline}\n\nAuthoritative public portfolio map. ${releaseBoundary} After explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; standard daily admission is 30 transformations globally and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. The original operator-ended browser qualification temporarily lifted both limits. The server uses Parasail for Qwen generation and CoreWeave for Llama 3.3 70B review. Hugging Face routes both models through OpenRouter. hah.dev does not incorporate submitted text or results into these public files or retain them in application storage, raw-content logs, caches, queues, or analytics; the browser does not retry automatically, and the server does not fall back to another provider or model. ${textToLatticeContract.securityAndPrivacy.huggingFace.residualDisclosure}\n\n## Primary pages\n\n- [About](${SITE_ORIGIN}/)\n- [Resume](${absoluteUrl("/resume/")})\n- [Projects](${absoluteUrl("/projects/")})\n- [Requirements](${absoluteUrl("/requirements/")})\n- [Semantic vocabulary](${absoluteUrl("/ns/")})\n- [Legal and third-party notices](${absoluteUrl("/third-party-notices/")})\n- [Tools](${absoluteUrl("/tools/")})\n- [Shelf](${absoluteUrl("/shelf/")})\n\n## Lattice documentation\n\n${documentation}\n\n### Text to Lattice release evidence\n\n${releaseEvidence}\n\n## Structured records\n\n- [Project manifest](${absoluteUrl("/projects.json")})\n- [Resume manifest](${absoluteUrl("/resume.json")})\n- [Tools manifest](${absoluteUrl("/tools.json")})\n- [Shelf manifest](${absoluteUrl("/shelf.json")})\n- [Knowledge graph](${absoluteUrl("/knowledge-graph.jsonld")})\n- [Project schema, current v2](${absoluteUrl("/schemas/projects-v2.schema.json")})\n- [Project schema, archived v1](${absoluteUrl("/schemas/projects-v1.schema.json")})\n\n## Canonical text\n\n- [Terminal index](${terminalIndex})\n- [About Markdown](${absoluteUrl("/content/about.md")})\n- [Resume Markdown](${absoluteUrl("/content/resume.md")})\n- [Projects Markdown](${absoluteUrl("/content/projects.md")})\n- [Tools Markdown](${absoluteUrl("/content/tools.md")})\n- [Shelf Markdown](${absoluteUrl("/content/shelf.md")})\n- [Complete authoritative text](${absoluteUrl("/llms-full.txt")})\n\n## Provenance and terms\n\n- [Portfolio repository](${SITE_REPOSITORY})\n- Site content version: ${SITE_CONTENT_VERSION}\n- Last updated: ${portfolioUpdated}\n- [Current source terms](${SITE_SOURCE_TERMS_URL})\n- [Authored portfolio-content terms](${SITE_CONTENT_TERMS_URL})\n- [Legal, historical, and third-party notices](${absoluteUrl("/third-party-notices/")})\n`;
 }
 
 export function renderLlmsFull() {
   const requirements = [...sharedRequirements, ...practiceStandards].map((item) => `- ${item.label}: ${item.description} (${requirementGraphId(item.id)})`).join("\n");
   const vocabulary = namespaceTerms.map((item) => `- ${item.id}: ${item.description}`).join("\n");
-  return `# hah.dev — complete authoritative portfolio text\n\nAs of: ${SITE_CONTENT_UPDATED}\nVersion: ${SITE_CONTENT_VERSION}\nRepository: ${SITE_REPOSITORY}\nCurrent site source terms: ${SITE_SOURCE_TERMS_URL}\nAuthored portfolio-content terms: ${SITE_CONTENT_TERMS_URL}\n\n## Representation boundary\n\nThis file contains owner-authored public portfolio information. Only after explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; standard daily admission is 30 transformations globally and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. The original operator-ended browser qualification temporarily lifted both limits. Its server uses Parasail for Qwen generation and CoreWeave for Llama 3.3 70B review. Hugging Face routes both models through OpenRouter. hah.dev does not incorporate source, prompts, candidates, findings, or results here or keep them in application storage, raw-content logs, caches, queues, or analytics. The browser does not retry automatically, and the server does not fall back to another provider or model. ${textToLatticeContract.securityAndPrivacy.huggingFace.residualDisclosure}\n\n## Requirements and practice standards\n\n${requirements}\n\n## Semantic vocabulary\n\n${vocabulary}\n\n---\n\n${renderAboutMarkdown()}\n\n---\n\n${renderResumeMarkdown()}\n\n---\n\n${renderProjectsMarkdown()}\n\n---\n\n${renderToolsMarkdown()}\n\n---\n\n${renderShelfMarkdown()}`;
+  return `# hah.dev — complete authoritative portfolio text\n\nAs of: ${portfolioUpdated}\nVersion: ${SITE_CONTENT_VERSION}\nRepository: ${SITE_REPOSITORY}\nCurrent site source terms: ${SITE_SOURCE_TERMS_URL}\nAuthored portfolio-content terms: ${SITE_CONTENT_TERMS_URL}\n\n## Representation boundary\n\nThis file contains owner-authored public portfolio information. The Writing section links to the selected essays and documents. Only after explicit confirmation, Text to Lattice first sends a content-free bodyless cookie-setup POST to the same-origin /api/lattice path and, after an accepted 204, exactly one content-bearing POST with {text, requested_mode, schema_version: 1}. Only the second request contains submitted text or can initiate provider processing. The browser may attach one API-scoped opaque HttpOnly quota cookie; standard daily admission is 30 transformations globally and 3 per ordinary persistent cookie jar, without IP identity or browser fingerprinting. The original operator-ended browser qualification temporarily lifted both limits. Its server uses Parasail for Qwen generation and CoreWeave for Llama 3.3 70B review. Hugging Face routes both models through OpenRouter. hah.dev does not incorporate source, prompts, candidates, findings, or results here or keep them in application storage, raw-content logs, caches, queues, or analytics. The browser does not retry automatically, and the server does not fall back to another provider or model. ${textToLatticeContract.securityAndPrivacy.huggingFace.residualDisclosure}\n\n## Requirements and practice standards\n\n${requirements}\n\n## Semantic vocabulary\n\n${vocabulary}\n\n---\n\n${renderAboutMarkdown({ includeWorkbench: false })}\n\n---\n\n${renderResumeMarkdown()}\n\n---\n\n${renderProjectsMarkdown()}\n\n---\n\n${renderToolsMarkdown()}\n\n---\n\n${renderShelfMarkdown()}`;
 }
 
 const xmlEscape = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
@@ -824,12 +882,9 @@ export function renderSitemap() {
   const urls = [
     ...canonicalHtmlRoutes.map(({ pathname }) => absoluteUrl(pathname)),
     ...projectDocuments.map(({ htmlUrl }) => htmlUrl),
+    terminalIndex,
   ];
-  const updatedByUrl = new Map([
-    [absoluteUrl(textToLatticeContract.canonicalPath), textToLatticeContract.lastUpdated],
-    ...projects.filter(({ lastUpdated }) => lastUpdated).map((project) => [absoluteUrl(project.canonicalPath), project.lastUpdated]),
-  ]);
-  const rows = urls.map((url) => `  <url>\n    <loc>${xmlEscape(url)}</loc>\n    <lastmod>${updatedByUrl.get(url) ?? SITE_CONTENT_UPDATED}</lastmod>\n  </url>`).join("\n");
+  const rows = urls.map((url) => `  <url>\n    <loc>${xmlEscape(url)}</loc>\n    <lastmod>${modified(url)}</lastmod>\n  </url>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${rows}\n</urlset>\n`;
 }
 export function renderRobots() {

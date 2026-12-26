@@ -37,6 +37,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link rel="help" type="text/plain" href="https://hah.dev/terminal/index.txt" title="Terminal index" />
         {textToLatticeEnabled ? (
           <meta
             content={TEXT_TO_LATTICE_DOCUMENT_POLICY["Content-Security-Policy"]}

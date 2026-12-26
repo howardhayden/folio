@@ -1,27 +1,41 @@
 # Hayden Howard Portfolio
 
-A progressively enhanced portfolio for Hayden Howard, centered on systems, information, resilience, and public service. The refactor deliberately preserves the original Bootstrap-era presentation and interaction design: its Jost typography, light navigation, interactive ASCII landing composition, pulsing Q&A, masonry cards, alternating timeline, modal details, hover motion, and blurred shelf-search overlay.
+Hayden Howard’s portfolio connects work in systems, information, resilience and public service through recurring questions. Visitors can explore in a browser, read the plain text files in a terminal or use a local, offline copy.
 
 ## Views
 
-- `/` — introduction, animated ASCII illustration, and Q&A
-- `/resume/` — structured skill stacks, career timeline, education, and projects
-- `/tools/` — a considered productivity and technology stack
-- `/shelf/` — a progressively enhanced, filterable catalogue of 32 works
-- `/projects/` — canonical project records and relationships
+- `/` — Workbench, Writing and About, including the interactive ASCII cat and Q&A
+- `/resume/` — Search, Timeline and Skill Stacks. A line of thought connects roles, education and projects. Forest traces the connections through time. Lists offers the same records without the animation and is available without JavaScript.
+- `/tools/` — tools and provisions
+- `/shelf/` — a filterable catalogue of selected works
+- `/projects/` — canonical project records, documentation and relationships
 - `/requirements/` and `/ns/` — shared requirements and the site vocabulary
+
+## Terminal
+
+The [Terminal index](https://hah.dev/terminal/index.txt) links plain text files that work with curl. Start with the index, then follow a question or look up a skill.
+
+```sh
+curl -fsSL https://hah.dev/terminal/index.txt
+curl -fsSL https://hah.dev/terminal/workbench/evidence.txt
+curl -fsSL https://hah.dev/terminal/skills.txt
+```
+
+For offline exploration, save [resume.mjs](https://hah.dev/terminal/resume.mjs), review it, then run `node resume.mjs` in a terminal with Node.js 22.13 or later. Try `help`, `follow evidence`, `open 2`, `cat skills/state-modeling` or `grep "estonia" resume`. The explorer uses a local snapshot of the public records. Its text search matches literal wording. The browser’s Resume Search also recognizes related concepts.
+
+The [public map](https://hah.dev/llms.txt) lists machine-readable records and [portfolio text](https://hah.dev/llms-full.txt). The static export generates both the Terminal files and these records from the same sources.
 
 ## Architecture
 
 - Canonical Next-compatible routes rendered through Vinext and exported as static HTML
-- Native navigation between canonical pages; legacy query/hash state remains a client-side compatibility path
+- Native navigation between canonical pages and direct links to questions and timeline records
 - Reusable shared chrome and conditionally mounted view components
 - Typed data for skills, roles, tools, and shelf records
 - An ASCII cat generated from a small 3D skeleton, with continuous tracking, long reaches, repeated bats, grooming, petting, and settling
 - One focused client component for shelf filtering and sorting
 - Bootstrap 4.6.2 styling retained locally for visual compatibility
 - React-managed interactions in place of jQuery and page-global DOM scripts
-- A single responsive stylesheet with reduced-motion fallbacks
+- Shared and view-specific stylesheets with reduced-motion fallbacks
 - Direct JSON, JSON-LD, Markdown, sitemap, robots, and llms artifacts for machine-readable access
 - Ontology-first fuzzy Search adapters whose evolving subject vocabularies remain part of each product's information architecture
 
@@ -49,7 +63,7 @@ npm run lint
 npm test
 ```
 
-The test command validates every ASCII pose, performs a production build, validates the worker artifact, and checks the index shell and each rendered state.
+The test command checks release evidence, validates ASCII poses, builds the static site and runs Node’s test suite.
 
 ## Accessibility and performance notes
 
@@ -59,7 +73,7 @@ The test command validates every ASCII pose, performs a production build, valida
 - Stable accessible description for changing ASCII frames, with the character data hidden from repeated assistive-technology announcements
 - Fine-pointer anatomical touch regions, touch-safe ambient motion, and a reduced-motion resting pose
 - Pointer input is sampled at most once per animation frame; frame changes bypass React renders while retaining fixed geometry
-- Search, blur, cards, timeline, and modal behavior retained
+- The ASCII forest has a text alternative in Lists
 - Modal information remains present in structured source data
 - Reduced-motion support and mobile-first layout fallbacks
 - No jQuery, Bootstrap JavaScript, or page-specific global scripts

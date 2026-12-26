@@ -1,10 +1,11 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import { SITE_ORIGIN } from "../content/siteContent.js";
 import { projects } from "./projects.js";
 import { readings } from "./experienceMap";
 import type { Thought } from "./thoughts";
-import { proofFor, type ResumeProject } from "./skillEvidence";
+import { proofFor, proofURL, type Proof, type ResumeProject } from "./skillEvidence";
 import "./thoughts.css";
 
 const byDate = [...projects].sort((a, b) => b.publication.value.localeCompare(a.publication.value));
@@ -17,6 +18,20 @@ export const TimelineProjects = createContext<{
   selected?: string;
   skill?: string;
 }>({ listing: true });
+
+export function Evidence({ match }: { match: Proof }) {
+  const destination = proofURL(match);
+  const href = destination.startsWith(SITE_ORIGIN + "/") ? destination.slice(SITE_ORIGIN.length) : destination;
+  const title = match.source?.title ?? (match.note ? "Project summary" : "Technology list");
+  return (
+    <p className="thought-evidence">
+      {match.note}
+      {!match.artifact && (
+        <>{" "}<a className="signal-fuzz" href={href} aria-label={title + " for " + match.project.name}>{title}</a></>
+      )}
+    </p>
+  );
+}
 
 export default function ProjectBrowser({ children }: {
   children: (project: ResumeProject, artifact?: string, reading?: string) => ReactNode;
@@ -34,13 +49,9 @@ export default function ProjectBrowser({ children }: {
           const reading = visible && line ? readings[line.id]?.[project.id] : undefined;
           return (
             <div className={visible && !listing ? "thought-project trace-project" : "thought-project"}
-              key={project.id} data-project-id={project.id} data-match={visible}>
-              {match && (
-                <p className="thought-evidence">
-                  {match.note ?? project.technologies.join(" · ")}
-                  {skill === "SQLite" && <a href={project.canonicalPath + "#technologies"}> See technologies</a>}
-                </p>
-              )}
+              key={project.id} data-project-id={project.id} data-match={visible}
+              aria-current={listing && selected === project.id ? "step" : undefined}>
+              {match && <Evidence match={match} />}
               {children(project, match?.artifact, reading)}
             </div>
           );

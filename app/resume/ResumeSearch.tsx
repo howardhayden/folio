@@ -11,10 +11,12 @@ import {
 } from "react";
 import { skillStacks, timeline } from "../data.ts";
 import { UnderFog, useFog } from "../components/useFog";
-import { selectionEvent } from "./projectSelection";
+import { projectsTitle, selectionEvent } from "./projectSelection";
+import { captureResult, returnToResult, type SearchReturn } from "./searchReturn";
 import { searchResume, type ResumeResult, type ResumeResults } from "./thoughtSearch";
 import { projects } from "./projects.js";
 import { TimelineManifest } from "./ResumeExperience";
+import { Evidence } from "./ProjectBrowser";
 import { ResumeProjectHeldCard } from "./ResumeProjectsHeld";
 import {
   RESUME_SEARCH_CLASS_ORDER,
@@ -46,6 +48,7 @@ function ResumeSearchResultCard({
   if (project) {
     return (
       <div className="thought-project">
+        {hit.proof && <Evidence match={hit.proof} />}
         <ResumeProjectHeldCard
           project={project}
           highlightLabel={hit.highlightLabel}
@@ -90,6 +93,8 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const suppressFocusActivation = useRef(false);
   const destinationRef = useRef<URL | null>(null);
+  const returns = useRef(new Map<string, SearchReturn>());
+  const pendingReturn = useRef<SearchReturn | null>(null);
   // Keep one real sheet beneath the input. An empty open search ices over
   // the original content exactly as Shelf does, with no blank white overlay.
   const requested = active && query.trim() ? "find/" + query : "resume";
@@ -112,11 +117,14 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
 
   const activate = () => {
     if (suppressFocusActivation.current) return;
+    pendingReturn.current = null;
     destinationRef.current = null;
     setActive(true);
   };
 
   const closeSearch = useCallback(() => {
+    pendingReturn.current = null;
+    returns.current.delete(history.state?.resumeReturn);
     suppressFocusActivation.current = true;
     try {
       inputRef.current?.focus({ preventScroll: true });
@@ -137,17 +145,53 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
       || event.altKey
     ) return;
     const destination = new URL(href, window.location.href);
-    const currentPath = canonicalRoutePath(window.location.pathname);
     const destinationPath = canonicalRoutePath(destination.pathname);
-    if (!destination.hash || destination.origin !== location.origin || currentPath !== destinationPath) return;
+    if (!destination.hash || destination.origin !== location.origin || destinationPath !== "/resume/") return;
     event.preventDefault();
+    const token = crypto.randomUUID();
+    const saved = returns.current;
+    saved.delete(history.state?.resumeReturn);
+    if (saved.size >= 20) saved.delete(saved.keys().next().value!);
+    saved.set(token, captureResult(displayedQuery, event.currentTarget));
+    history.replaceState({ resumeReturn: token }, "");
     // Select the entry while the resume is still covered, so the timeline
     // can switch immediately underneath the outgoing search results.
     window.history.pushState(null, "", destination.href);
     window.dispatchEvent(new Event(selectionEvent));
     destinationRef.current = destination;
     closeSearch();
-  }, [closeSearch]);
+  }, [closeSearch, displayedQuery]);
+
+  useEffect(() => {
+    function traverse() {
+      const saved = returns.current.get(history.state?.resumeReturn);
+      destinationRef.current = null;
+      pendingReturn.current = saved ?? null;
+      if (saved) {
+        setQuery(saved.query);
+        setActive(true);
+      } else if (active) {
+        // Forward, or a second Back before the first transition cleared.
+        if (location.hash) destinationRef.current = new URL(location.href);
+        setActive(false);
+        setQuery("");
+      }
+    }
+    window.addEventListener("popstate", traverse);
+    return () => window.removeEventListener("popstate", traverse);
+  }, [active]);
+
+  useEffect(() => {
+    const saved = pendingReturn.current;
+    if (!saved || resultsInert || !active || displayedQuery !== saved.query) return;
+    // Let browser scroll restoration and the incoming fog swap finish first.
+    const frame = requestAnimationFrame(() => {
+      if (pendingReturn.current !== saved || !inputRef.current) return;
+      pendingReturn.current = null;
+      returnToResult(saved, inputRef.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, displayedQuery, resultsInert]);
 
   useEffect(() => {
     const destination = destinationRef.current;
@@ -155,7 +199,8 @@ export default function ResumeSearch({ children }: { children: ReactNode }) {
     if (!destination || active || canonicalInert) return;
     destinationRef.current = null;
     if (window.location.href !== destination.href) return;
-    const target = document.getElementById(decodeURIComponent(destination.hash.slice(1)));
+    const target = document.getElementById(destination.hash.startsWith("#proof-")
+      ? projectsTitle : destination.hash.slice(1));
     if (!target) return;
     if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
     target.focus({ preventScroll: true });

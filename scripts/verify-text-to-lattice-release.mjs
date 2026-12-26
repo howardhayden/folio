@@ -910,14 +910,14 @@ function browserEvidenceIdentity(evidence) {
 
 // The lifecycle observations apply to submission, privacy and clearing.
 // Prompt capacity and the service update require separate, current checks.
-const cadenceComparison = "production-lifecycle-dec24-cadence";
+const evidenceComparison = "production-lifecycle-dec26-evidence";
 const sourceCarryCapture = Object.freeze({
   commit: "6166a3f430338331ca3f0336450e500571cbb896",
   source: "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/dec24-cadence-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/dec26-evidence-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -1009,7 +1009,7 @@ function approvedSourceCarry(register) {
   const carry = register?.authority?.browserEvidenceSourceCarry;
   const record = register?.authority?.browserEvidence;
   return carry?.format === "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    && carry.authorization === cadenceComparison
+    && carry.authorization === evidenceComparison
     && carry.capturedCommit === sourceCarryCapture.commit && record?.deployedCommit === carry.capturedCommit
     && carry.capturedSourceSetSha256 === sourceCarryCapture.source && record.qualifiedSourceSetSha256 === carry.capturedSourceSetSha256
     && carry.evidenceId === sourceCarryCapture.evidenceId && record.evidenceId === carry.evidenceId
@@ -1055,7 +1055,7 @@ function sourceFingerprint(files) {
 const portfolioWorkflow = ".github/workflows/pages.yml";
 const portfolioWorkflowSha256 = "59c13833e8a2ca5eca6a570c46c761e4f2efac483f32f46a09f051b526942c64";
 const priorPortfolioDigests = "0110827021c55f75ca7a3195d8fd6b2fb76980520c64ef8ad6023338cd9e1a82";
-const reviewedPortfolioDigests = "698810eb99ed7d9f1b82a5f20125be86a19b882799f257f3e5eb0dc5cbe877d1";
+const reviewedPortfolioDigests = "1f4f153f856da776af614c3584325155669989f4ff9e75476e6902ccd4efe14d";
 const pathOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const fileListDigest = (entries) => digest(Buffer.from(JSON.stringify(entries)));
 
@@ -1100,22 +1100,68 @@ const cadenceFiles = Object.freeze([
   "tests/lattice-release-boundary.test.mjs",
 ]);
 
+const publishedCadenceDigests = "ded2ba2f0b971a5412d6b98c5f95cfe3961571760801c4299dcd915b41cb589b";
+const evidenceAdditions = Object.freeze([
+  "app/resume/StaticSkillIndex.tsx",
+  "app/resume/searchReturn.ts",
+  "app/resume/timelineLocation.ts",
+  "app/semantic/curation.js",
+  "tests/skill-evidence.test.mjs",
+  "tests/timeline-context.test.mjs",
+]);
+const evidenceFiles = Object.freeze([
+  ...evidenceAdditions,
+  ".github/workflows/pages.yml",
+  "README.md",
+  "app/components/terminal-motion.css",
+  "app/content/siteContent.js",
+  "app/data.ts",
+  "app/globals.css",
+  "app/layout.tsx",
+  "app/projects/[slug]/page.tsx",
+  "app/resume/ForestTimeline.tsx",
+  "app/resume/ProjectBrowser.tsx",
+  "app/resume/ProjectResources.tsx",
+  "app/resume/ResumeSearch.tsx",
+  "app/resume/SkillStacks.tsx",
+  "app/resume/forest-timeline.css",
+  "app/resume/projectSelection.ts",
+  "app/resume/projects.js",
+  "app/resume/resumeSearchOntology.ts",
+  "app/resume/skillEvidence.ts",
+  "app/resume/thoughtSearch.ts",
+  "app/semantic/portfolio.js",
+  "scripts/terminal/explore.mjs",
+  "scripts/terminal/export.mjs",
+  "scripts/terminal/offline.mjs",
+  "scripts/verify-text-to-lattice-release.mjs",
+  "tests/lattice-deployment-workflow.test.mjs",
+  "tests/lattice-release-boundary.test.mjs",
+  "tests/rendered-html.test.mjs",
+  "tests/resume-search.test.mjs",
+  "tests/semantic-layer.test.mjs",
+  "tests/thought-search.test.mjs",
+].sort(pathOrder));
+
 // Reconstruct each complete parent inventory from newest to oldest. The
 // paths and parent digests are independent of the supplied evidence file.
 const releaseComparisons = [
+  ["evidence", evidenceFiles, publishedCadenceDigests, evidenceAdditions],
   ["cadence", cadenceFiles, publishedNavigationDigests],
   ["navigation", navigationFiles, publishedTokenizerDigests],
   ["maintenance", capacityFiles, publishedDecember24Digests],
 ];
 
-function readReviewedChanges(rows, paths, label) {
+function readReviewedChanges(rows, paths, label, additions = []) {
   if (!Array.isArray(rows) || rows.length !== paths.length) {
     fail(`${label} requires exactly the reviewed changes.`);
   }
   return new Map(rows.map((row, i) => {
     exactObjectFields(row, ["path", "previousSha256", "afterSha256"], `${label} change`);
-    if (row.path !== paths[i] || typeof row.previousSha256 !== "string"
-      || typeof row.afterSha256 !== "string" || !sha256Pattern.test(row.previousSha256)
+    const validParent = additions.includes(row.path)
+      ? row.previousSha256 === null
+      : typeof row.previousSha256 === "string" && sha256Pattern.test(row.previousSha256);
+    if (row.path !== paths[i] || !validParent || typeof row.afterSha256 !== "string"
       || !sha256Pattern.test(row.afterSha256) || row.previousSha256 === row.afterSha256) {
       fail(`invalid ${label} path or digest.`);
     }
@@ -1145,7 +1191,7 @@ function readPortfolioComparison(files, proof) {
     changes.set(entry.path, entry);
     if (entry.previousSha256 === null) additions.push(entry.path);
   }
-  const paths = [...proof.capturedPaths, ...additions].sort(pathOrder);
+  const paths = [...proof.capturedPaths, ...additions, ...evidenceAdditions].sort(pathOrder);
   if (new Set(paths).size !== paths.length || files.length !== paths.length
     || files.some(({ path }, i) => path !== paths[i])
     || proof.capturedPaths.some((path, i, arr) => i > 0 && pathOrder(arr[i - 1], path) >= 0)
@@ -1153,8 +1199,8 @@ function readPortfolioComparison(files, proof) {
     fail("source carry requires the same sorted267 captured paths plus reviewed additions.");
   }
 
-  const comparisons = releaseComparisons.map(([label, paths, expected]) => ({
-    label, expected, updates: readReviewedChanges(proof[label], paths, label), inventory: [],
+  const comparisons = releaseComparisons.map(([label, paths, expected, added]) => ({
+    label, expected, updates: readReviewedChanges(proof[label], paths, label, added), inventory: [],
   }));
   const previous = new Map(), published = new Map(), reviewed = [];
   for (const { path, bytes } of files) {
@@ -1166,11 +1212,15 @@ function readPortfolioComparison(files, proof) {
       if (edit && priorHash !== edit.afterSha256) {
         fail(label + " requires exact approved before and after bytes and frozen approved publication bytes.");
       }
-      priorHash = edit?.previousSha256 ?? priorHash;
+      // A new file belongs to this release and never to an older inventory.
+      if (edit) priorHash = edit.previousSha256;
+      if (priorHash === null) break;
       inventory.push([path, priorHash]);
     }
-    published.set(path, priorHash);
-    if (change?.previousSha256 !== null) previous.set(path, change?.previousSha256 ?? priorHash);
+    if (priorHash !== null) {
+      published.set(path, priorHash);
+      if (change?.previousSha256 !== null) previous.set(path, change?.previousSha256 ?? priorHash);
+    }
     // The independent review pin covers this script too. Normalize only
     // that one literal to avoid self-reference. The register and proof also
     // verify the complete, unmodified bytes through sourceFingerprint.
@@ -1194,7 +1244,7 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
     ["format", "authorization", "capturedCommit", "capturedSourceSetSha256", "currentSourceSetSha256", "evidenceId", "evidenceSha256", "proof"],
     "authority.browserEvidenceSourceCarry");
   if (carry.format !== "TEXT_TO_LATTICE_G06_SOURCE_CARRY_V1"
-    || carry.authorization !== cadenceComparison
+    || carry.authorization !== evidenceComparison
     || carry.capturedCommit !== sourceCarryCapture.commit || record.deployedCommit !== carry.capturedCommit
     || carry.capturedSourceSetSha256 !== sourceCarryCapture.source || record.qualifiedSourceSetSha256 !== carry.capturedSourceSetSha256
     || carry.evidenceId !== sourceCarryCapture.evidenceId || record.evidenceId !== carry.evidenceId
@@ -1211,8 +1261,8 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   }
   let proof;
   try { proof = JSON.parse(proofBytes.toString("utf8")); } catch { fail("source carry appendix must be JSON."); }
-  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance", "navigation", "cadence"], "source carry appendix");
-  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V6") fail("expected the reviewed forest cadence source comparison.");
+  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance", "navigation", "cadence", "evidence"], "source carry appendix");
+  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V7") fail("expected the reviewed portfolio evidence source comparison.");
   const { previous, published, comparisons, reviewed } = readPortfolioComparison(files, proof);
   if (sourceFingerprint(files) !== carry.currentSourceSetSha256) fail("source carry current source fingerprint differs.");
   if (!Array.isArray(proof.exceptions)
@@ -1248,8 +1298,9 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   if (fileListDigest(reviewed) !== reviewedPortfolioDigests) {
     fail("portfolio review requires frozen approved publication bytes across the full source inventory.");
   }
+  const currentPaths = new Set(reviewed.map(([path]) => path));
   for (const { label, updates, inventory, expected } of comparisons) {
-    if (fileListDigest(inventory) !== expected || [...updates.keys()].some(path => !published.has(path))) {
+    if (fileListDigest(inventory) !== expected || [...updates.keys()].some(path => !currentPaths.has(path))) {
       fail(label + " does not reconstruct the complete published inventory.");
     }
   }

@@ -14,6 +14,8 @@ import { forestInk } from "./forestType";
 import { forestDetail } from "./forestEngine";
 import { TimelineProjects } from "./ProjectBrowser";
 import { skillFromId } from "./skillEvidence";
+import { degree, isUniversity, timelineLocation } from "./timelineLocation";
+import StaticSkillIndex from "./StaticSkillIndex";
 import "./forest-timeline.css";
 
 function subscribe(update: () => void) {
@@ -22,24 +24,8 @@ function subscribe(update: () => void) {
   return () => { for (const name of events) window.removeEventListener(name, update); };
 }
 
-const degree = "miami-university-degree";
-const isUniversity = (id: string) => id === degree || id === "resume-university-title" || id.startsWith("university-chronology-title-");
 function locationState() {
-  const { hash, searchParams, pathname } = new URL(location.href);
-  const anchor = hash.slice(1);
-  const held = thoughts.find(line => line.id === searchParams.get("line"));
-  const skill = skillFromId(searchParams.get("skill") || "");
-  const record = records.find(entry => entry.id === anchor)?.id;
-  const direct = isUniversity(anchor) || anchor.startsWith("project-") || anchor.startsWith("text-to-lattice");
-  const lists = direct || anchor === "projects-title" || anchor === "experience-title" || anchor === "lists"
-    || skill || pathname === "/projects/" || searchParams.get("timeline") === "lists" || searchParams.get("line") === "date";
-  if (lists) return ["list", direct || skill || record ? "" : held?.id, "", direct ? "" : skill].join("/");
-  const requested = record || searchParams.get("stop") || "";
-  const match = requested && held && contains(held, requested)
-    ? held : thoughts.find(item => contains(item, requested));
-  // A question on Workbench stays there until Follow this line is used.
-  const enter = hash !== "#resume" || searchParams.has("stop") || searchParams.get("timeline") === "forest";
-  return ["map", match?.id ?? (enter ? held?.id : ""), match ? requested : "", ""].join("/");
+  return timelineLocation(new URL(location.href));
 }
 
 function stopAnchor(id: string) {
@@ -208,10 +194,11 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
   const request = useSyncExternalStore(subscribe, locationState, () => "");
   const ready = Boolean(request);
   const gpuEligible = ready && forestDetail() && !!forestInk();
-  const [requestedMode, requestedLine, requestedStop] = request.split("/");
+  const [requestedMode, requestedLine, requestedStop, requestedSkill] = request.split("/");
   const field = useRef<HTMLDivElement>(null);
   const result = useFog(request, false, false, { sheet: field });
-  const [mode, lineId, selected = "", skill] = result.shown.split("/");
+  const [mode, lineId, selected = "", skillKey] = result.shown.split("/");
+  const skill = mode === "list" && skillKey ? skillFromId(skillKey) : undefined;
   const listing = !ready || mode === "list";
   // A view change frosts the entire field. Following a path only changes
   // the reading below the trees. Never stack two filters over the record.
@@ -224,6 +211,7 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
   const surface = useRef<HTMLDivElement>(null);
   const landing = useRef(true);
   const scrollAfterPick = useRef(false);
+  const stepFocus = useRef<{ stop: string; trigger: HTMLButtonElement } | null>(null);
   const scrollAfterFilter = useRef(false);
   const related = line && selected ? crossings(line).filter(group => group.line && group.items.some(item => item.id === selected)) : [];
   const readoutIcing = !icing && result.icing;
@@ -252,14 +240,21 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
   useEffect(() => {
     if (!ready || mode !== requestedMode || request !== result.shown) return;
     const id = location.hash.slice(1);
-    const proof = skill && (id === "resume" || !id);
+    const proof = skill && (id === "resume" || !id || id.startsWith("proof-"));
     const target = proof ? "projects-title" : id;
     const initial = landing.current && target === "timeline";
     const jump = isUniversity(target) || target.startsWith("project") || target.startsWith("skill-stack")
       || target === "experience-title" || records.some(entry => entry.id === target);
     const frame = requestAnimationFrame(() => {
       landing.current = false;
-      if (scrollAfterPick.current) {
+      // A skill dialog is gone by the time Back restores the prior view.
+      // Wait for its original stack to be in the settled document again.
+      const stack = history.state?.resumeStack;
+      const opener = stack && document.getElementById("skill-stack-" + stack)?.querySelector("summary");
+      if (opener) {
+        opener.focus({ preventScroll: true });
+        opener.scrollIntoView({ block: "nearest", behavior: "instant" });
+      } else if (scrollAfterPick.current) {
         scrollAfterPick.current = false;
         keepReadingInView();
       } else if (scrollAfterFilter.current) {
@@ -278,6 +273,26 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
     return () => cancelAnimationFrame(frame);
   }, [line, listing, mode, ready, request, requestedMode, result.shown, skill]);
 
+  // First/Last disappear, and Earlier/Later can become disabled. Hand off
+  // focus when the new clearing is painted, including after a touch tap.
+  // A user who has already moved on during the fog keeps their new focus.
+  useLayoutEffect(() => {
+    const pending = stepFocus.current;
+    if (!pending || request !== result.shown) return;
+    stepFocus.current = null;
+    if (listing || selected !== pending.stop || (document.activeElement !== pending.trigger
+      && document.activeElement !== document.body)) return;
+    const target = pending.trigger.matches(":enabled") && pending.trigger.isConnected
+      ? pending.trigger : field.current?.querySelector<HTMLButtonElement>(".trace-steps button:enabled");
+    target?.focus({ preventScroll: true });
+  }, [request, result.shown, listing, selected]);
+
+  function walk(trigger: HTMLButtonElement, id: string) {
+    trigger.focus({ preventScroll: true });
+    stepFocus.current = { trigger, stop: id };
+    reveal(id, true);
+  }
+
   function reveal(id: string, fromMap = false) {
     if (!mapLine) return;
     scrollAfterPick.current = fromMap;
@@ -295,7 +310,8 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
   function switchView(lists: boolean) {
     if ((requestedMode === "list") === lists) return;
     scrollAfterPick.current = false;
-    navigateTimeline({ lists });
+    scrollAfterFilter.current = false;
+    navigateTimeline({ lists, line: requestedLine, stop: requestedStop, skill: requestedSkill });
   }
 
   return (
@@ -312,9 +328,9 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
         {ready && <div role="group" aria-label="Timeline view" className="forest-switch">
           {!listing && <TrailChooser line={mapLine} select={next => follow(next, false)} />}
           <button type="button" aria-pressed={requestedMode === "map"} aria-controls="timeline-body"
-            onClick={() => switchView(false)}>Forest</button>
+            onClick={event => { event.currentTarget.focus({ preventScroll: true }); switchView(false); }}>Forest</button>
           <button type="button" aria-pressed={requestedMode === "list"} aria-controls="timeline-body"
-            onClick={() => switchView(true)}>Lists</button>
+            onClick={event => { event.currentTarget.focus({ preventScroll: true }); switchView(true); }}>Lists</button>
         </div>}
       </header>
       <div id="timeline-body" className="forest-field shelf-fog" data-icing={icing || undefined} ref={field} data-ready={ready} data-gpu-eligible={gpuEligible || undefined} data-mode={listing ? "list" : "map"}>
@@ -371,14 +387,14 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
             {line && (
               <nav className="trace-steps" aria-label="Follow this question by date">
                 {step < 0 ? <>
-                  <button type="button" onClick={() => reveal(path[0].id, true)}>First</button>
+                  <button type="button" onClick={event => walk(event.currentTarget, path[0].id)}>First</button>
                   <span>{path.length} clearings</span>
-                  <button type="button" onClick={() => reveal(path[path.length-1].id, true)}>Last</button>
+                  <button type="button" onClick={event => walk(event.currentTarget, path[path.length-1].id)}>Last</button>
                 </> : <>
                   <time dateTime={path[step].date}>{path[step].date.slice(0,4)}</time>
-                  <button type="button" disabled={step === 0} onClick={() => reveal(path[step - 1].id)}>Earlier</button>
+                  <button type="button" disabled={step === 0} onClick={event => walk(event.currentTarget, path[step - 1].id)}>Earlier</button>
                   <span aria-live="polite">{step + 1} of {path.length}</span>
-                  <button type="button" disabled={step === path.length - 1} onClick={() => reveal(path[step + 1].id)}>Later</button>
+                  <button type="button" disabled={step === path.length - 1} onClick={event => walk(event.currentTarget, path[step + 1].id)}>Later</button>
                 </>}
               </nav>
             )}
@@ -388,7 +404,8 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
           onSelect={next => {
             if (filter === next) return;
             scrollAfterFilter.current = true;
-            navigateTimeline({ lists:true, line:next?.id });
+            const stop = next && contains(next, requestedStop) ? requestedStop : "";
+            navigateTimeline({ lists:true, line:next?.id, stop });
           }} />}
         <div className="forest-readout shelf-fog" id="trace-readout" data-icing={readoutIcing || undefined}
           aria-live={listing ? "off" : "polite"}>
@@ -402,6 +419,7 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
             <h3 className="list-heading" id="projects-title" tabIndex={-1}>
               Projects{skill && <span> / {skill}</span>}
             </h3>
+            {!ready && <StaticSkillIndex />}
             {skill && <button className="all-records" type="button"
               onClick={() => navigateTimeline({lists:true}, "projects-title")}>All records</button>}
             <TimelineProjects.Provider value={{ listing, line, selected, skill }}>{projectCards}</TimelineProjects.Provider>
@@ -410,12 +428,13 @@ export default function ForestTimeline({ renderRecord, projectCards, children }:
             <h3 className="list-heading" id="experience-title" tabIndex={-1}>Experience</h3>
             {records.map((entry, index) => (
               <div className="forest-stop" key={entry.id} data-selected={selected === entry.id}
+                aria-current={listing && selected === entry.id ? "step" : undefined}
                 data-match={!filter || filter.experienceIds.includes(entry.id)}>
                 <div className="forest-output">{renderRecord(entry, index)}</div>
               </div>
             ))}
           </section>
-          <div className="timeline-university" data-match={showUniversity}>{children}</div>
+          <div className="timeline-university" data-match={showUniversity} aria-current={listing && selected === degree ? "step" : undefined}>{children}</div>
           {!listing && selected && related.length>0 && (
             <nav className="trail-crossings" aria-label="Other questions about this record">
               {related.map((group, index) => group.line && (

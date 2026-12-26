@@ -367,3 +367,13 @@
   }
   .forest-map[data-forest-glyphs=gpu]:not([data-forest-selecting]) .forest-dark { display:none; }
 }
+
+/* Native skill lookup uses a fragment. Leave the full list available below. */
+.static-proof:not(:target) { display: none; }
+.static-skills, .static-proof { font: .85rem/1.6 var(--mono); margin-block: 1.25rem; }
+.static-proof { scroll-margin-top: 2rem; }
+.static-proof h4 { font: inherit; font-weight: 700; }
+.static-proof li, .static-skills li { margin-block: .5rem; }
+@media (scripting: none) {
+  .resume-search { display: none; }
+}

@@ -2,9 +2,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { searchRecords } from "../../app/components/resumeTerminalIndex.ts";
-import { person, shelfNotice } from "../../app/content/siteContent.js";
-import { proofFor } from "../../app/resume/skillEvidence.ts";
-import { thoughts } from "../../app/resume/thoughts.ts";
+import { person, shelfNotice, SITE_ORIGIN } from "../../app/content/siteContent.js";
+import { linesOfThought as thoughts, skillEvidence } from "../../app/semantic/curation.js";
 import { offlineScript, renderCommand } from "./offline.mjs";
 
 if (!process.argv[2]) throw new Error("Supply an output directory for the terminal assets.");
@@ -30,18 +29,20 @@ const sections = [
   ["shelf", "Shelf"], ["about", "About and Q&A"],
 ];
 page("index", person.name,
-  "Use curl with the same host and any path below.",
+  "Use curl with the same host and any path below.\ncurl -fsSL " + SITE_ORIGIN + route("workbench"),
   tree(sections.map(([name, label]) => route(name).padEnd(26) + label)),
   "Start with a question\n" + tree(thoughts.map(line => route(linePath(line)) + "\n   " + line.question)),
-  "Optional offline explorer\n/terminal/resume.mjs\nSave and review the script, then run node resume.mjs for an interactive session.");
+  "Optional offline explorer\n/terminal/resume.mjs\nSave and review the script, then run node resume.mjs for an interactive session.\nTry follow evidence, open 2 or cat skills/state-modeling. Use grep for literal text.");
 
 page("workbench", "Lines of thought", ...thoughts.map(line =>
   [line.title, line.question, route(linePath(line))].join("\n")));
 for (const line of thoughts) {
   page(linePath(line), line.title, line.question,
-    "Projects\n" + tree(line.projectIds.map(id =>
-      projects.find(row => row.id === id).title + "\n   " + route("projects/" + id))),
-    "Experience\n" + tree(line.experienceIds.map(id => career.find(row => row.id === id).title)),
+    tree(line.stops.map(({ id, date, reading }) => {
+      const project = projects.find(row => row.id === id);
+      const item = project ?? career.find(row => row.id === id);
+      return [date + " · " + item.title, reading, project && route("projects/" + id)].filter(Boolean).join("\n   ");
+    })),
     route("resume") + "    " + route("workbench"));
 }
 
@@ -55,8 +56,9 @@ page("resume", "Resume", renderCommand("whoami"), route("projects") + "    " + r
   ...career.map(row => [row.title, row.date, tree(row.fields)].filter(Boolean).join("\n")));
 page("skills", "Skills and evidence", "See " + route("projects") + " for the project files.",
   ...records("skills").map(row => row.title + "\n" + tree(row.fields.map(skill => {
-    const examples = proofFor(skill)?.map(({project, artifact}) => [project.name, artifact].filter(Boolean).join(" / "));
-    return examples?.length ? skill + "\n   " + examples.join(" · ") : skill;
+    const examples = (skillEvidence[skill] ?? []).map(({ title, artifact, sourceTitle, url, basis }) =>
+      [title, artifact ?? sourceTitle, basis === "technology" && "Listed technology"].filter(Boolean).join(" / ") + "\n      " + url);
+    return [skill, ...examples].join("\n   ");
   }))));
 page("shelf", "Shelf", shelfNotice, ...records("shelf").map(row => row.id + "  " + row.title + "\n" + tree(row.fields)));
 page("tools", "Tools", route("provisions"), ...records("tools").filter(row => row.section === "tools")

@@ -1,10 +1,9 @@
-import { normalizeLiteral, projectTree, searchRecords, skills } from "../../app/components/resumeTerminalIndex.ts";
+import { normalizeLiteral, projectTree, searchRecords } from "../../app/components/resumeTerminalIndex.ts";
 import { renderCatFrame } from "../../app/components/catRenderer.js";
 import { REST_POSE } from "../../app/components/catMotion.js";
 import { homeIntroduction, person, shelfNotice, SITE_ORIGIN } from "../../app/content/siteContent.js";
-import { sequence } from "../../app/resume/experienceMap.ts";
+import { linesOfThought, skillEvidence } from "../../app/semantic/curation.js";
 import { projects } from "../../app/resume/projects.js";
-import { proofFor } from "../../app/resume/skillEvidence.ts";
 import { shortNames, thoughts } from "../../app/resume/thoughts.ts";
 import { createExplorer } from "./explore.mjs";
 
@@ -16,7 +15,7 @@ const data = {
     return record;
   }),
   shortNames,
-  thoughts: thoughts.map(line => ({ ...line, stops: sequence(line) })),
+  thoughts: thoughts.map(line => ({ ...line, stops: linesOfThought.find(item => item.id === line.id).stops })),
   cat: renderCatFrame({ ...REST_POSE, tailPhase: 0 }).body.split("\n").filter(line => line.trim()),
   origin: SITE_ORIGIN,
   intro: homeIntroduction,
@@ -26,10 +25,7 @@ const data = {
     id, name, type, technologies, emphasis, summary, publication, canonicalPath,
     links: resources.map(item => [item.cardLabel || item.label, item.url]),
   })),
-  evidence: skills.flatMap(stack => stack.fields.flatMap(label => {
-    const proof = proofFor(label);
-    return proof ? [[label, proof.map(({ project, artifact }) => [project.id, artifact])]] : [];
-  })),
+  evidence: Object.entries(skillEvidence),
 };
 
 export function offlineScript() {

@@ -130,7 +130,6 @@ p:hover > .university-detail::after,
 .skill-stack-details .skill-proof-link small { font-variant-numeric: tabular-nums; }
 /* Let the course name wrap before its cursor reaches the percentage. */
 .teaching-manifest-line .teaching-manifest-key { padding-right: .7ch; overflow-wrap: anywhere; }
-.teaching-manifest .sr-only { display: block; }
 /* Keep the reversed cursor on the keycap. Extend the background into
    the gutter without shifting the centered line or its baseline. */
 #resume-modal-undergrad p:is(:hover,:focus-within) kbd {

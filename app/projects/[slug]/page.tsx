@@ -58,11 +58,11 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <h1>{project.name}</h1>
           <p className="lead">{overview[0]}</p>
           <ProjectPlay slug={project.slug} />
-          {overview.slice(1).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+          {overview.slice(1).map((paragraph, index) => <p id={index === 0 ? "summary" : undefined} key={paragraph}>{paragraph}</p>)}
           <dl className="paper-meta">
             <div className="paper-meta-item"><dt>Status</dt><dd>{project.status}</dd></div>
             <div className="paper-meta-item"><dt>Publication</dt><dd>{project.publication.label}</dd></div>
-            <div className="paper-meta-item"><dt>{record.readingGuide ? "Public reference" : "Authoritative source"}</dt><dd>{record.readingGuide
+            <div className="paper-meta-item"><dt>{record.readingGuide ? "Public reference" : project.url.endsWith("/details/projects/") ? "LinkedIn projects" : "Authoritative source"}</dt><dd>{record.readingGuide
               ? <a href={record.readingGuide.documentation}>Lattice documentation</a> : <a href={project.url}>{project.url}</a>}</dd></div>
           </dl>
           {project.id === "lattice" ? (
@@ -95,7 +95,12 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
               <li><a href={latticeReadingGuide.jsonUrl}>Reading guide (JSON)</a> connects subjects, claims, documents and primary sources by stable identifiers.</li>
             </ul>
           ) : <ul>
-            {project.evidence.map((url) => <li key={url}><a href={url}>{url}</a></li>)}
+            {project.evidence.map((url) => (
+              <li key={url}>
+                {url.endsWith("/#summary") ? <a href="#summary">Proposal summary</a>
+                  : <a href={url}>{url === "https://inkeep.ing/?view=reports" ? "Report workspace" : url}</a>}
+              </li>
+            ))}
             {(project.resources ?? []).filter(({ url }) => !project.evidence.includes(url)).map((resource) => {
               const contributorName = "kind" in resource
                 && resource.kind === "contributor"
