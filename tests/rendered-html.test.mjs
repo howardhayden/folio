@@ -1134,7 +1134,7 @@ test("uses foreground background-gradient static for SVGs, colored text, and Tea
   assert.doesNotMatch(home, /Yes, my initials spell|university libraries and classrooms|Dogs or cats|GLAM-sector/);
   const language = home.match(/What is your favorite programming language\?<\/summary><p>([^<]+)<\/p>/u)?.[1] ?? "";
   assert.equal(language, "Rust. The enthusiasm of “DJ” Rao, Ph.D., for C++ caught me in its tailwinds during my second Systems course. I like catching dangling references at compile time, but I also appreciate a good borrow checker. That is: Type two fun.");
-  assert.match(home, /What enticed you into the world of coding, data, and analysis\?<\/summary><p>[^<]+My directive became transparent: type one fun\.<\/p>/u);
+  assert.match(home, /What enticed you into the world of coding, data, and analysis\?<\/summary><p>[^<]+My directive became transparent: Type one fun\.<\/p>/u);
   assert.match(home, /Why USN Officer Candidate School\?<\/summary><p>Type three fun\.<\/p>/u);
   for (const section of ["workbench", "writing", "about"]) {
     assert.ok(home.includes('href="#' + section + '"') && home.includes('id="' + section + '"'));
@@ -1584,11 +1584,11 @@ test("renders current projects and terminal resource manifests without documenta
   );
   assert.match(
     html,
-    /href="https:\/\/inkeep\.ing\/\?view=reports"[^>]*aria-label="Technical Report, opens in a new tab"/,
+    /href="https:\/\/github\.com\/howardhayden\/inkeeping\/blob\/[a-f0-9]{40}\/docs\/PRIVACY_AND_DATA_GOVERNANCE\.md#technical-report"[^>]*aria-label="Technical Report, opens in a new tab"/,
   );
   assert.match(
     html,
-    /href="https:\/\/inkeep\.ing\/\?view=reports"[^>]*aria-label="Public Notice, opens in a new tab"/,
+    /href="https:\/\/github\.com\/howardhayden\/inkeeping\/blob\/[a-f0-9]{40}\/docs\/PRIVACY_AND_DATA_GOVERNANCE\.md#public-notice"[^>]*aria-label="Public Notice, opens in a new tab"/,
   );
   assert.match(
     html,
@@ -1611,7 +1611,7 @@ test("renders current projects and terminal resource manifests without documenta
     );
   }
   const expectedProjectResourceCount = projects.reduce(
-    (count, project) => count + project.resources.length,
+    (count, project) => count + project.resources.filter(item => item.kind !== "skill-evidence").length,
     0,
   );
   assert.equal(expectedProjectResourceCount, 22, "the current project register exposes twenty-two nonredundant scented resources");
@@ -1708,7 +1708,11 @@ test("keeps centered project headings, native Read More content, and scented res
       assert.ok(detailsEnd > detailsStart, `${project.name} keeps its paragraph in native details`);
       assert.ok(card.slice(detailsStart, detailsEnd).includes(`>${paragraph}</p>`), `${project.name} reveals its paragraph without JavaScript`);
       assert.equal(card.split(paragraph).length - 1, 1, `${project.name} authors one inline copy of its paragraph`);
-      if (!project.resources.length) {
+      const cardResources = project.resources.filter(resource => resource.kind !== "skill-evidence");
+      for (const extra of project.resources.filter(resource => resource.kind === "skill-evidence")) {
+        assert.ok(!card.includes(htmlText(extra.url)), `${extra.label} waits for the matching skill`);
+      }
+      if (!cardResources.length) {
         assert.equal(resourcesStart, -1, `${project.name} omits a redundant resource block after Read More`);
       } else {
         assert.ok(resourcesStart > detailsEnd && resourcesEnd > resourcesStart, `${project.name} keeps information-scent links outside Read More`);
@@ -1716,8 +1720,8 @@ test("keeps centered project headings, native Read More content, and scented res
         const resources = card.slice(resourcesStart, resourcesEnd);
         assert.doesNotMatch(resources, /↗|&#x2197;|&#8599;/u, `${project.name} resource labels omit decorative arrows`);
         assert.doesNotMatch(resources, /<svg\b|class="bi bi-backpack4"/u, `${project.name} resource manifest contains no backpack SVGs`);
-        const documents = project.resources.filter((resource) => resource.kind !== "contributor");
-        const contributors = project.resources.filter((resource) => resource.kind === "contributor");
+        const documents = cardResources.filter((resource) => resource.kind !== "contributor");
+        const contributors = cardResources.filter((resource) => resource.kind === "contributor");
         const groups = [
           documents.length ? {
             ariaLabel: `${encodedName} documentation`,
@@ -1755,7 +1759,7 @@ test("keeps centered project headings, native Read More content, and scented res
         );
         assert.equal(
           (resources.match(/class="project-resource-prefix" aria-hidden="true"/gu) ?? []).length,
-          project.resources.length + groups.length,
+          cardResources.length + groups.length,
           `${project.name} marks every visual terminal branch as decorative`,
         );
         let previousGroupAt = -1;
@@ -1785,7 +1789,7 @@ test("keeps centered project headings, native Read More content, and scented res
 
           let resourceCursor = groupListAt + groupList.length;
           for (const [resourceIndex, resource] of group.resources.entries()) {
-            const href = htmlText(resource.url);
+            const href = htmlText(resource.url.replace(/^https:\/\/hah\.dev(?=\/projects\/)/u, ""));
             const visibleLabel = htmlText(group.visibleLabel(resource));
             const hrefAt = resources.indexOf(`href="${href}"`, resourceCursor);
             const linkStart = resources.lastIndexOf("<a", hrefAt);

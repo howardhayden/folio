@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -7,12 +8,18 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { verifyReleaseStatusState } from "../scripts/verify-text-to-lattice-release.mjs";
 import {
+  HOME_CONTENT_UPDATED,
   SITE_CONTENT_UPDATED,
   SITE_CONTENT_VERSION,
   SITE_REPOSITORY,
+  homeQuestions,
   sharedRequirements,
   practiceStandards,
 } from "../app/content/siteContent.js";
+import { documents, essays } from "../app/content/writing.js";
+import { readings, sequence } from "../app/resume/experienceMap.ts";
+import { thoughts } from "../app/resume/thoughts.ts";
+import { proofFor, proofURL, roleProofFor, siteProofFor, skills } from "../app/resume/skillEvidence.ts";
 import { TEXT_TO_LATTICE_CONTENT_UPDATED, textToLatticeContract } from "../app/content/textToLatticeContent.js";
 import {
   PROJECT_DOCUMENTS_UPDATED, PROJECT_DOCUMENTS_VERSION, projectDocuments,
@@ -32,6 +39,9 @@ import {
   projectsManifest,
   projectsSchema,
   projectsSchemaV1,
+  renderAboutMarkdown,
+  renderLlmsFull,
+  renderLlmsTxt,
   renderProjectMarkdown,
   renderResumeMarkdown,
   renderToolsMarkdown,
@@ -40,6 +50,9 @@ import {
   toolsManifest,
 } from "../app/semantic/portfolio.js";
 import {
+  RESUME_CONTENT_UPDATED,
+  SHELF_CONTENT_UPDATED,
+  timeline,
   TOOLS_CONTENT_UPDATED,
   TOOLS_CONTENT_VERSION,
 } from "../app/data.ts";
@@ -861,9 +874,9 @@ test("the not-found document contains only exclusionary crawler directives", asy
 test("project and Text to Lattice implementation provenance stays source-aligned", async () => {
   const graphById = new Map(knowledgeGraph["@graph"].map((node) => [node["@id"], node]));
   const resumeMarkdown = renderResumeMarkdown();
-  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v13");
+  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v14");
   assert.equal(projectsManifest.version, PROJECT_CONTENT_VERSION);
-  assert.equal(projectsManifest.asOf, SIMULATION_CONTENT_UPDATED);
+  assert.equal(projectsManifest.asOf, "2026-12-26");
   const mediumProject = projects.find(({ id }) => id === "medium");
   assert.equal(mediumProject?.resources[0]?.label, "Howie’s Medium Articles");
   assert.match(resumeMarkdown, /Howie’s Medium Articles: https:\/\/medium\.com\/@howardhayden/u);
@@ -963,7 +976,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
     assert.ok(graphNode, `${source.id} has a graph record`);
     assert.deepEqual(graphNode[hah("provenance")], record.provenance);
     assert.equal(graphNode.mainEntityOfPage?.["@id"], `${record.canonicalUrl}#page`);
-    assert.equal(graphNode.dateModified, source.lastUpdated);
+    assert.equal(graphNode.dateModified, source.lastUpdated ?? PROJECT_CONTENT_UPDATED);
   }
 
   const latticeRecord = projectsManifest.projects.find(({ id }) => id === "lattice");
@@ -1207,7 +1220,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
     assert.ok(namespaceTerms.some((term) => term.id === id), `${id} has a vocabulary definition`);
   }
   assert.equal(SITE_CONTENT_VERSION, resumeManifest.version);
-  assert.equal(resumeManifest.asOf, SIMULATION_CONTENT_UPDATED);
+  assert.equal(resumeManifest.asOf, RESUME_CONTENT_UPDATED);
   assert.equal(resumeManifest.provenance.lastUpdated, resumeManifest.asOf);
 });
 
@@ -1297,8 +1310,8 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
   assert.ok(projectMarkdown.includes(`Last updated: ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
   const manifest = JSON.parse(manifestText);
   const resume = JSON.parse(resumeText);
-  assert.equal(manifest.asOf, SIMULATION_CONTENT_UPDATED);
-  assert.equal(resume.asOf, SIMULATION_CONTENT_UPDATED);
+  assert.equal(manifest.asOf, "2026-12-26");
+  assert.equal(resume.asOf, RESUME_CONTENT_UPDATED);
   assert.equal(resume.provenance.lastUpdated, resume.asOf);
   assert.ok(manifest.asOf >= PROJECT_CONTENT_UPDATED);
   assert.ok(resume.asOf >= SITE_CONTENT_UPDATED && resume.asOf >= manifest.asOf);
@@ -1312,14 +1325,27 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
   const sitemapDates = new Map([...sitemap.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>\s*<\/url>/gu)]
     .map((match) => [match[1], match[2]]));
   const updatedUrls = new Map([
+    ["https://hah.dev/", HOME_CONTENT_UPDATED],
+    ["https://hah.dev/resume/", resume.asOf],
+    ["https://hah.dev/projects/", manifest.asOf],
+    ["https://hah.dev/tools/", TOOLS_CONTENT_UPDATED],
+    ["https://hah.dev/shelf/", SHELF_CONTENT_UPDATED],
+    ["https://hah.dev/terminal/index.txt", "2026-12-26"],
+    ["https://hah.dev/projects/in-keeping/", "2026-12-26"],
+    ["https://hah.dev/projects/lms-reimplementation-proposal/", "2026-12-26"],
     ["https://hah.dev/projects/lattice/", TEXT_TO_LATTICE_CONTENT_UPDATED],
     ["https://hah.dev/projects/lattice/text-to-lattice/", TEXT_TO_LATTICE_CONTENT_UPDATED],
     ["https://hah.dev/projects/chorus/", SIMULATION_CONTENT_UPDATED],
     ["https://hah.dev/projects/fog-of-sea/", SIMULATION_CONTENT_UPDATED],
+    ...projectDocuments.map(({ htmlUrl }) => [htmlUrl, PROJECT_DOCUMENTS_UPDATED]),
   ]);
   for (const [url, date] of updatedUrls) assert.equal(sitemapDates.get(url), date);
   for (const [url, lastmod] of sitemapDates) {
     if (!updatedUrls.has(url)) assert.equal(lastmod, SITE_CONTENT_UPDATED, `${url} keeps its prior date`);
+    if (!url.endsWith("/terminal/index.txt")) {
+      const page = graph.get(`${url}#page`) ?? graph.get(url);
+      assert.equal(page.dateModified, lastmod, `${url} agrees across the graph and sitemap`);
+    }
   }
   for (const source of projects) {
     const record = manifest.projects.find(({ id }) => id === source.id);
@@ -1332,8 +1358,104 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
     assert.ok(manifest.asOf >= record.status.asOf && manifest.asOf >= record.provenance.lastUpdated);
     assert.ok(resume.asOf >= resumed.status.asOf);
     assert.equal(source.lastUpdated, override, `${source.id} has the expected date override`);
-    assert.equal(graph.get(`${record.canonicalUrl}#work`)?.dateModified, override);
-    assert.equal(graph.get(`${record.canonicalUrl}#page`)?.dateModified, override);
+    assert.equal(graph.get(`${record.canonicalUrl}#work`)?.dateModified, expectedDate);
+    assert.equal(graph.get(`${record.canonicalUrl}#page`)?.dateModified, expectedDate);
+  }
+});
+
+test("public text and résumé records preserve questions, readings, writing and primary evidence", () => {
+  const about = renderAboutMarkdown();
+  const resume = renderResumeMarkdown();
+  const full = renderLlmsFull();
+  for (const { question, answer } of homeQuestions) {
+    for (const item of [question, ...[answer].flat()]) {
+      assert.ok(about.includes(item) && full.includes(item), item);
+    }
+  }
+  for (const { title, href, kind } of [...essays, ...documents]) {
+    const taggedLink = `[${title}](${new URL(href, "https://hah.dev").href}) — ${kind ?? "Essay"}`;
+    assert.ok(about.includes(taggedLink) && full.includes(taggedLink), taggedLink);
+  }
+  assert.deepEqual(resumeManifest.linesOfThought.map(line => line.id), thoughts.map(line => line.id));
+  for (const line of thoughts) {
+    const record = resumeManifest.linesOfThought.find(item => item.id === line.id);
+    assert.equal(record.question, line.question);
+    assert.equal(record.url, `https://hah.dev/resume/?line=${line.id}#timeline`);
+    assert.deepEqual(record.stops.map(stop => stop.id), sequence(line).map(stop => stop.id));
+    assert.ok(about.includes(line.question) && resume.includes(line.question));
+    assert.equal(full.split(line.question).length, 2, line.question + " occurs once in the combined text");
+    for (const stop of record.stops) {
+      assert.ok(full.includes(`?line=${line.id}&stop=${stop.id}#timeline`));
+      if (line.projectIds.includes(stop.id)) {
+        assert.equal(stop.reading, readings[line.id][stop.id]);
+        assert.ok(resume.includes(stop.reading) && full.includes(stop.reading));
+      }
+    }
+  }
+  for (const label of skills) {
+    const records = resumeManifest.skillEvidence[label] ?? [];
+    const role = roleProofFor(label);
+    const site = siteProofFor(label);
+    const expectedUrls = [
+      ...(role ? [new URL(role.canonicalPath, "https://hah.dev").href] : []),
+      ...(site ? [site.url] : []),
+      ...(proofFor(label) ?? []).map(proofURL),
+    ];
+    assert.deepEqual(records.map(item => item.url), expectedUrls, label);
+    for (const item of records) {
+      assert.ok(resume.includes(item.url) && full.includes(item.url), item.url);
+      if (item.basis === "technology") assert.ok(projects.find(p => p.id === item.projectId).technologies.includes(label));
+    }
+  }
+  assert.equal(resumeManifest.skillEvidence["Contract Analysis"][0].basis, "role");
+  assert.equal(shelfManifest.asOf, "2026-12-23");
+  assert.equal(shelfManifest.provenance.lastUpdated, shelfManifest.asOf);
+  const updated = knowledgeGraph["@graph"].find(node => node["@type"] === "WebSite").dateModified;
+  assert.equal(updated, [HOME_CONTENT_UPDATED, resumeManifest.asOf, projectsManifest.asOf, toolsManifest.asOf,
+    shelfManifest.asOf, PROJECT_DOCUMENTS_UPDATED, TEXT_TO_LATTICE_CONTENT_UPDATED].sort().at(-1));
+  assert.ok(full.includes(`As of: ${updated}`));
+  assert.ok(renderLlmsTxt().includes(`Last updated: ${updated}`));
+});
+
+test("the published Terminal index is discoverable and reaches the same evidence as the résumé", async () => {
+  const indexUrl = "https://hah.dev/terminal/index.txt";
+  const text = file => readFile(staticFileUrl(file), "utf8");
+  for (const file of ["index.html", "resume/index.html", "shelf/index.html", "tools/index.html"]) {
+    const html = authoredDocument(await text(file)).split("</head>")[0];
+    const links = tagsWithAttribute(html, "link", "rel", "help");
+    assert.ok(links.some(link => attributeFromTag(link, "href") === indexUrl && attributeFromTag(link, "type") === "text/plain"), file);
+  }
+  for (const file of ["llms.txt", "llms-full.txt", "sitemap.xml", "content/about.md"]) {
+    assert.ok((await text(file)).includes(indexUrl), file);
+  }
+  const index = await text("terminal/index.txt");
+  assert.ok(index.includes("/terminal/resume.mjs"));
+  for (const [path] of index.matchAll(/\/terminal\/[a-z0-9/-]+\.(?:txt|mjs)/gu)) {
+    assert.ok((await text(path.slice(1))).trim().length > 0, path);
+  }
+  for (const line of thoughts) assert.ok(index.includes(line.question));
+  const fieldwork = timeline.find(entry => entry.id === "university-of-tartu-student-researcher")
+    .details.find(detail => detail.startsWith("Building Digital Governments"));
+  assert.match(fieldwork, /on foot in Tartu.*August 2022.*full-scale invasion of Ukraine/u);
+  for (const file of ["terminal/resume.txt", "resume.json", "knowledge-graph.jsonld", "content/resume.md", "llms-full.txt"]) {
+    assert.ok((await text(file)).includes(fieldwork), file);
+  }
+  const readingList = await text("terminal/writing.txt");
+  for (const item of [...essays, ...documents]) {
+    assert.ok(readingList.includes(item.title) && readingList.includes(new URL(item.href, "https://hah.dev").href));
+  }
+  const skillText = await text("terminal/skills.txt");
+  const published = JSON.parse(await text("resume.json"));
+  assert.deepEqual(published.skillEvidence, resumeManifest.skillEvidence);
+  assert.deepEqual(published.linesOfThought, resumeManifest.linesOfThought);
+  for (const [label, records] of Object.entries(published.skillEvidence)) {
+    assert.ok(skillText.includes(label));
+    for (const { url } of records) assert.ok(skillText.includes(url), label + " · " + url);
+  }
+  for (const label of ["State Modeling", "Contract Analysis", "Proposal Development"]) {
+    const output = execFileSync(process.execPath, [resolve(root, "site/terminal/resume.mjs"), "cat", "skills/" + label],
+      { encoding: "utf8" });
+    for (const { url } of published.skillEvidence[label]) assert.ok(output.includes(url), label + " · " + url);
   }
 });
 
@@ -1355,6 +1477,7 @@ test("robots, sitemap, and llms discovery cover canonical public records", async
   assert.deepEqual(sitemapUrls, [
     ...canonicalHtmlRoutes.map(({ pathname }) => new URL(pathname, "https://hah.dev").href),
     ...projectDocuments.map(({ htmlUrl }) => htmlUrl),
+    "https://hah.dev/terminal/index.txt",
   ]);
   for (const { markdownUrl } of projectDocuments) assert.equal(sitemapUrls.includes(markdownUrl), false);
 

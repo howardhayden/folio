@@ -1,3 +1,5 @@
+import { SITE_ORIGIN } from "../content/siteContent.js";
+
 type ProjectResource = Readonly<{
   label: string;
   cardLabel?: string;
@@ -31,7 +33,8 @@ export default function ProjectResources({
 }>) {
   if (!resources.length) return null;
 
-  const documents = resources.filter((resource) => resource.kind !== "contributor");
+  const documents = resources.filter((resource) => resource.kind !== "contributor"
+    && (resource.kind !== "skill-evidence" || resource.cardLabel === highlightLabel));
   const contributors = resources.filter(
     (resource) => resource.kind === "contributor" && Boolean(resource.contributorName),
   );
@@ -88,7 +91,7 @@ export default function ProjectResources({
                         <a
                           className="project-resource-label signal-fuzz"
                           data-evidence={visibleLabel === highlightLabel || undefined}
-                          href={resource.url}
+                          href={resource.url.startsWith(SITE_ORIGIN + "/projects/") ? resource.url.slice(SITE_ORIGIN.length) : resource.url}
                           {...externalAttributes}
                           aria-label={opensInNewTab
                             ? `${visibleLabel}, opens in a new tab`

@@ -1392,6 +1392,8 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "uniformed-service", label: "Uniformed Service", aliases: Object.freeze(["Uniformed Services", "Uniformed Government Service"]), broader: Object.freeze(["government-service"]), related: Object.freeze(["public-safety", "military"]) }),
   Object.freeze({ id: "public-service", label: "Public Service", aliases: Object.freeze(["Community Service", "Public Servant", "Public-Service Professional", "Civic Service"]), related: Object.freeze(["government", "government-service"]) }),
   Object.freeze({ id: "digital-government", label: "Digital Government", aliases: Object.freeze(["Digital Governments", "Digital Governance", "E-Government", "E-Governance", "Electronic Government", "Government Technology", "Public-Sector Technology", "Digital Public Services", "Civic Tech", "Public-Interest Technology", "GovTech"]), broader: Object.freeze(["government"]), related: Object.freeze(["data", "security"]) }),
+  Object.freeze({ id: "field-research", label: "Field Research", aliases: Object.freeze(["Fieldwork", "Field Work"]) }),
+  Object.freeze({ id: "on-foot", label: "On Foot", aliases: Object.freeze(["On-Foot", "By Foot"]) }),
   Object.freeze({ id: "information-environments", label: "Information Environments", aliases: Object.freeze(["Information Environment"]), related: Object.freeze(["information-architecture", "strategy"]) }),
   Object.freeze({ id: "disinformation", label: "Disinformation", aliases: Object.freeze(["Misinformation"]), related: Object.freeze(["information-environments", "strategic-communications"]) }),
   Object.freeze({ id: "influence", label: "Influence", aliases: Object.freeze(["Foreign Influence", "Social Influence"]), related: Object.freeze(["information-environments", "strategic-communications"]) }),
@@ -1603,6 +1605,8 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "government", pattern: /\bgovernments?\b|\bpublic sector\b/iu },
   { id: "public-service", pattern: /\bpublic service\b|\bcommunity service\b/iu },
   { id: "digital-government", pattern: /\bdigital governments?\b|\be.govern(?:ment|ance)\b|\belectronic government\b|\bgovernment technology\b|\bgovtech\b/iu },
+  { id: "field-research", pattern: /\bfield(?: research| ?work)\b/iu },
+  { id: "on-foot", pattern: /\bon[ -]foot\b/iu },
   { id: "information-environments", pattern: /\binformation environments?\b/iu },
   { id: "disinformation", pattern: /\b(?:dis|mis)information\b/iu },
   { id: "influence", pattern: /\b(?:foreign|social) influence\b|\binfluence\b/iu },
@@ -1653,6 +1657,9 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
 ]);
 
 function conceptsFor(text: string, fieldPath: string) {
+  // Preserve direct URL lookups without treating a filename or fragment
+  // as stronger subject evidence than the document label and curated tags.
+  if (/\.resources\[\d+\]\.(?:url|markdownUrl)$/u.test(fieldPath)) return [];
   if (fieldPath.endsWith(".name")) {
     const game = gameTitles.find(({ label }) => label === text);
     if (game) return Object.freeze([game.id]);

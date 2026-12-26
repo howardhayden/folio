@@ -1,6 +1,7 @@
 export const SITE_ORIGIN = "https://hah.dev";
 export const SITE_CONTENT_VERSION = "hah-portfolio.v1";
 export const SITE_CONTENT_UPDATED = "2026-09-23";
+export const HOME_CONTENT_UPDATED = "2026-12-26";
 export const SITE_REPOSITORY = "https://github.com/howardhayden/folio";
 export const SITE_SOURCE_TERMS_URL = `${SITE_ORIGIN}/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt`;
 export const SITE_CONTENT_TERMS_URL = `${SITE_REPOSITORY}/blob/main/LICENSES/LicenseRef-Hayden-Portfolio-Content.txt`;
@@ -63,7 +64,7 @@ export const homeQuestions = Object.freeze([
   }),
   Object.freeze({
     question: "What enticed you into the world of coding, data, and analysis?",
-    answer: "I discovered during self-study of pathophysiology while taking an anatomy and physiology course that I truly enjoy the systematic nature of physiology. My directive became transparent: type one fun.",
+    answer: "I discovered during self-study of pathophysiology while taking an anatomy and physiology course that I truly enjoy the systematic nature of physiology. My directive became transparent: Type one fun.",
     column: 2,
   }),
 ]);

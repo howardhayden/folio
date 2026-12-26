@@ -2456,11 +2456,13 @@ test("December 24 Pages requires one published parent and an exact regular-file 
 const navigationBase = "ea45fc47128f9bff399781b386b58dbccba76524";
 
 const cadenceBase = "b439840ea92df22fdcdd7cbb9d1a25d7be5965f0";
+const evidenceBase = "3ffde86e86d63badba60fee3d5c2ae9fb791237b";
 
 for (const [gate, base, marker] of [
   ["portfolio_dec24", dec24Base, "[portfolio-pages-dec24]"],
   ["portfolio_patch", navigationBase, "[portfolio-navigation-dec24]"],
   ["portfolio_patch", cadenceBase, "[portfolio-cadence-dec24]"],
+  ["portfolio_patch", evidenceBase, "[portfolio-evidence-dec26]"],
 ]) test(`${marker} requires its own gate and the existing service receipt without Worker writes`, async () => {
   const workflow = await readFile(workflowPath, "utf8");
   const boundary = workflowJob(workflow, "publication-boundary");
@@ -2557,6 +2559,7 @@ for (const [kind, base, name] of [
   ["tokenizer", tokenizerBase, "tokenizer maintenance"],
   ["navigation", navigationBase, "navigation"],
   ["cadence", cadenceBase, "cadence"],
+  ["evidence", evidenceBase, "evidence"],
 ]) test(`${name} requires the exact qualified parent and only the reviewed regular files`, async () => {
   const boundary = workflowJob(await readFile(workflowPath, "utf8"), "publication-boundary");
   const step = workflowStep(boundary, kind === "tokenizer"
@@ -2605,8 +2608,22 @@ for (const [kind, base, name] of [
     ] : kind === "navigation" ? [
       "app/components/PortfolioShell.tsx", "app/components/Workbench.tsx",
       "app/resume/ResumeSearch.tsx", "tests/resume-search.test.mjs",
-    ] : [
+    ] : kind === "cadence" ? [
       "app/resume/forest.ts", "app/resume/forestEngine.ts", "app/resume/forestType.ts", "tests/forest-text.test.mjs",
+    ] : [
+      "README.md", "app/components/terminal-motion.css",
+      "app/content/siteContent.js", "app/data.ts",
+      "app/globals.css", "app/layout.tsx",
+      "app/projects/[slug]/page.tsx", "app/resume/ForestTimeline.tsx",
+      "app/resume/ProjectBrowser.tsx", "app/resume/ProjectResources.tsx",
+      "app/resume/ResumeSearch.tsx", "app/resume/SkillStacks.tsx",
+      "app/resume/forest-timeline.css", "app/resume/projectSelection.ts",
+      "app/resume/projects.js", "app/resume/resumeSearchOntology.ts",
+      "app/resume/skillEvidence.ts", "app/resume/thoughtSearch.ts",
+      "app/semantic/portfolio.js", "scripts/terminal/explore.mjs",
+      "scripts/terminal/export.mjs", "scripts/terminal/offline.mjs",
+      "tests/rendered-html.test.mjs", "tests/resume-search.test.mjs",
+      "tests/semantic-layer.test.mjs", "tests/thought-search.test.mjs",
     ]),
     "tests/lattice-deployment-workflow.test.mjs",
     "tests/lattice-release-boundary.test.mjs", "docs/text-to-lattice/TEXT-TO-LATTICE-RELEASE-QUALIFICATION.md",
@@ -2615,10 +2632,22 @@ for (const [kind, base, name] of [
     "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "public/documentation/text-to-lattice/artifact-manifest.json",
   ];
-  const proof = `docs/release-evidence/text-to-lattice/dec24-${kind}-source-digests.json`;
-  const raw = modified.map(path => ":100644 100644 abcdef0 abcdef1 M\0" + path + "\0").join("")
-    + ":000000 100644 0000000 abcdef2 A\0" + proof + "\0";
+  const date = kind === "evidence" ? "dec26" : "dec24";
+  const proof = `docs/release-evidence/text-to-lattice/${date}-${kind}-source-digests.json`;
+  const additions = kind === "evidence" ? [
+    "app/resume/StaticSkillIndex.tsx", "app/resume/searchReturn.ts",
+    "app/resume/timelineLocation.ts", "app/semantic/curation.js",
+    "tests/skill-evidence.test.mjs", "tests/timeline-context.test.mjs",
+  ] : [];
+  const modification = path => ":100644 100644 abcdef0 abcdef1 M\0" + path + "\0";
+  const addition = path => ":000000 100644 0000000 abcdef2 A\0" + path + "\0";
+  const raw = modified.map(modification).join("") + [...additions, proof].map(addition).join("");
   verify(raw);
+  for (const path of additions) {
+    assert.throws(() => verify(raw.replace(addition(path), modification(path))), /Unexpected evidence change/u);
+    assert.throws(() => verify(raw.replace(path, proof)), /Unexpected evidence change/u);
+    assert.throws(() => verify(raw.replace(addition(path), "")), /Incomplete evidence release/u);
+  }
   if (kind !== "tokenizer") {
     assert.throws(() => verify(raw, dec24Base, dec24Base), /only parent/u);
     assert.throws(() => verify(raw, base, base === cadenceBase ? navigationBase : cadenceBase), /only parent/u);

@@ -1,6 +1,6 @@
 import { documentsForProject, latticeReadingGuide } from "../content/projectDocuments.js";
 
-export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v13";
+export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v14";
 export const PROJECT_CONTENT_UPDATED = "2026-09-23";
 export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-14";
 export const SIMULATION_CONTENT_UPDATED = "2026-12-24";
@@ -36,6 +36,17 @@ export const LATTICE_RELEASE_QUALIFICATION_RESOURCE = Object.freeze({
   icon: "backpack4",
   opensInNewTab: false,
 });
+
+// Cite the reviewed public release. A moving branch can silently move a heading
+// or put different code under a line reference. Keep specialist links off the
+// ordinary résumé card until requested by a skill or a matching search.
+const inKeepingRevision = "https://github.com/howardhayden/inkeeping/blob/516cef048057b14b7ccf5b3569528e27e55141c5/";
+function inKeepingDocument(cardLabel, path, kind = "skill-evidence") {
+  return Object.freeze({
+    label: `IN KEEPING ${cardLabel}`, cardLabel, kind,
+    url: inKeepingRevision + path, icon: "backpack4", opensInNewTab: true,
+  });
+}
 
 export const projects = Object.freeze([
   Object.freeze({
@@ -90,6 +101,7 @@ export const projects = Object.freeze([
     id: "in-keeping",
     slug: "in-keeping",
     name: "IN KEEPING",
+    lastUpdated: "2026-12-26",
     type: "SoftwareApplication",
     canonicalPath: "/projects/in-keeping/",
     url: "https://inkeep.ing/",
@@ -108,8 +120,21 @@ export const projects = Object.freeze([
       Object.freeze({ relation: "operationalizes", target: "provenance-continuity", scope: "custody, fixity, recovery, and handoff" }),
     ]),
     resources: Object.freeze([
-      Object.freeze({ label: "IN KEEPING Technical Report", cardLabel: "Technical Report", url: "https://inkeep.ing/?view=reports", icon: "backpack4", opensInNewTab: true }),
-      Object.freeze({ label: "IN KEEPING Public Notice", cardLabel: "Public Notice", url: "https://inkeep.ing/?view=reports", icon: "backpack4", opensInNewTab: true }),
+      inKeepingDocument("Technical Report", "docs/PRIVACY_AND_DATA_GOVERNANCE.md#technical-report", "documentation"),
+      inKeepingDocument("Public Notice", "docs/PRIVACY_AND_DATA_GOVERNANCE.md#public-notice", "documentation"),
+      inKeepingDocument("Save and recovery sequence", "docs/ARCHITECTURE.md#save-and-recovery-sequence"),
+      inKeepingDocument("Storage fault injection", "docs/TESTING.md#storage-fault-injection"),
+      inKeepingDocument("Recovery decision tree", "docs/OPERATIONS.md#recovery-decision-tree"),
+      inKeepingDocument("Incident response", "docs/OPERATIONS.md#incident-response"),
+      inKeepingDocument("ArchivesSpace crosswalk", "docs/INTEROPERABILITY.md#archivesspace-archival-object-csv-crosswalk"),
+      inKeepingDocument("Workspace data model", "docs/DATA_MODEL.md#workspace"),
+      inKeepingDocument("Import sequence", "docs/ARCHITECTURE.md#import-sequence"),
+      inKeepingDocument("Release checks", ".github/workflows/ci.yml#L33-L57"),
+      inKeepingDocument("CodeQL workflow", ".github/workflows/codeql.yml#L19-L36"),
+      inKeepingDocument("Build script", "scripts/build-verified.sh#L10-L36"),
+      inKeepingDocument("Browser components", "docs/ARCHITECTURE.md#components"),
+      inKeepingDocument("Production topology", "docs/DEPLOYMENT.md#production-topology"),
+      inKeepingDocument("Focus and keyboard behavior", "docs/ACCESSIBILITY.md#focus-and-keyboard-behavior"),
     ]),
     publication: Object.freeze({ label: "August 2026", value: "2026-08", precision: "month" }),
     status: "public",
@@ -227,6 +252,7 @@ export const projects = Object.freeze([
     id: "lms-reimplementation-proposal",
     slug: "lms-reimplementation-proposal",
     name: "LMS Reimplementation Proposal",
+    lastUpdated: "2026-12-26",
     type: "DigitalDocument",
     canonicalPath: "/projects/lms-reimplementation-proposal/",
     url: "https://www.linkedin.com/in/howardhayden/details/projects/",
@@ -238,12 +264,12 @@ export const projects = Object.freeze([
     ]),
     capabilities: Object.freeze(["Proposal redevelopment", "Resource allocation", "Cost-benefit analysis", "Stakeholder analysis", "Market analysis", "Legal analysis", "Long-term impact forecasting"]),
     technologies: Object.freeze([]),
-    evidence: Object.freeze(["https://www.linkedin.com/in/howardhayden/details/projects/"]),
+    evidence: Object.freeze(["https://hah.dev/projects/lms-reimplementation-proposal/#summary"]),
     limitations: Object.freeze(["This portfolio record describes an internal proposal and does not publish the proposal itself."]),
     emphasis: Object.freeze(["business analysis", "institutional decision-making", "long-term planning"]),
     relationships: Object.freeze([]),
     resources: Object.freeze([
-      Object.freeze({ label: "LMS Reimplementation Proposal record", cardLabel: "Record", url: "https://www.linkedin.com/in/howardhayden/details/projects/", icon: "backpack4", opensInNewTab: true }),
+      Object.freeze({ label: "MUDEC proposal summary", cardLabel: "Proposal summary", url: "https://hah.dev/projects/lms-reimplementation-proposal/#summary", icon: "backpack4", opensInNewTab: false }),
     ]),
     publication: Object.freeze({ label: "February 2023", value: "2023-02", precision: "month" }),
     status: "completed",

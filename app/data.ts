@@ -298,7 +298,7 @@ export const timeline = [
     end: "2025-02",
     ongoing: false,
     details: [
-      "Building Digital Governments",
+      "Building Digital Governments — I conducted field research on foot in Tartu, Estonia, in August 2022, five and a half months after Russia launched its full-scale invasion of Ukraine.",
       "Diffusion and Impact of Internet Voting",
       "Cybersecurity Governance in the Digital Age: Insights from Estonia and Beyond",
     ],
@@ -361,6 +361,8 @@ export type Tool = {
 };
 
 export const TOOLS_CONTENT_VERSION = "hah-portfolio-tools.v3";
+export const RESUME_CONTENT_UPDATED = "2026-12-26";
+export const SHELF_CONTENT_UPDATED = "2026-12-23";
 export const TOOLS_CONTENT_UPDATED = "2026-09-25";
 
 export const tools: Tool[] = [

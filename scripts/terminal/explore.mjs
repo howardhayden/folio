@@ -149,11 +149,12 @@ export function createExplorer({
     }
     function skillProof([label, proof]) {
       heading(label);
-      for (const [id, artifact] of proof) {
-        const p = projects.find(item => item.id === id);
+      for (const { title, artifact, sourceTitle, basis, note, url } of proof) {
         print();
-        print([p.name, artifact].filter(Boolean).join(" · "));
-        print(p.links.find(([name]) => name === artifact)?.[1] ?? link(p.canonicalPath));
+        print([title, artifact ?? sourceTitle].filter(Boolean).join(" · "));
+        if (basis === "technology") print("Listed technology");
+        if (note) print(note);
+        print(url);
       }
     }
     function detail(row) {
@@ -262,6 +263,7 @@ export function createExplorer({
         if (!following) return print("Choose a line first with follow evidence or ls workbench.");
         const stop = /^\d+$/.test(arg) && following.stops[Number(arg) - 1];
         if (!stop) return print("Choose a stop from 1 to " + following.stops.length + ".");
+        if (stop.reading) print(stop.reading);
         return detail(stopRecord(stop));
       }
       if (verb === "pwd") return print(cwd);
