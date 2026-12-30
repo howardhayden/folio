@@ -1,12 +1,58 @@
 "use client";
 
-import { useSyncExternalStore, type MouseEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { AsciiDrawing } from "./AsciiDrawing";
 import { homeIntroduction, homeQuestions, person } from "../content/siteContent.js";
 import { UnderFog, useDeskHeight, useFog } from "./useFog";
 import Workbench from "./Workbench";
 
 import { essays, documents } from "../content/writing.js";
+
+const newName = `${person.givenName} Kiley`;
+const formerName = `(née ${person.familyName})`;
+const fullName = `${newName} ${formerName}`;
+
+function nameWithCaret(text: string) {
+  const caret = <span className="terminal-caret" aria-hidden="true" />;
+  const prefix = newName + " ";
+  return text.startsWith(prefix)
+    ? <>{prefix}<small>{text.slice(prefix.length)}{caret}</small></>
+    : <>{text}{caret}</>;
+}
+
+function HomeTitle() {
+  const [text, setText] = useState<string>(person.name);
+  useEffect(() => {
+    const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+    const prefixLength = person.givenName.length + 1;
+    let length = person.name.length;
+    function erase() {
+      setText(person.name.slice(0, --length));
+      timer = length > prefixLength ? window.setTimeout(erase, 85) : window.setTimeout(type, 230);
+    }
+    function type() {
+      setText(fullName.slice(0, ++length));
+      if (length < fullName.length) timer = window.setTimeout(type, length === newName.length ? 290 : 80);
+    }
+    function finish() {
+      window.clearTimeout(timer);
+      setText(fullName);
+    }
+    let timer = motion.matches ? window.setTimeout(erase, 1050) : window.setTimeout(finish, 0);
+    motion.addEventListener("change", finish, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      motion.removeEventListener("change", finish);
+    };
+  }, []);
+
+  return (
+    <h1 id="home-title" aria-label={fullName}>
+      {text !== fullName && <span className="home-name-edit" aria-hidden="true">{nameWithCaret(text)}</span>}
+      <span className="home-name-final">{nameWithCaret(fullName)}</span>
+    </h1>
+  );
+}
 
 const panes = ["workbench", "writing", "about"] as const;
 const deskChange = "hah-desk";
@@ -47,7 +93,7 @@ export default function HomeView({ follow }: { follow: (event: MouseEvent<HTMLAn
       <div className="container">
         <section className="home-intro" aria-labelledby="home-title">
           <div className="home-copy">
-            <h1 id="home-title">{person.name}<span className="terminal-caret" aria-hidden="true" /></h1>
+            <HomeTitle />
             <p>{homeIntroduction[0].replace("I’m Hayden Howard, a", "I’m a")}</p>
             <p>{homeIntroduction[1]}</p>
           </div>
