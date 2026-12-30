@@ -1,6 +1,6 @@
 LicenseRef-Hayden-Portfolio-Content
 
-Copyright (c) 2024-2026 Hayden Howard. All rights reserved.
+Copyright (c) 2024-2026 Hayden Kiley. All rights reserved.
 
 No additional copyright permission is granted for files identified as
 LicenseRef-Hayden-Portfolio-Content in LICENSING.md and LICENSE-MAP.json beyond

@@ -47,9 +47,10 @@ The baseline record above remains an exact account of the initial
 `LicenseRef-Hayden-Proprietary-1.0` transition. It is not rewritten by the
 later policy revision. Snapshots first distributed from the successor commit
 forward use `LicenseRef-Hayden-Proprietary-1.1` as their active default terms.
-The canonical 1.1 text is `LICENSE` and
+The current 1.1 text names Hayden Kiley as the owner. The terms are unchanged.
+The two canonical copies are `LICENSE` and
 `LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt`, each with SHA-256
-`07b7734eb4da7c79ffdd32d4641ab64eea1922e8149ebf50c430e5f54657628c`.
+`7b083fc60cd6e9785a147131c5dbf2a13a3324352acb77b32faa973f359b4746`.
 
 The superseded 1.0 text is retained at
 `LICENSES/HISTORICAL/LicenseRef-Hayden-Proprietary-1.0.txt` as evidence of the

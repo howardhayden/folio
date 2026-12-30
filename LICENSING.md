@@ -7,14 +7,14 @@ claim of independent legal review or a change to prior valid grants.
 ## Controlling terms
 
 Original Owner-controlled material is proprietary under the
-[Hayden Howard Proprietary Product and Source License 1.1](LICENSE).
+[Hayden Kiley Proprietary Product and Source License 1.1](LICENSE).
 The identifier is `LicenseRef-Hayden-Proprietary-1.1`. It is not open source and has
 no general noncommercial, educational, nonprofit, or governmental reuse grant.
 `LICENSE-MAP.json` identifies material scopes; it does not relicense third-party
 components. Permissions validly attached to earlier distributed copies remain
 governed by their own terms and do not automatically attach to later copies or snapshots.
 
-The existing `LicenseRef-Hayden-Portfolio-Content` scope remains reserved for personal, professional, and distinctive identity material; it is not converted into a reusable template license.
+The existing [`LicenseRef-Hayden-Portfolio-Content`](LICENSES/LicenseRef-Hayden-Portfolio-Content.txt) scope remains reserved for personal, professional, and distinctive identity material; it is not converted into a reusable template license.
 
 ## Official use, inspection, and implementation are separate
 

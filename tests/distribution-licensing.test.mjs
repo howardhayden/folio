@@ -118,7 +118,7 @@ test("current Owner terms align across policy, package, semantic, and baseline r
   assert.equal(rootLicense, publishedLicense, "the public current-terms copy matches the root authority");
   assert.equal(
     createHash("sha256").update(rootLicense).digest("hex"),
-    "07b7734eb4da7c79ffdd32d4641ab64eea1922e8149ebf50c430e5f54657628c",
+    "7b083fc60cd6e9785a147131c5dbf2a13a3324352acb77b32faa973f359b4746",
     "the active 1.1 terms match the canonical cross-repository bytes",
   );
   assert.equal(
@@ -158,6 +158,23 @@ test("current Owner terms align across policy, package, semantic, and baseline r
   assert.equal(copiedSources.has("LICENSES/PolyForm-Noncommercial-1.0.0.txt"), false);
   assert.match(semanticSource, /Historical PolyForm Noncommercial 1\.0\.0/u);
   assert.match(semanticSource, /not a new grant over material first published under the current terms/u);
+});
+
+test("current license copies, legal credits and document labels name Hayden Kiley", async () => {
+  const title = "Hayden Kiley Proprietary Product and Source License 1.1";
+  const content = "Hayden Kiley’s portfolio content terms";
+  for (const path of ["LICENSE", "LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt",
+    "LICENSES/LicenseRef-Hayden-Portfolio-Content.txt", "COMMERCIAL-LICENSE.md", "COMMERCIAL_BASELINE.md",
+    "LICENSING.md", "README.md", "NOTICE", "THIRD_PARTY_NOTICES.md", "app/third-party-notices/page.tsx"]) {
+    const text = await readText(path);
+    assert.match(text, /Hayden Kiley/u, path);
+    assert.doesNotMatch(text, /Hayden Howard/u, path);
+  }
+  for (const path of ["app/third-party-notices/page.tsx", "app/semantic/portfolio.js"]) {
+    const source = await readText(path);
+    assert.ok(source.includes(title) && source.includes(content), path);
+  }
+  assert.match(await readText("app/third-party-notices/page.tsx"), /Copyright © 2024–2026 Hayden Kiley/u);
 });
 
 test("Text to Lattice implementation stays under the declared proprietary terms", async () => {

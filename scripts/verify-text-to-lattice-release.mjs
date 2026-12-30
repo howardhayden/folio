@@ -910,14 +910,14 @@ function browserEvidenceIdentity(evidence) {
 
 // The lifecycle observations apply to submission, privacy and clearing.
 // Prompt capacity and the service update require separate, current checks.
-const evidenceComparison = "production-lifecycle-dec30-name";
+const evidenceComparison = "production-lifecycle-dec30-license";
 const sourceCarryCapture = Object.freeze({
   commit: "6166a3f430338331ca3f0336450e500571cbb896",
   source: "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/dec30-name-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/dec30-license-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -1055,7 +1055,7 @@ function sourceFingerprint(files) {
 const portfolioWorkflow = ".github/workflows/pages.yml";
 const portfolioWorkflowSha256 = "59c13833e8a2ca5eca6a570c46c761e4f2efac483f32f46a09f051b526942c64";
 const priorPortfolioDigests = "0110827021c55f75ca7a3195d8fd6b2fb76980520c64ef8ad6023338cd9e1a82";
-const reviewedPortfolioDigests = "72eda61ee6277ee2f5a42a86fa920e6e9f99a8ca15c78b350211fc856d0e381b";
+const reviewedPortfolioDigests = "09e3b0b654e7ea1d8b7503b41d9e05f5cb6196e6a06a1a69dc01b0c05f2ebf3a";
 const pathOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const fileListDigest = (entries) => digest(Buffer.from(JSON.stringify(entries)));
 
@@ -1154,9 +1154,30 @@ const homeNameFiles = Object.freeze([
   "tests/rendered-html.test.mjs",
 ]);
 
+const publishedNameDigests = "42a7fbe0a1a9c9a079153a1e14cc290aefc0efadfd9a1d0d3873f0550beffdda";
+const licenseFiles = Object.freeze([
+  ".github/workflows/pages.yml",
+  "COMMERCIAL-LICENSE.md",
+  "COMMERCIAL_BASELINE.md",
+  "LICENSE",
+  "LICENSES/LicenseRef-Hayden-Portfolio-Content.txt",
+  "LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt",
+  "LICENSING.md",
+  "NOTICE",
+  "README.md",
+  "THIRD_PARTY_NOTICES.md",
+  "app/semantic/portfolio.js",
+  "app/third-party-notices/page.tsx",
+  "scripts/verify-text-to-lattice-release.mjs",
+  "tests/distribution-licensing.test.mjs",
+  "tests/lattice-deployment-workflow.test.mjs",
+  "tests/lattice-release-boundary.test.mjs",
+]);
+
 // Reconstruct each complete parent inventory from newest to oldest. The
 // paths and parent digests are independent of the supplied evidence file.
 const releaseComparisons = [
+  ["license", licenseFiles, publishedNameDigests],
   ["name", homeNameFiles, publishedEvidenceDigests],
   ["evidence", evidenceFiles, publishedCadenceDigests, evidenceAdditions],
   ["cadence", cadenceFiles, publishedNavigationDigests],
@@ -1273,8 +1294,8 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   }
   let proof;
   try { proof = JSON.parse(proofBytes.toString("utf8")); } catch { fail("source carry appendix must be JSON."); }
-  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance", "navigation", "cadence", "evidence", "name"], "source carry appendix");
-  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V8") fail("expected the reviewed homepage name source comparison.");
+  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance", "navigation", "cadence", "evidence", "name", "license"], "source carry appendix");
+  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V9") fail("expected the reviewed license attribution comparison.");
   const { previous, published, comparisons, reviewed } = readPortfolioComparison(files, proof);
   if (sourceFingerprint(files) !== carry.currentSourceSetSha256) fail("source carry current source fingerprint differs.");
   if (!Array.isArray(proof.exceptions)
