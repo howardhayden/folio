@@ -1,6 +1,6 @@
-# Hayden Howard Portfolio
+# Hayden Kiley Portfolio
 
-Hayden Howard’s portfolio connects work in systems, information, resilience and public service through recurring questions. Visitors can explore in a browser, read the plain text files in a terminal or use a local, offline copy.
+Hayden Kiley’s portfolio connects work in systems, information, resilience and public service through recurring questions. Visitors can explore in a browser, read the plain text files in a terminal or use a local, offline copy.
 
 ## Views
 
@@ -81,11 +81,12 @@ The test command checks release evidence, validates ASCII poses, builds the stat
 ## Licensing
 
 Current Owner-controlled material is proprietary under the
-**Hayden Howard Proprietary Product and Source License 1.1**
+[Hayden Kiley Proprietary Product and Source License 1.1](LICENSE)
 (`LicenseRef-Hayden-Proprietary-1.1`). Repository visibility grants no general
 permission to build, run, modify, redistribute, self-host, or reuse the source.
 Personal, résumé, ASCII-character, animation, and distinctive identity material
-also remains rights-reserved under its mapped content terms.
+also remains rights-reserved under the [portfolio content terms](LICENSES/LicenseRef-Hayden-Portfolio-Content.txt).
+The [legal notices on hah.dev](https://hah.dev/third-party-notices/) link to both licenses and the required third-party credits.
 
 This policy applies prospectively. Valid MIT, PolyForm, third-party, platform,
 and statutory rights attached to earlier distributed copies or separately

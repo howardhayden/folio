@@ -442,10 +442,10 @@ const thirdPartyDocuments = Object.freeze([
   ["Llama 3.1 Acceptable Use Policy", "/LICENSES/Llama-3.1-Acceptable-Use-Policy.md", "text/markdown", "Acceptable-use policy snapshot supplied for the historical remote Llama 3.1 verifier."],
   ["Historical Llama 3.2 Community License", "/LICENSES/Llama-3.2-Community-License.txt", "text/plain", "Agreement snapshot retained for the inactive historical Llama 3.2 verifier."],
   ["Historical Llama 3.2 Acceptable Use Policy", "/LICENSES/Llama-3.2-Acceptable-Use-Policy.md", "text/markdown", "Acceptable-use policy snapshot retained for the inactive historical Llama 3.2 verifier."],
-  ["Hayden proprietary product and source terms", "/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt", "text/plain", "Current terms governing Owner-controlled source and Official Product use."],
+  ["Hayden Kiley Proprietary Product and Source License 1.1", "/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt", "text/plain", "Current terms governing Owner-controlled source and Official Product use."],
   ["Historical Hayden Proprietary 1.0", "/LICENSES/HISTORICAL/LicenseRef-Hayden-Proprietary-1.0.txt", "text/plain", "Superseded proprietary terms retained as historical evidence; they are not the current terms."],
   ["Historical PolyForm Noncommercial 1.0.0", "/LICENSES/HISTORICAL/PolyForm-Noncommercial-1.0.0.txt", "text/plain", "Historical license text retained as evidence of permissions attached to earlier copies; it is not a new grant over material first published under the current terms."],
-  ["Hayden portfolio-content terms", "/LICENSES/LicenseRef-Hayden-Portfolio-Content.txt", "text/plain", "Terms governing owner-authored portfolio content."],
+  ["Hayden Kiley’s portfolio content terms", "/LICENSES/LicenseRef-Hayden-Portfolio-Content.txt", "text/plain", "Terms governing owner-authored portfolio content."],
 ].map(([name, pathname, encodingFormat, description]) => Object.freeze({ name, pathname, encodingFormat, description })));
 const thirdPartyDocumentNodes = thirdPartyDocuments.map((document) => ({
   "@id": absoluteUrl(document.pathname),
@@ -493,7 +493,7 @@ export const knowledgeGraph = {
     pageNode("/projects/", "Projects", "Public projects and their explicit relationships, capabilities, evidence, and limitations.", "CollectionPage", projectsListId),
     pageNode("/requirements/", "Requirements", "Shared public project requirements and practice standards.", "CollectionPage", requirementSetId),
     pageNode("/ns/", "hah.dev semantic vocabulary", "Definitions for the hah.dev JSON-LD extension terms.", "CollectionPage", namespaceSetId),
-    pageNode("/third-party-notices/", "Legal and third-party notices", "Current Owner terms, historical license records, and third-party attribution for hah.dev and Text to Lattice.", "WebPage", thirdPartyDocumentsId),
+    pageNode("/third-party-notices/", "Legal and third-party notices", "Hayden Kiley’s current license terms, historical records, and third-party credits for hah.dev and Text to Lattice.", "WebPage", thirdPartyDocumentsId),
     ...projects.map((project) => pageNode(project.canonicalPath, project.name, project.thesis, "WebPage", projectGraphId(project))),
     pageNode(textToLatticeContract.canonicalPath, textToLatticeContract.name, applicationDescription, "WebPage", applicationId),
     ...resumeDetailList.map((detail) => pageNode(detail.canonicalPath, detail.title, `${detail.title}${detail.subtitle ? `, ${detail.subtitle}` : ""}: ${detail.period}.`, "WebPage", `${absoluteUrl(detail.canonicalPath)}#record`)),

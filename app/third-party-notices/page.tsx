@@ -5,11 +5,16 @@ import { JsonLd } from "../semantic/JsonLd";
 import { semanticMetadata } from "../semantic/metadata";
 import { jsonLdForPage } from "../semantic/portfolio.js";
 
-export const metadata = semanticMetadata(
-  "Legal and third-party notices",
-  "Current Owner terms, historical license records, and third-party attribution for hah.dev and Text to Lattice.",
-  "/third-party-notices/",
-);
+export const metadata = {
+  ...semanticMetadata(
+    "Legal and third-party notices",
+    "Hayden Kiley’s current license terms, historical records, and third-party credits for hah.dev and Text to Lattice.",
+    "/third-party-notices/",
+  ),
+  authors: [{ name: "Hayden Kiley", url: "https://hah.dev/" }],
+  creator: "Hayden Kiley",
+  publisher: "Hayden Kiley",
+};
 
 const documents = [
   {
@@ -33,8 +38,8 @@ const documents = [
 ] as const;
 
 const ownerTermsDocuments = [
-  ["Hayden proprietary product and source terms", "/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt"],
-  ["Hayden portfolio-content terms", "/LICENSES/LicenseRef-Hayden-Portfolio-Content.txt"],
+  ["Hayden Kiley Proprietary Product and Source License 1.1", "/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt"],
+  ["Hayden Kiley’s portfolio content terms", "/LICENSES/LicenseRef-Hayden-Portfolio-Content.txt"],
 ] as const;
 
 const historicalOwnerLicenseDocuments = [
@@ -70,7 +75,7 @@ export default function ThirdPartyNoticesPage() {
       <main className="container mt-4 page-view semantic-page" data-page-view="third-party-notices">
         <article>
           <h1>Legal and third-party notices</h1>
-          <p className="lead">Current Owner terms, historical license records, and third-party attribution for hah.dev and Text to Lattice.</p>
+          <p className="lead">Hayden Kiley’s current license terms, historical records, and third-party credits for hah.dev and Text to Lattice.</p>
 
           <h2>Text to Lattice implementation</h2>
           <dl className="paper-meta">
@@ -83,7 +88,7 @@ export default function ThirdPartyNoticesPage() {
             : "The enabled capability submits only after the visitor explicitly chooses Process with external service."} The enabled browser flow first sends one content-free cookie setup <code>POST /api/lattice</code> with no body or Content-Type, then exactly one content-bearing <code>POST /api/lattice</code> whose JSON body contains exactly <code>{"{text, requested_mode, schema_version: 1}"}</code>. Only the second request includes submitted text or can initiate external-provider processing. Parasail serves the fixed Qwen3-235B-A22B-Instruct-2507 generator as the manually selected backup. Tabs with the earlier disclosure use DeepInfra. CoreWeave serves the Llama 3.3 70B Instruct verifier and certifier. Hugging Face routes both models through OpenRouter.</p>
           <p>hah.dev application code keeps submitted text and results out of application storage, logs, caches, queues and analytics. {textToLatticeContract.securityAndPrivacy.huggingFace.residualDisclosure}</p>
           <p>The former browser-local WebLLM/MLC runtime and bodyless lease, renewal, release, and Turnstile-attestation controls are historical and inactive. Their pinned model and WebAssembly records remain below as provenance only and do not identify the provider-served runtime byte for byte. {runtime.wasmLicenseStatus}</p>
-          <p>The models and provider runtime are third-party materials, not works authored by Hayden Howard. Qwen3-235B-A22B-Instruct-2507 is published under the <a href={generator.licenseUrl}>{generator.licenseName}</a>. Upstream service terms and model cards remain controlling.</p>
+          <p>The models and provider runtime are third-party materials, not works authored by Hayden Kiley. Qwen3-235B-A22B-Instruct-2507 is published under the <a href={generator.licenseUrl}>{generator.licenseName}</a>. Upstream service terms and model cards remain controlling.</p>
           <p>Built with Llama. Llama 3.3 is licensed under the <a href={verifier.licenseUrl}>Llama 3.3 Community License</a> and <a href={verifier.acceptableUseUrl}>Acceptable Use Policy</a>, Copyright © Meta Platforms, Inc. All Rights Reserved.</p>
 
           <h2>Notices and index</h2>
@@ -92,6 +97,7 @@ export default function ThirdPartyNoticesPage() {
           </ul>
 
           <h2>Current Owner terms</h2>
+          <p>Copyright © 2024–2026 Hayden Kiley.</p>
           <ul>
             {ownerTermsDocuments.map(([name, url]) => <li key={url}><a href={url}>{name}</a></li>)}
           </ul>
