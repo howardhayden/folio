@@ -630,9 +630,18 @@ test("keeps both cat text layers on a fixed-aspect row grid before hydration", a
   }
 });
 
+test("the home heading gives the terminal edit a stable name and a static fallback", async () => {
+  const { html } = await render("/");
+  const heading = html.match(/<h1 id="home-title"[^>]*>.*?<\/h1>/su)?.[0];
+  assert.ok(heading);
+  assert.match(heading, /aria-label="Hayden Kiley \(née Howard\)"/u);
+  assert.match(heading, /<span class="home-name-edit" aria-hidden="true">Hayden Howard<span class="terminal-caret"/u);
+  assert.match(heading, /<span class="home-name-final">Hayden Kiley <small>\(née Howard\)/u);
+});
+
 test("renders legacy stateful views and stable canonical route documents", async () => {
   const states = [
-    ["/", "home", "Hayden Howard"],
+    ["/", "home", "Hayden Kiley"],
     ["/?view=resume", "resume", "Resume"],
     ["/?view=tools", "tools", "Tools"],
     ["/?view=shelf", "shelf", "Shelf"],
@@ -641,7 +650,8 @@ test("renders legacy stateful views and stable canonical route documents", async
   for (const [pathname, view, heading] of states) {
     const { response, html } = await render(pathname);
     assert.equal(response.status, 200, pathname);
-    assert.match(html, new RegExp(`<h1[^>]*>[^<]*${heading}`, "i"), pathname);
+    const title = view === "home" ? '.*?<span class="home-name-final">' : "[^<]*";
+    assert.match(html, new RegExp(`<h1[^>]*>${title}${heading}`, "i"), pathname);
     assert.match(html, /data-portfolio-shell="true"/, `${pathname} index shell`);
     assert.match(html, new RegExp(`data-active-view="${view}"`), `${pathname} active state`);
     assert.match(html, new RegExp(`<main[^>]*data-page-view="${view}"`), `${pathname} view identity`);

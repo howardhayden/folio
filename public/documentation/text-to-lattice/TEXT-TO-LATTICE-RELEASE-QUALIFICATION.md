@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `2d5d5e9498b1859cb6b83d50547b8437bb2ce9cf466f1cd463bb5cd5e5037092`
+**Qualified source-set SHA-256:** `9f293e7609e8e09dbe118d09c0c2dbf3a933dc4d091e2e408fe6a362167f5664`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -105,6 +105,10 @@ The Pages workflow checks the exact parent and reviewed paths, verifies the curr
 The [forest timing comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec24-cadence-source-digests.json) checks all 305 qualified sources against the [published navigation release](https://github.com/howardhayden/folio/commit/b439840ea92df22fdcdd7cbb9d1a25d7be5965f0). The eight changes cover forest rendering, tests and release verification. The converter, prompts, privacy controls, network policy and Workers retain their published bytes.
 
 The Pages workflow accepts only the reviewed files from that single parent. It checks the build against current main and saves a receipt for a fresh conversion on the existing service before publishing. The browser recordings from release 729 still cover only submission, privacy and result clearing.
+
+### Homepage name
+
+The [homepage comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec30-name-source-digests.json) checks all 311 qualified sources against the [published portfolio](https://github.com/howardhayden/folio/commit/b497249ceb296b7304f94265d7339ac274bcee14). The seven changes cover the heading, its styling, tests and Pages release checks. The converter and Workers are unchanged. Pages still requires a fresh conversion receipt from the existing service.
 
 ### Captured identity and five immutable files
 
