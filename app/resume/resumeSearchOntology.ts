@@ -1370,6 +1370,7 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "threejs", label: "Three.js", aliases: Object.freeze(["ThreeJS"]), broader: Object.freeze(["web-development"]), related: Object.freeze(["webgl"]) }),
   Object.freeze({ id: "vite", label: "Vite", aliases: Object.freeze(["Vite.js"]), broader: Object.freeze(["devops"]) }),
   Object.freeze({ id: "npm", label: "npm", aliases: Object.freeze(["Node Package Manager"]), broader: Object.freeze(["devops"]) }),
+  Object.freeze({ id: "web-workers", label: "Web Workers", aliases: Object.freeze(["Web Worker"]), broader: Object.freeze([]) }),
   Object.freeze({ id: "cloudflare-workers", label: "Cloudflare Workers", aliases: Object.freeze(["Cloudflare Worker"]), broader: Object.freeze(["devops"]) }),
   Object.freeze({ id: "durable-objects", label: "Cloudflare Durable Objects", aliases: Object.freeze(["Durable Objects", "Durable Object"]), broader: Object.freeze(["cloudflare-workers"]) }),
   Object.freeze({ id: "ndjson", label: "Newline-Delimited JSON", aliases: Object.freeze(["Newline Delimited JSON"]), abbreviations: Object.freeze(["NDJSON"]), broader: Object.freeze(["api-integration"]) }),
@@ -1529,7 +1530,7 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "version-control", pattern: /\b(?:version|source) control\b/iu },
   { id: "data", pattern: /\bdata\b|database|schema|sql|neo4j|mongodb|arangodb|indexeddb/iu },
   { id: "data-architecture", pattern: /data architecture|schema|entity.relationship|database|sql|neo4j|mongodb|arangodb|indexeddb/iu },
-  { id: "database-systems", pattern: /\bdatabases?\b|\bdatabase (?:systems?|engineering|management)\b|\b(?:relational|graph|document) databases?\b|\bnosql\b|\b(?:dbms|rdbms)\b|\b(?:sql|sqlite|mysql|neo4j|mongodb|arangodb|indexeddb)\b/iu },
+  { id: "database-systems", pattern: /\bdatabases?\b|\bdatabase (?:systems?|engineering|management)\b|\b(?:relational|graph|document) databases?\b|\bnosql\b|\b(?:dbms|rdbms)\b|\b(?:sql|sqlite|mysql|neo4j|mongodb|arangodb)\b/iu },
   { id: "metadata", pattern: /metadata|crosswalk/iu },
   { id: "information-governance", pattern: /\b(?:information|data) governance\b|\bdata stewardship\b/iu },
   { id: "information-retrieval", pattern: /\binformation retrieval\b|\bsearch and retrieval\b/iu },
@@ -1574,6 +1575,7 @@ const CONCEPT_PATTERNS: readonly ConceptPattern[] = Object.freeze([
   { id: "threejs", pattern: /\bthree(?:\.js|js)\b/iu },
   { id: "vite", pattern: /\bvite(?:\.js)?\b/iu },
   { id: "npm", pattern: /\bnpm\b|\bnode package manager\b/iu },
+  { id: "web-workers", pattern: /\bweb workers?\b/iu },
   { id: "cloudflare-workers", pattern: /\bcloudflare workers?\b/iu },
   { id: "durable-objects", pattern: /\bdurable objects?\b/iu },
   { id: "ndjson", pattern: /\b(?:ndjson|newline[ -]delimited json)\b/iu },
@@ -1730,7 +1732,11 @@ const PROJECT_AUTHORED_SEARCH_METADATA: Readonly<Record<string, readonly Authore
     Object.freeze({ text: "Systems thinking", conceptIds: Object.freeze(["systems-thinking"]) }),
   ]),
   "in-keeping": Object.freeze([
-    // The operating runbook defines the routine procedure: github.com/howardhayden/inkeeping/blob/516cef048057b14b7ccf5b3569528e27e55141c5/docs/OPERATIONS.md#routine-operating-procedure
+    // The operating runbook defines the routine procedure: github.com/howardhayden/inkeeping/blob/b0bb6aec364c572017609405df2eb5c285fe47c3/docs/OPERATIONS.md#routine-operating-procedure
+    Object.freeze({ text: "IN KEEPING Rooms shared workbench and shift handoff", conceptIds: Object.freeze(["continuity"]) }),
+    Object.freeze({ text: "KBART and MARC catalog inspection", conceptIds: Object.freeze(["bibliographic-formats"]) }),
+    Object.freeze({ text: "Screen reader testing with VoiceOver and keyboard navigation", conceptIds: Object.freeze(["accessibility"]) }),
+    Object.freeze({ text: "Encrypted WebSockets on Cloudflare Durable Objects", conceptIds: Object.freeze(["durable-objects"]) }),
     Object.freeze({ text: "Routine operating procedure for library continuity work", conceptIds: Object.freeze(["standard-operating-procedure"]) }),
     Object.freeze({ text: "Library technology", conceptIds: Object.freeze(["library-technology"]) }),
     Object.freeze({ text: "Digital preservation", conceptIds: Object.freeze(["digital-preservation"]) }),

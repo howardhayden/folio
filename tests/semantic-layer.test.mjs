@@ -86,6 +86,7 @@ const expectedSkillStacks = [
       label: null,
       items: [
         "Local-First Architecture",
+        "Data Synchronization and Conflict Resolution",
         "API Integration and Boundary Design",
         "Streaming HTTP APIs (NDJSON)",
         "State Modeling",
@@ -104,6 +105,7 @@ const expectedSkillStacks = [
         "Information Architecture",
         "Interaction Design",
         "Accessibility Engineering",
+        "VoiceOver",
         "Service and Ecosystem Mapping",
       ],
     }],
@@ -125,7 +127,7 @@ const expectedSkillStacks = [
           "Software Bill of Materials (SBOM)",
         ],
       },
-      { label: "Tools", items: ["Playwright", "CodeQL"] },
+      { label: "Tools", items: ["Playwright", "axe-core", "CodeQL"] },
     ],
   },
   {
@@ -138,6 +140,7 @@ const expectedSkillStacks = [
           "Schema Design and Validation",
           "Entity-Relationship Modeling",
           "Metadata Crosswalks and Interoperability",
+          "Catalog Data Validation",
           "Data Governance",
         ],
       },
@@ -197,6 +200,10 @@ const expectedSkillStacks = [
       {
         label: "Application frameworks and runtimes",
         items: [".NET", "React", "Next.js", "Node.js", "Vinext", "WebAssembly", "WebGL", "Three.js", "Bootstrap"],
+      },
+      {
+        label: "Browser APIs",
+        items: ["Web Workers", "Web Crypto API", "WebRTC", "WebSockets"],
       },
       {
         label: "Build and delivery",
@@ -874,7 +881,7 @@ test("the not-found document contains only exclusionary crawler directives", asy
 test("project and Text to Lattice implementation provenance stays source-aligned", async () => {
   const graphById = new Map(knowledgeGraph["@graph"].map((node) => [node["@id"], node]));
   const resumeMarkdown = renderResumeMarkdown();
-  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v15");
+  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v16");
   assert.equal(projectsManifest.version, PROJECT_CONTENT_VERSION);
   assert.equal(projectsManifest.asOf, "2027-01-01");
   const mediumProject = projects.find(({ id }) => id === "medium");

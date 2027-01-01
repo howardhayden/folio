@@ -33,7 +33,7 @@ export const readings: Record<string, Record<string, string>> = {
   verification: {
     "ux-optimization-case-study": "Readers can praise a library site and still get lost. I checked interviews against observed behavior and A/B tests.",
     chorus: "Ten retellings can sound like ten witnesses. CHORUS tracks each rumor against a fixed record of events.",
-    "in-keeping": "Can a librarian trust an amended record? Each revision links to the previous one so staff can check the chain for changes.",
+    "in-keeping": "Which edit broke the link? Follow one catalog record through its revisions and compare the old and new values.",
     lattice: "A friendlier reminder can still be wrong. Lattice checks “return the key” and “by Friday” separately before scoring tone.",
   },
   judgment: {
@@ -46,7 +46,7 @@ export const readings: Record<string, Record<string, string>> = {
     "comparative-database-design-and-data-analytics": "Which change explains a slower query? I logged MySQL warehouse revisions in Git so the next analyst could retrace them.",
     "chromebook-management": "A returned laptop can still hold a student’s files. The workflow unlocks late returns and verifies each wipe before the next loan.",
     "lms-reimplementation-proposal": "Who keeps the learning platform running after launch? My proposal connected ongoing support needs to the campus budget.",
-    "in-keeping": "A collection goes offline during a handoff. The next librarian can follow its recorded dependencies to find a recovery path.",
+    "in-keeping": "Two librarians corrected the same field during a shift change. The next desk can compare both edits before choosing what to keep.",
   },
   civic: {
     "information-studies-and-digital-citizenship": "Who gets excluded by a design choice? Librarians and I built that question into a business and design course.",

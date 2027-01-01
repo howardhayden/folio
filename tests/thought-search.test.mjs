@@ -141,7 +141,6 @@ test("specific artifacts and named skills lead to their existing project documen
     ["Where can I see the service blueprint?", "lattice", "Service Blueprint"],
     ["Show me CHORUS’s CSD matrix", "chorus", "CSD Matrix"],
     ["Systems Atlas", "fog-of-sea", "Systems Atlas"],
-    ["Which projects demonstrate threat modelling?", "lattice", "Security Model"],
     ["Show me the architecture for Fog of Sea", "fog-of-sea", "Systems Atlas"],
     ["Where is the proposal summary?", "lms-reimplementation-proposal", "Proposal summary"],
   ]) {
@@ -149,6 +148,11 @@ test("specific artifacts and named skills lead to their existing project documen
     assert.deepEqual(ids(hits), ["resume-project-" + project], query);
     assert.equal(hits[0].highlightLabel, label);
   }
+  const threatExamples = searchResume("Which projects demonstrate threat modelling?").hits;
+  assert.deepEqual(threatExamples.map(hit => [hit.record.id, hit.highlightLabel]), [
+    ["resume-project-lattice", "Security Model"],
+    ["resume-project-in-keeping", "Sharing safeguards"],
+  ]);
   const { hits } = searchResume("Show me examples of state modeling");
   assert.ok(ids(hits).includes("resume-skill-systems-architecture"));
   assert.equal(hits.find(hit => hit.record.id === "resume-project-fog-of-sea")?.highlightLabel, "Systems Atlas");

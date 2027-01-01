@@ -25,6 +25,7 @@ export const skillStacks: SkillStack[] = [
     title: "Systems Architecture",
     items: [
       "Local-First Architecture",
+      "Data Synchronization and Conflict Resolution",
       "API Integration and Boundary Design",
       "Streaming HTTP APIs (NDJSON)",
       "State Modeling",
@@ -41,6 +42,7 @@ export const skillStacks: SkillStack[] = [
       "Information Architecture",
       "Interaction Design",
       "Accessibility Engineering",
+      "VoiceOver",
       "Service and Ecosystem Mapping",
     ],
     sections: [],
@@ -61,7 +63,7 @@ export const skillStacks: SkillStack[] = [
     sections: [
       {
         label: "Tools",
-        items: ["Playwright", "CodeQL"],
+        items: ["Playwright", "axe-core", "CodeQL"],
       },
     ],
   },
@@ -72,6 +74,7 @@ export const skillStacks: SkillStack[] = [
       "Schema Design and Validation",
       "Entity-Relationship Modeling",
       "Metadata Crosswalks and Interoperability",
+      "Catalog Data Validation",
       "Data Governance",
     ],
     sections: [
@@ -132,6 +135,10 @@ export const skillStacks: SkillStack[] = [
       {
         label: "Application frameworks and runtimes",
         items: [".NET", "React", "Next.js", "Node.js", "Vinext", "WebAssembly", "WebGL", "Three.js", "Bootstrap"],
+      },
+      {
+        label: "Browser APIs",
+        items: ["Web Workers", "Web Crypto API", "WebRTC", "WebSockets"],
       },
       {
         label: "Build and delivery",
@@ -361,7 +368,7 @@ export type Tool = {
 };
 
 export const TOOLS_CONTENT_VERSION = "hah-portfolio-tools.v3";
-export const RESUME_CONTENT_UPDATED = "2026-12-26";
+export const RESUME_CONTENT_UPDATED = "2027-01-01";
 export const SHELF_CONTENT_UPDATED = "2026-12-23";
 export const TOOLS_CONTENT_UPDATED = "2026-09-25";
 

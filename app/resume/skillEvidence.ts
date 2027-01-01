@@ -96,6 +96,29 @@ link("fog-of-sea", "Systems Atlas", "Replay a turn with one order changed. The R
 link("fog-of-sea", "Systems Atlas", "The tactical plot shows which contacts your crew detected after the Rust engine resolved your orders in WebAssembly.", [
   "Interaction Design", "Accessibility Engineering",
 ]);
+link("in-keeping", "Staff guide", "Follow a sample article from a catalog search to a failed redirect. Save the next action and ask a colleague to reopen the case.", [
+  "Technical Guides and User Manuals",
+]);
+link("in-keeping", "Rooms guide", "The host creates an invitation and checks a private reply. The guest reviews a separate copy before saving it.", ["Interaction Design"]);
+link("in-keeping", "Conflicting edits", "When two desks change the same field, staff compare both values. Independent changes can merge without that decision.", [
+  "Data Synchronization and Conflict Resolution", "State Modeling",
+]);
+link("in-keeping", "Record history", "A record ID filters the history down to the changes that affected it, including removal and restoration.", ["Information Architecture"]);
+link("in-keeping", "Large catalog review", "A worker indexes the catalog locally. Staff filter the results and send only the selected rows to import review.", [
+  "Catalog Data Validation", "Web Workers",
+]);
+link("in-keeping", "Room encryption", "Compare direct WebRTC pairing with hosted Rooms. A separate session key protects each guest’s updates.", ["WebRTC", "Web Crypto API"]);
+link("in-keeping", "Relay limits", "Only the room transport worker can open a secure socket. The page and the catalog worker have no network permission.", [
+  "WebSockets", "Content Security Policy (CSP)",
+]);
+link("in-keeping", "Rooms deployment", "A Durable Object pairs the two ends of each connection and forwards encrypted updates in memory.", ["Cloudflare Durable Objects"]);
+link("in-keeping", "Sharing safeguards", "An invitation proves possession of a link. The host must still verify the person returning the reply.", ["Threat Modeling"]);
+link("in-keeping", "Browser handoff tests", "Three browser engines take turns hosting. The test rejects a reused reply and checks that a saved guest edit reaches the other desks.", [
+  "Playwright", "Regression Testing", "Adversarial Testing",
+]);
+link("in-keeping", "Assistive technology checks", "After two fixes, VoiceOver read the full date and announced when a room closed. Separate axe-core scans checked the Team panel at two widths.", [
+  "VoiceOver", "axe-core",
+]);
 link("in-keeping", "Technical Report", "Compare the staff report’s custody notes with the limited information allowed in a public notice.", ["Data Governance"]);
 link("in-keeping", "Save and recovery sequence", "Trace one save through the checks that keep a stale browser tab from overwriting a newer revision.", [
   "Local-First Architecture", "IndexedDB",
@@ -112,7 +135,7 @@ link("in-keeping", "Incident response", "Follow an incident from the first sever
 link("in-keeping", "ArchivesSpace crosswalk", "See how the CSV preserves parent records and why it leaves the destination resource URI blank for the receiving archive.", [
   "Metadata Crosswalks and Interoperability",
 ]);
-link("in-keeping", "Workspace data model", "A workspace can hold twenty revisions. Only one can be active. Follow the identifiers that enforce that relationship.", [
+link("in-keeping", "Workspace data model", "A workspace keeps a chain of revisions and identifies one as active. Trace how each record belongs to a saved snapshot.", [
   "Entity-Relationship Modeling", "Schema Design and Validation",
 ]);
 link("in-keeping", "Import sequence", "Follow a file from local selection through quarantine to the decision that can create a revision.", [
@@ -124,7 +147,7 @@ link("in-keeping", "Release checks", "The workflow installs locked dependencies,
 link("in-keeping", "CodeQL workflow", "Inspect the workflow that analyzes JavaScript and TypeScript on pull requests, on main and weekly.", ["CodeQL"]);
 link("in-keeping", "Build script", "The Bash script limits how long each Vite build can run and validates the packaged output.", ["Bash", "Vite"]);
 link("in-keeping", "Browser components", "See which TypeScript modules handle the React workspace, import review and local saves.", ["React", "TypeScript"]);
-link("in-keeping", "Production topology", "Wrangler configures Cloudflare Workers to serve static files. Workspace data stays in the browser.", ["Cloudflare Workers", "Wrangler"]);
+link("in-keeping", "Production topology", "The main site serves static files. Compare its binding-free configuration with the separate Worker that handles optional Rooms connections.", ["Cloudflare Workers", "Wrangler"]);
 link("in-keeping", "Focus and keyboard behavior", "Closing the import panel restores focus to the Import button. Changing views moves focus to the main region.", ["Accessibility Engineering"]);
 link("chromebook-management", undefined, "Trace the workflow for a late return. A locked Chromebook must be unlocked before the wipe can be verified.", [
   "State Modeling", "Business Process Modeling (BPMN) and Flowcharts",
