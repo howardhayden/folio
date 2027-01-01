@@ -1,10 +1,11 @@
 import { documentsForProject, latticeReadingGuide } from "../content/projectDocuments.js";
 
-export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v16";
+export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v17";
 export const PROJECT_CONTENT_UPDATED = "2026-09-23";
 export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-14";
 export const PROJECT_LICENSES_UPDATED = "2027-01-01";
 export const SIMULATION_CONTENT_UPDATED = PROJECT_LICENSES_UPDATED;
+export const CHORUS_SOURCE = "https://github.com/howardhayden/chorus/blob/987074b988873ab67918b64e69021b151cd26911/";
 
 const inKeepingRevision = "https://github.com/howardhayden/inkeeping/blob/b0bb6aec364c572017609405df2eb5c285fe47c3/";
 const inKeepingThesis = "IN KEEPING helps library staff trace a broken access link and hand the case to the next shift.";
@@ -19,7 +20,7 @@ export const projectLicenses = new Map([
   }],
   ["in-keeping", { name: ownerTerms, url: inKeepingRevision + "LICENSE" }],
   ["fog-of-sea", { name: ownerTerms, url: "https://github.com/howardhayden/fogofsea/blob/72031cf6e3c49edbc6adc9f86693bed673acd191/LICENSE" }],
-  ["chorus", { name: ownerTerms, url: "https://github.com/howardhayden/chorus/blob/8e78ac8bd0668cf138c6c15ea0b4fa0e3302f515/LICENSE" }],
+  ["chorus", { name: ownerTerms, url: CHORUS_SOURCE + "LICENSE" }],
   ["evenward", { name: ownerTerms, url: "https://hah.dev/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt" }],
 ]);
 
@@ -223,15 +224,26 @@ export const projects = Object.freeze([
     thesis: "Can you correct a rumor without spreading it further?",
     summary: Object.freeze([
       "Can you correct a rumor without spreading it further?",
-      "A correction in one room can carry a rumor into five more. Six rooms share a clock and a fixed record of what happened. A Rust engine compiled to WebAssembly replays your choices in order, right in your browser. When you restore a save, TypeScript checks that the same choices lead back to the same night.",
+      "A quiet introduction can get one person heard. Ask in public and you may give the rumor a bigger audience. Six rooms share a clock for 24 decisions. Follow your words from door to door in Night review, or tour all 150 illustrated rooms without spending a minute.",
     ]),
-    capabilities: Object.freeze(["Multi-agent social simulation", "Disinformation propagation", "Procedural scenarios", "Cross-room effects on a shared clock", "Deterministic replay", "Save validation against a TypeScript reference"]),
+    capabilities: Object.freeze([
+      "Each room has one original case and 15 generated variations built around its own witnesses and resources. That makes 2,400 room stories, including 150 originals.",
+      "In this multi-agent social simulation, you make four decisions in each of six rooms on a shared clock. Compare the source, the rumor and the later finding. Your replies can change who hears a story while the record of events stays fixed.",
+      "An optional adaptive jazz score draws on six arrangements. The acoustics change with each room and the band comes closer as public pressure rises.",
+      "Search the room index, tour with the arrow keys and press Escape to return. You can turn motion off. CHORUS respects reduced motion and all decisions are playable without sound.",
+      "A Rust engine compiled to WebAssembly replays your choices in the browser. Saves are optional. TypeScript checks restored saves against the same rules.",
+    ]),
     technologies: Object.freeze(["Rust", "WebAssembly", "wasm-bindgen", "TypeScript", "JavaScript", "React", "Next.js", "Node.js", "Vinext", "Vite", "Cargo", "npm", "Cloudflare Workers", "Wrangler"]),
     evidence: Object.freeze(["https://chorus.observer/notebooks/"]),
-    limitations: Object.freeze([]),
+    limitations: Object.freeze([
+      "The people, institutions and outcomes are fictional. The simulation cannot predict how real groups will respond.",
+      "The local macOS VoiceOver check covered one room, one reply and Night review. Broader assistive technology testing and a full WCAG audit remain open.",
+    ]),
     emphasis: Object.freeze(["social systems", "epistemic systems", "collective belief"]),
     relationships: Object.freeze([Object.freeze({ relation: "applies-lattice-to", target: "lattice", scope: "social and epistemic systems" })]),
     resources: Object.freeze([
+      Object.freeze({ label: "CHORUS Player Guide", cardLabel: "Player Guide", url: "https://chorus.observer/guide/", icon: "backpack4", opensInNewTab: true, featured: true }),
+      Object.freeze({ label: "CHORUS License", cardLabel: "License", url: "https://chorus.observer/license/", icon: "backpack4", opensInNewTab: true, featured: true }),
       Object.freeze({ label: "CHORUS Notebooks", cardLabel: "Notebooks", url: "https://chorus.observer/notebooks/", icon: "backpack4", opensInNewTab: true }),
       Object.freeze({ label: "CHORUS Concept Map", cardLabel: "Concept Map", url: "https://chorus.observer/documentation/chorus-concept-map.html", icon: "backpack4", opensInNewTab: true }),
       Object.freeze({ label: "CHORUS CSD Matrix", cardLabel: "CSD Matrix", url: "https://chorus.observer/documentation/chorus-csd-matrix.html", icon: "backpack4", opensInNewTab: true }),

@@ -1303,6 +1303,11 @@ export const resumeSearchConcepts: readonly SearchConceptDefinition[] = Object.f
   Object.freeze({ id: "rumor", label: "Rumor", aliases: Object.freeze(["Rumors", "Rumour", "Rumours"]) }),
   Object.freeze({ id: "six-rooms", label: "Six rooms", aliases: Object.freeze(["6 rooms"]) }),
   Object.freeze({ id: "shared-clock", label: "Shared clock" }),
+  Object.freeze({ id: "in-keeping-rooms", label: "IN KEEPING Rooms" }),
+  Object.freeze({ id: "night-decisions", label: "24 decisions", aliases: Object.freeze(["Twenty-four decisions"]) }),
+  Object.freeze({ id: "room-stories", label: "2,400 room stories", aliases: Object.freeze(["2400 stories", "2,400 stories", "2400 room stories"]) }),
+  Object.freeze({ id: "room-tour", label: "Room tour", aliases: Object.freeze(["150 rooms", "Explore 150 rooms"]) }),
+  Object.freeze({ id: "night-review", label: "Night review" }),
   Object.freeze({ id: "work-experience", label: "Work Experience", aliases: Object.freeze(["Work", "Employment", "Professional Experience", "Professional Background", "Work History", "Career Experience", "On-the-Job Experience", "Job"]) }),
   Object.freeze({ id: "engineering", label: "Engineering" }),
   Object.freeze({ id: "systems", label: "Systems", related: Object.freeze(["engineering"]) }),
@@ -1733,7 +1738,7 @@ const PROJECT_AUTHORED_SEARCH_METADATA: Readonly<Record<string, readonly Authore
   ]),
   "in-keeping": Object.freeze([
     // The operating runbook defines the routine procedure: github.com/howardhayden/inkeeping/blob/b0bb6aec364c572017609405df2eb5c285fe47c3/docs/OPERATIONS.md#routine-operating-procedure
-    Object.freeze({ text: "IN KEEPING Rooms shared workbench and shift handoff", conceptIds: Object.freeze(["continuity"]) }),
+    Object.freeze({ text: "IN KEEPING Rooms shared workbench and shift handoff", conceptIds: Object.freeze(["continuity", "in-keeping-rooms"]) }),
     Object.freeze({ text: "KBART and MARC catalog inspection", conceptIds: Object.freeze(["bibliographic-formats"]) }),
     Object.freeze({ text: "Screen reader testing with VoiceOver and keyboard navigation", conceptIds: Object.freeze(["accessibility"]) }),
     Object.freeze({ text: "Encrypted WebSockets on Cloudflare Durable Objects", conceptIds: Object.freeze(["durable-objects"]) }),
@@ -1791,6 +1796,11 @@ const PROJECT_AUTHORED_SEARCH_METADATA: Readonly<Record<string, readonly Authore
   chorus: Object.freeze([
     Object.freeze({ text: "Browser games", conceptIds: Object.freeze(["play"]) }),
     Object.freeze({ text: "Social trust and deterministic replay", conceptIds: Object.freeze([]) }),
+    Object.freeze({ text: "2,400 room stories", conceptIds: Object.freeze(["room-stories"]) }),
+    Object.freeze({ text: "24 decisions and Night review", conceptIds: Object.freeze(["night-decisions", "night-review"]) }),
+    Object.freeze({ text: "Room tour and searchable index", conceptIds: Object.freeze(["room-tour"]) }),
+    Object.freeze({ text: "Adaptive jazz soundtrack", conceptIds: Object.freeze([]) }),
+    Object.freeze({ text: "Keyboard navigation and VoiceOver", conceptIds: Object.freeze([]) }),
     Object.freeze({ text: "Strategic communications", conceptIds: Object.freeze(["strategic-communications"]) }),
     Object.freeze({ text: "State-transition provenance", conceptIds: Object.freeze(["provenance"]) }),
     Object.freeze({ text: "Decision-making under uncertainty", conceptIds: Object.freeze(["decision-under-uncertainty"]), strength: "derived" }),

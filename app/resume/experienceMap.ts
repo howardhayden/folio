@@ -32,14 +32,14 @@ export function crossings(line: Thought) {
 export const readings: Record<string, Record<string, string>> = {
   verification: {
     "ux-optimization-case-study": "Readers can praise a library site and still get lost. I checked interviews against observed behavior and A/B tests.",
-    chorus: "Ten retellings can sound like ten witnesses. CHORUS tracks each rumor against a fixed record of events.",
+    chorus: "Ten retellings can sound like ten witnesses. Night review in CHORUS lets you trace a rumor back to the original evidence.",
     "in-keeping": "Which edit broke the link? Follow one catalog record through its revisions and compare the old and new values.",
     lattice: "A friendlier reminder can still be wrong. Lattice checks “return the key” and “by Friday” separately before scoring tone.",
   },
   judgment: {
     "chromebook-management": "An overdue Chromebook may already be back. The app checks the return record before it locks the device.",
     medium: "What can a team still do when a crisis hits? These essays trace its options back to everyday maintenance and preparation.",
-    chorus: "A correction can settle one group and alarm another. CHORUS simulates the consequences across six rooms on one clock.",
+    chorus: "Who gets heard if you ask in private? In CHORUS, one public reply can change the pressure in five other rooms.",
     "fog-of-sea": "Which ships went unseen? FOG OF SEA reconstructs what your orders revealed, turn by turn.",
   },
   continuity: {

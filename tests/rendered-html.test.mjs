@@ -1555,6 +1555,8 @@ test("renders current projects and terminal resource manifests without documenta
     html,
     /Can you correct a rumor without spreading it further\?/,
   );
+  assert.match(html, /href="https:\/\/chorus\.observer\/guide\/"[^>]*aria-label="Player Guide, opens in a new tab"[^>]*>Player Guide<\/a>/);
+  assert.match(html, /href="https:\/\/chorus\.observer\/license\/"[^>]*aria-label="License, opens in a new tab"[^>]*>License<\/a>/);
   assert.match(
     html,
     /href="https:\/\/chorus\.observer\/notebooks\/"[^>]*aria-label="Notebooks, opens in a new tab"[^>]*>Notebooks<\/a>/,
@@ -1631,7 +1633,7 @@ test("renders current projects and terminal resource manifests without documenta
     (count, project) => count + project.resources.filter(item => item.kind !== "skill-evidence").length,
     0,
   );
-  assert.equal(expectedProjectResourceCount, 25, "the project cards include the staff guide, Rooms guide and IN KEEPING license");
+  assert.equal(expectedProjectResourceCount, 27, "the project cards include CHORUS and IN KEEPING guides and licenses");
   const inKeeping = projects.find(project => project.id === "in-keeping");
   for (const label of ["Staff guide", "Rooms guide", "Software license"]) {
     const document = inKeeping.resources.find(item => item.cardLabel === label);

@@ -46,6 +46,12 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const requirementTargets = [...sharedRequirements, ...practiceStandards];
   const record = projectsManifest.projects.find(({ id }) => id === project.id)!;
   const license = projectLicenses.get(project.id);
+  const featured = project.resources.filter(resource => "featured" in resource && resource.featured);
+  const evidenceLabel = (url: string) => {
+    if (url === "https://inkeep.ing/?view=reports") return "Report workspace";
+    if (project.id === "chorus") return project.resources.find(item => item.url === url)?.label ?? url;
+    return url;
+  };
   const overview = record.readingGuide ? [record.thesis, record.readingGuide.introduction] : record.summary;
   return (
     <>
@@ -59,6 +65,15 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
           <h1>{project.name}</h1>
           <p className="lead">{overview[0]}</p>
           <ProjectPlay slug={project.slug} />
+          {featured.length > 0 && (
+            <nav className="d-flex flex-wrap mb-3" aria-label={`${project.name} resources`}>
+              {featured.map(resource => (
+                <a key={resource.url} className="mr-4 py-1" aria-label={resource.label} href={resource.url}>
+                  {"cardLabel" in resource ? resource.cardLabel : resource.label}
+                </a>
+              ))}
+            </nav>
+          )}
           {overview.slice(1).map((paragraph, index) => <p id={index === 0 ? "summary" : undefined} key={paragraph}>{paragraph}</p>)}
           <dl className="paper-meta">
             <div className="paper-meta-item"><dt>Status</dt><dd>{project.status}</dd></div>
@@ -99,10 +114,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
             {project.evidence.map((url) => (
               <li key={url}>
                 {url.endsWith("/#summary") ? <a href="#summary">Proposal summary</a>
-                  : <a href={url}>{url === "https://inkeep.ing/?view=reports" ? "Report workspace" : url}</a>}
+                  : <a href={url}>{evidenceLabel(url)}</a>}
               </li>
             ))}
-            {(project.resources ?? []).filter(({ url }) => !project.evidence.includes(url)).map((resource) => {
+            {project.resources.filter(resource => !featured.includes(resource) && !project.evidence.includes(resource.url)).map((resource) => {
               const contributorName = "kind" in resource
                 && resource.kind === "contributor"
                 && "contributorName" in resource

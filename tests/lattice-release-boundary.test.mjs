@@ -1113,13 +1113,13 @@ test("one-release source carry independently binds the unchanged original proof 
   assert.equal(sha256(await readFile(join(root, fixture.record.path))), result.evidenceSha256);
 });
 
-test("the résumé skills update cannot reuse an earlier authorization or proof", async () => {
+test("the CHORUS update cannot reuse an earlier authorization or proof", async () => {
   const fixture = await sourceCarryFixture();
   const carry = fixture.register.authority.browserEvidenceSourceCarry;
   const authorization = carry.authorization;
-  assert.equal(authorization, "production-lifecycle-jan01-skills");
+  assert.equal(authorization, "production-lifecycle-jan01-chorus");
   for (const prior of [
-    "production-lifecycle-jan01-projects",
+    "production-lifecycle-jan01-skills", "production-lifecycle-jan01-projects",
     "production-lifecycle-dec30-license", "production-lifecycle-dec26-evidence",
     "production-lifecycle-dec30-name", "production-lifecycle-dec24-cadence", "production-lifecycle-dec24-navigation", "production-lifecycle-dec24-tokenizer",
     "production-evidence-dec24-portfolio", "production-evidence-forest-portfolio",
@@ -1129,7 +1129,7 @@ test("the résumé skills update cannot reuse an earlier authorization or proof"
     assert.throws(() => checkSourceCarry(fixture), /approved original729 proof/u);
   }
   carry.authorization = authorization;
-  for (const entry of ["jan01Projects", "dec30License", "dec30Name", "dec26Evidence", "dec24Cadence", "dec24Navigation", "dec24Portfolio", "forestPortfolio", "dec23PortfolioPublication"]) {
+  for (const entry of ["jan01Skills", "jan01Projects", "dec30License", "dec30Name", "dec26Evidence", "dec24Cadence", "dec24Navigation", "dec24Portfolio", "forestPortfolio", "dec23PortfolioPublication"]) {
     carry.proof = fixture.register.evidenceAppendix[entry].comparison;
     fixture.proofBytes = await readFile(join(root, carry.proof.path));
     assert.throws(() => checkSourceCarry(fixture), /fixed path/u);
@@ -1142,6 +1142,7 @@ test("portfolio evidence preserves the published proofs and binds every change",
   let comparison = proof;
   const expected = new Map(fixture.files.map(file => [file.path, sha256(file.bytes)]));
   for (const [layer, count, entry, version, digest] of [
+    ["chorus", 13, "jan01Skills", 11, "e5fe6f728bf1c6362154161dc548f67ef6bbe63474597c6d38c90a901072ca48"],
     ["skills", 14, "jan01Projects", 10, "8d1bc0546e4b13410aaef2d7d83dfaba630a5e7ad535c573921d2532bda2aeeb"],
     ["projects", 8, "dec30License", 9, "d78131cac99eff499a7a6688930f67457bb36d3d2c51814f7d78ffff523fb3aa"],
     ["license", 16, "dec30Name", 8, "c17f428379a586e5bda57d785a513dd0211325e45a1b5019853f4379a1e1bb9a"],
@@ -1173,7 +1174,7 @@ test("portfolio evidence preserves the published proofs and binds every change",
       assert.throws(() => checkSourceCarry(fixture), /frozen approved publication bytes/u, row.path);
       file.bytes = saved;
     }
-    assert.equal(expected.size, ["skills", "projects", "license", "name"].includes(layer) ? 311 : 305);
+    assert.equal(expected.size, ["chorus", "skills", "projects", "license", "name"].includes(layer) ? 311 : 305);
   }
 });
 
@@ -1187,7 +1188,7 @@ test("the six new evidence sources cannot be substituted for previously publishe
   }
 });
 
-for (const layer of ["maintenance", "navigation", "cadence", "evidence", "name", "license", "projects", "skills"]) test(`${layer} rejects widened, reordered, missing or fabricated prior digests`, async () => {
+for (const layer of ["maintenance", "navigation", "cadence", "evidence", "name", "license", "projects", "skills", "chorus"]) test(`${layer} rejects widened, reordered, missing or fabricated prior digests`, async () => {
   for (const change of [
     rows => rows.reverse(),
     rows => rows.pop(),
@@ -1202,7 +1203,7 @@ for (const layer of ["maintenance", "navigation", "cadence", "evidence", "name",
     const proof = JSON.parse(fixture.proofBytes);
     change(proof[layer]);
     repinCarryProof(fixture, proof);
-    assert.throws(() => checkSourceCarry(fixture), /skills|projects|license|portfolio review changes an unaffected captured source byte or path|name|evidence|cadence|navigation|maintenance|exact typed fields|exact approved before and after bytes|portfolio review requires frozen approved publication bytes/u);
+    assert.throws(() => checkSourceCarry(fixture), /chorus|skills|projects|license|portfolio review changes an unaffected captured source byte or path|name|evidence|cadence|navigation|maintenance|exact typed fields|exact approved before and after bytes|portfolio review requires frozen approved publication bytes/u);
   }
 });
 

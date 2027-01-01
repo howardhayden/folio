@@ -881,7 +881,7 @@ test("the not-found document contains only exclusionary crawler directives", asy
 test("project and Text to Lattice implementation provenance stays source-aligned", async () => {
   const graphById = new Map(knowledgeGraph["@graph"].map((node) => [node["@id"], node]));
   const resumeMarkdown = renderResumeMarkdown();
-  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v16");
+  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v17");
   assert.equal(projectsManifest.version, PROJECT_CONTENT_VERSION);
   assert.equal(projectsManifest.asOf, "2027-01-01");
   const mediumProject = projects.find(({ id }) => id === "medium");
@@ -962,7 +962,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
         evidence: [...source.evidence],
         documentation: (source.resources ?? []).map((document) => Object.fromEntries(
           Object.entries(document).filter(([key]) => ![
-            "cardLabel", "contributorName", "icon", "kind", "opensInNewTab",
+            "cardLabel", "contributorName", "featured", "icon", "kind", "opensInNewTab",
           ].includes(key)),
         )),
         publication: { ...source.publication },
@@ -1282,7 +1282,17 @@ test("each simulation leads with its public play link and describes its Rust and
     const article = decodedText(html);
     if (id === "chorus") {
       assert.match(article, /Can you correct a rumor without spreading it further\? Play CHORUS .*Rust engine compiled to WebAssembly/u);
+      for (const phrase of ["24 decisions", "150 illustrated rooms", "2,400 room stories", "150 originals", "adaptive jazz", "VoiceOver"]) {
+        assert.ok(article.includes(phrase), phrase);
+      }
+      assert.equal(record.limitations.documented, true);
+      const featured = html.match(/<nav [^>]*aria-label="CHORUS resources">([\s\S]*?)<\/nav>/u)?.[1] ?? "";
+      assert.ok(featured.includes('href="https://chorus.observer/guide/">Player Guide</a>'));
+      assert.ok(featured.includes('href="https://chorus.observer/license/">License</a>'));
+      assert.ok(html.indexOf(featured) < html.indexOf('id="summary"'));
       assert.deepEqual(record.documentation.map(({ url }) => url), [
+        "https://chorus.observer/guide/",
+        "https://chorus.observer/license/",
         "https://chorus.observer/notebooks/",
         "https://chorus.observer/documentation/chorus-concept-map.html",
         "https://chorus.observer/documentation/chorus-csd-matrix.html",
