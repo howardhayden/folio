@@ -1,10 +1,13 @@
 import { documentsForProject, latticeReadingGuide } from "../content/projectDocuments.js";
 
-export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v15";
+export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v16";
 export const PROJECT_CONTENT_UPDATED = "2026-09-23";
 export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-14";
 export const PROJECT_LICENSES_UPDATED = "2027-01-01";
 export const SIMULATION_CONTENT_UPDATED = PROJECT_LICENSES_UPDATED;
+
+const inKeepingRevision = "https://github.com/howardhayden/inkeeping/blob/b0bb6aec364c572017609405df2eb5c285fe47c3/";
+const inKeepingThesis = "IN KEEPING helps library staff trace a broken access link and hand the case to the next shift.";
 
 // Cite only public terms. Evenward uses the identical owner-license text
 // distributed here. Lattice has separate terms by material and revision.
@@ -14,7 +17,7 @@ export const projectLicenses = new Map([
     name: "The engine and register have separate terms. Depending on the file and revision, the Hayden Kiley Proprietary Product and Source License 1.1 or the Lattice Exclusive Register License 1.0 applies. Some paths reserve all rights.",
     url: "https://hah.dev/projects/lattice/#project-license",
   }],
-  ["in-keeping", { name: ownerTerms, url: "https://github.com/howardhayden/inkeeping/blob/c04eb471d64708b07e4e00e08dbdce7e3764f101/LICENSE" }],
+  ["in-keeping", { name: ownerTerms, url: inKeepingRevision + "LICENSE" }],
   ["fog-of-sea", { name: ownerTerms, url: "https://github.com/howardhayden/fogofsea/blob/72031cf6e3c49edbc6adc9f86693bed673acd191/LICENSE" }],
   ["chorus", { name: ownerTerms, url: "https://github.com/howardhayden/chorus/blob/8e78ac8bd0668cf138c6c15ea0b4fa0e3302f515/LICENSE" }],
   ["evenward", { name: ownerTerms, url: "https://hah.dev/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt" }],
@@ -55,7 +58,6 @@ export const LATTICE_RELEASE_QUALIFICATION_RESOURCE = Object.freeze({
 // Cite the reviewed public release. A moving branch can silently move a heading
 // or put different code under a line reference. Keep specialist links off the
 // ordinary résumé card until requested by a skill or a matching search.
-const inKeepingRevision = "https://github.com/howardhayden/inkeeping/blob/516cef048057b14b7ccf5b3569528e27e55141c5/";
 function inKeepingDocument(cardLabel, path, kind = "skill-evidence") {
   return Object.freeze({
     label: `IN KEEPING ${cardLabel}`, cardLabel, kind,
@@ -116,27 +118,54 @@ export const projects = Object.freeze([
     id: "in-keeping",
     slug: "in-keeping",
     name: "IN KEEPING",
-    lastUpdated: PROJECT_LICENSES_UPDATED,
+    lastUpdated: "2027-01-01",
     type: "SoftwareApplication",
     canonicalPath: "/projects/in-keeping/",
     url: "https://inkeep.ing/",
     icon: "bricks",
-    thesis: "IN KEEPING keeps a library’s evidence, obligations, and recovery paths legible through change.",
+    thesis: inKeepingThesis,
     summary: Object.freeze([
-      "IN KEEPING keeps a library’s evidence, obligations, and recovery paths legible through change.",
-      "This local-first continuity lab gives people explicit workspaces, persistence, integrity-linked revisions, structured safeguards, and notebooks. It models dependencies and access paths; records custody, fixity, rights, metadata, conditions, decisions, and recovery actions; and preserves provenance through disruption and handoff.",
+      inKeepingThesis,
+      "A reader finds an article but loses access on the publisher’s site. Staff can follow the catalog record to the incident, compare revisions and leave a note about the failed redirect. The workbench saves locally. Staff can also share a file or invite colleagues to review an encrypted copy in Rooms.",
     ]),
-    capabilities: Object.freeze(["User-created workspaces", "Integrity-linked revisions", "Custody and fixity records", "Continuity and recovery planning"]),
-    technologies: Object.freeze(["TypeScript", "JavaScript", "React", "Node.js", "Vite", "npm", "Cloudflare Workers", "Wrangler"]),
-    evidence: Object.freeze(["https://inkeep.ing/?view=reports"]),
-    limitations: Object.freeze([]),
-    emphasis: Object.freeze(["provenance", "continuity", "access paths"]),
+    capabilities: Object.freeze([
+      "Trace a failed request through a library’s catalog, proxy and provider",
+      "Compare metadata before converting a file or applying an import",
+      "Inspect up to 500,000 catalog records or 512 MiB, whichever comes first, and review a selected extract",
+      "Follow one record through integrity-linked revisions and set a workspace hold",
+      "Review conflicting edits after a shift handoff and keep custody and fixity records",
+      "Share a workbench with up to three guests in IN KEEPING Rooms",
+    ]),
+    technologies: Object.freeze([
+      "TypeScript", "JavaScript", "React", "Node.js", "Vite", "npm", "IndexedDB",
+      "Web Workers", "Web Crypto API", "WebRTC", "WebSockets", "Cloudflare Workers",
+      "Cloudflare Durable Objects", "Wrangler", "Playwright", "axe-core", "VoiceOver",
+    ]),
+    evidence: Object.freeze(["https://inkeep.ing/?view=reports", "https://rooms.inkeep.ing/"]),
+    limitations: Object.freeze([
+      "The workbench traces the evidence staff provide. It cannot change a vendor account or repair a live proxy.",
+      "Browser saves are separate on each site. A workspace can hold 1,000 active catalog records and must fit within 25 MiB.",
+      "Rooms participants choose their own roles and can keep a copy. Verify recipients separately. The relay can see connection metadata.",
+    ]),
+    emphasis: Object.freeze(["library systems", "metadata quality", "provenance", "shift handoffs"]),
     relationships: Object.freeze([
       Object.freeze({ relation: "operationalizes", target: "provenance-continuity", scope: "custody, fixity, recovery, and handoff" }),
     ]),
     resources: Object.freeze([
+      inKeepingDocument("Staff guide", "docs/STAFF_GUIDE.md", "documentation"),
+      inKeepingDocument("Rooms guide", "docs/ROOMS.md#working-on-different-devices", "documentation"),
       inKeepingDocument("Technical Report", "docs/PRIVACY_AND_DATA_GOVERNANCE.md#technical-report", "documentation"),
       inKeepingDocument("Public Notice", "docs/PRIVACY_AND_DATA_GOVERNANCE.md#public-notice", "documentation"),
+      inKeepingDocument("Software license", "LICENSE", "documentation"),
+      inKeepingDocument("Conflicting edits", "docs/TEAM.md#when-copies-differ"),
+      inKeepingDocument("Record history", "docs/HISTORY.md#find-a-change"),
+      inKeepingDocument("Large catalog review", "docs/LARGE-BATCHES.md#local-operation"),
+      inKeepingDocument("Room encryption", "docs/ROOMS.md#boundaries"),
+      inKeepingDocument("Relay limits", "docs/ROOMS.md#hosted-relay-limits"),
+      inKeepingDocument("Rooms deployment", "docs/DEPLOYMENT.md#rooms-release"),
+      inKeepingDocument("Sharing safeguards", "docs/WORKBENCH_SECURITY.md#authorization-and-disclosure"),
+      inKeepingDocument("Browser handoff tests", "docs/TESTING.md#cross-browser-rooms"),
+      inKeepingDocument("Assistive technology checks", "docs/ACCESSIBILITY.md#room-and-workbench-retest"),
       inKeepingDocument("Save and recovery sequence", "docs/ARCHITECTURE.md#save-and-recovery-sequence"),
       inKeepingDocument("Storage fault injection", "docs/TESTING.md#storage-fault-injection"),
       inKeepingDocument("Recovery decision tree", "docs/OPERATIONS.md#recovery-decision-tree"),
@@ -146,7 +175,7 @@ export const projects = Object.freeze([
       inKeepingDocument("Import sequence", "docs/ARCHITECTURE.md#import-sequence"),
       inKeepingDocument("Release checks", ".github/workflows/ci.yml#L33-L57"),
       inKeepingDocument("CodeQL workflow", ".github/workflows/codeql.yml#L19-L36"),
-      inKeepingDocument("Build script", "scripts/build-verified.sh#L10-L36"),
+      inKeepingDocument("Build script", "scripts/build-verified.sh#L10-L33"),
       inKeepingDocument("Browser components", "docs/ARCHITECTURE.md#components"),
       inKeepingDocument("Production topology", "docs/DEPLOYMENT.md#production-topology"),
       inKeepingDocument("Focus and keyboard behavior", "docs/ACCESSIBILITY.md#focus-and-keyboard-behavior"),

@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `43461d5e42c15d10badb58abc2eb2c910a628d065c83cb0e99b2987505f6497d`
+**Qualified source-set SHA-256:** `05afa679b80caf0dc07d8b1ad6a8229ae3c14c7059e5e6379d2430b929016212`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -119,6 +119,12 @@ The converter, privacy controls, network policy and Workers retain their publish
 ### Project licenses
 
 The [project license comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/jan01-projects-source-digests.json) covers all 311 files from the [preceding portfolio release](https://github.com/howardhayden/folio/commit/f827b685ff6bffb57b3ad4bb115851f65ba48301). Eight files changed to publish license details, test their presentation and verify the Pages release. The converter, privacy controls and Workers are unchanged.
+
+The browser observations from release 729 apply only to submission, privacy and result clearing. This release requires a fresh live conversion and a saved receipt from the existing service.
+
+### IN KEEPING skills and documentation
+
+The [résumé skills comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/jan01-skills-source-digests.json) covers all 311 files from the [preceding portfolio release](https://github.com/howardhayden/folio/commit/e081cc211681d304b177f70b04655998333f40ea). Fourteen source files changed to connect IN KEEPING skills with supporting documentation, test the résumé and search results, and verify the Pages release. The converter, privacy controls and Workers are unchanged.
 
 The browser observations from release 729 apply only to submission, privacy and result clearing. This release requires a fresh live conversion and a saved receipt from the existing service.
 

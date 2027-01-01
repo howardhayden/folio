@@ -829,6 +829,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
       title: "Systems Architecture",
       items: [
         "Local-First Architecture",
+        "Data Synchronization and Conflict Resolution",
         "API Integration and Boundary Design",
         "Streaming HTTP APIs (NDJSON)",
         "State Modeling",
@@ -845,6 +846,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
         "Information Architecture",
         "Interaction Design",
         "Accessibility Engineering",
+        "VoiceOver",
         "Service and Ecosystem Mapping",
       ],
       sections: [],
@@ -862,7 +864,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
         "Failure-Mode and Recovery Testing",
         "Software Bill of Materials (SBOM)",
       ],
-      sections: [{ label: "Tools", items: ["Playwright", "CodeQL"] }],
+      sections: [{ label: "Tools", items: ["Playwright", "axe-core", "CodeQL"] }],
     },
     {
       id: "data-architecture-and-interoperability",
@@ -871,6 +873,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
         "Schema Design and Validation",
         "Entity-Relationship Modeling",
         "Metadata Crosswalks and Interoperability",
+        "Catalog Data Validation",
         "Data Governance",
       ],
       sections: [{
@@ -926,6 +929,10 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
         {
           label: "Application frameworks and runtimes",
           items: [".NET", "React", "Next.js", "Node.js", "Vinext", "WebAssembly", "WebGL", "Three.js", "Bootstrap"],
+        },
+        {
+          label: "Browser APIs",
+          items: ["Web Workers", "Web Crypto API", "WebRTC", "WebSockets"],
         },
         {
           label: "Build and delivery",
@@ -985,7 +992,7 @@ test("renders the exact nine-card Skill Stacks hierarchy with native Read More f
     (documentMarkup.match(/<summary aria-controls="skill-stack-content-[^"]+"><span>Read More<\/span>/gu) ?? []).length,
     expectedStacks.length,
   );
-  assert.equal((documentMarkup.match(/class="skill-stack-group"/gu) ?? []).length, 9);
+  assert.equal((documentMarkup.match(/class="skill-stack-group"/gu) ?? []).length, expectedStacks.flatMap(stack => stack.sections).length);
   assert.doesNotMatch(documentMarkup, /data-skill-stack-reading|data-skill-stack-open|<details[^>]*\sopen(?:=|\s|>)/u);
 
   let previousCardIndex = -1;
@@ -1590,7 +1597,7 @@ test("renders current projects and terminal resource manifests without documenta
   assert.equal((html.match(/class="bi bi-bricks"/g) ?? []).length, 2);
   assert.match(
     html,
-    /IN KEEPING keeps a library’s evidence, obligations, and recovery paths legible through change\./,
+    /IN KEEPING helps library staff trace a broken access link and hand the case to the next shift\./,
   );
   assert.match(
     html,
@@ -1624,7 +1631,13 @@ test("renders current projects and terminal resource manifests without documenta
     (count, project) => count + project.resources.filter(item => item.kind !== "skill-evidence").length,
     0,
   );
-  assert.equal(expectedProjectResourceCount, 22, "the current project register exposes twenty-two nonredundant scented resources");
+  assert.equal(expectedProjectResourceCount, 25, "the project cards include the staff guide, Rooms guide and IN KEEPING license");
+  const inKeeping = projects.find(project => project.id === "in-keeping");
+  for (const label of ["Staff guide", "Rooms guide", "Software license"]) {
+    const document = inKeeping.resources.find(item => item.cardLabel === label);
+    assert.ok(document && html.includes(`href="${document.url}"`), label);
+    assert.ok(html.includes(`aria-label="${label}, opens in a new tab"`), label);
+  }
   const primaryBackpackCount = projects.filter(({ icon }) => icon === "backpack4").length;
   assert.equal(
     (documentMarkup.match(/class="bi bi-backpack4"/g) ?? []).length,

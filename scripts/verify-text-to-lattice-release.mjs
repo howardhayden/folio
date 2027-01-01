@@ -910,14 +910,14 @@ function browserEvidenceIdentity(evidence) {
 
 // The lifecycle observations apply to submission, privacy and clearing.
 // Prompt capacity and the service update require separate, current checks.
-const evidenceComparison = "production-lifecycle-jan01-projects";
+const evidenceComparison = "production-lifecycle-jan01-skills";
 const sourceCarryCapture = Object.freeze({
   commit: "6166a3f430338331ca3f0336450e500571cbb896",
   source: "0b3cd95947daa3a53ef731745c95dbaa3d0514799333087462d657e356f4faaa",
   evidenceId: "ttl-browser-20261123T143941Z-a495af12",
   evidenceSha256: "b4ebf4345afe1bd90fdc566140fb0f83c11abf3426fbb597e2610e5d45ce9595",
   fileDigestsSha256: "a3c557dcec1563f2f0023cfe39d89d470e77777059fb25414ff5714b2e18280f",
-  proofPath: "docs/release-evidence/text-to-lattice/jan01-projects-source-digests.json",
+  proofPath: "docs/release-evidence/text-to-lattice/jan01-skills-source-digests.json",
 });
 const sourceCarryEditorialPage = Object.freeze({
   path: "app/projects/lattice/text-to-lattice/page.tsx",
@@ -1055,7 +1055,7 @@ function sourceFingerprint(files) {
 const portfolioWorkflow = ".github/workflows/pages.yml";
 const portfolioWorkflowSha256 = "59c13833e8a2ca5eca6a570c46c761e4f2efac483f32f46a09f051b526942c64";
 const priorPortfolioDigests = "0110827021c55f75ca7a3195d8fd6b2fb76980520c64ef8ad6023338cd9e1a82";
-const reviewedPortfolioDigests = "ce54818067c732d6f78d1f6980f1aa1b10898357cc566e63d969ae45523d147a";
+const reviewedPortfolioDigests = "f88fd4b39db542dc6749c7455bf7e465522647bd08f3d36e25c3a541f6835c44";
 const pathOrder = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const fileListDigest = (entries) => digest(Buffer.from(JSON.stringify(entries)));
 
@@ -1186,9 +1186,28 @@ const projectLicenseFiles = Object.freeze([
   "tests/semantic-layer.test.mjs",
 ]);
 
+const publishedProjectDigests = "8145b9291bf8303994b4deb99ab2bdd0eb2dbc2c276510cd13e75d154f75e434";
+const skillsFiles = Object.freeze([
+  ".github/workflows/pages.yml",
+  "app/data.ts",
+  "app/resume/experienceMap.ts",
+  "app/resume/projects.js",
+  "app/resume/resumeSearchOntology.ts",
+  "app/resume/skillEvidence.ts",
+  "scripts/verify-text-to-lattice-release.mjs",
+  "tests/lattice-deployment-workflow.test.mjs",
+  "tests/lattice-release-boundary.test.mjs",
+  "tests/rendered-html.test.mjs",
+  "tests/resume-search.test.mjs",
+  "tests/semantic-layer.test.mjs",
+  "tests/skill-evidence.test.mjs",
+  "tests/thought-search.test.mjs",
+]);
+
 // Reconstruct each complete parent inventory from newest to oldest. The
 // paths and parent digests are independent of the supplied evidence file.
 const releaseComparisons = [
+  ["skills", skillsFiles, publishedProjectDigests],
   ["projects", projectLicenseFiles, publishedLicenseDigests],
   ["license", licenseFiles, publishedNameDigests],
   ["name", homeNameFiles, publishedEvidenceDigests],
@@ -1307,8 +1326,8 @@ export function verifyBrowserEvidenceSourceCarry(register, record, files, proofB
   }
   let proof;
   try { proof = JSON.parse(proofBytes.toString("utf8")); } catch { fail("source carry appendix must be JSON."); }
-  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance", "navigation", "cadence", "evidence", "name", "license", "projects"], "source carry appendix");
-  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V10") fail("expected the reviewed project license comparison.");
+  exactObjectFields(proof, ["format", "capturedPaths", "exceptions", "review", "maintenance", "navigation", "cadence", "evidence", "name", "license", "projects", "skills"], "source carry appendix");
+  if (proof.format !== "TEXT_TO_LATTICE_G06_FILE_DIGESTS_V11") fail("expected the reviewed résumé skills comparison.");
   const { previous, published, comparisons, reviewed } = readPortfolioComparison(files, proof);
   if (sourceFingerprint(files) !== carry.currentSourceSetSha256) fail("source carry current source fingerprint differs.");
   if (!Array.isArray(proof.exceptions)

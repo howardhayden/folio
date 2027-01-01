@@ -2459,6 +2459,7 @@ const cadenceBase = "b439840ea92df22fdcdd7cbb9d1a25d7be5965f0";
 const evidenceBase = "3ffde86e86d63badba60fee3d5c2ae9fb791237b";
 const licenseBase = "24c8afba4273760334d486273cdf73e175c2ccaa";
 const projectsBase = "f827b685ff6bffb57b3ad4bb115851f65ba48301";
+const skillsBase = "e081cc211681d304b177f70b04655998333f40ea";
 const nameBase = "b497249ceb296b7304f94265d7339ac274bcee14";
 
 for (const [gate, base, marker] of [
@@ -2469,6 +2470,7 @@ for (const [gate, base, marker] of [
   ["portfolio_patch", nameBase, "[portfolio-name-dec30]"],
   ["portfolio_patch", licenseBase, "[portfolio-license-dec30]"],
   ["portfolio_patch", projectsBase, "[portfolio-projects-jan01]"],
+  ["portfolio_patch", skillsBase, "[portfolio-skills-jan01]"],
 ]) test(`${marker} requires its own gate and the existing service receipt without Worker writes`, async () => {
   const workflow = await readFile(workflowPath, "utf8");
   const boundary = workflowJob(workflow, "publication-boundary");
@@ -2569,6 +2571,7 @@ for (const [kind, base, name] of [
   ["name", nameBase, "name"],
   ["license", licenseBase, "license"],
   ["projects", projectsBase, "projects"],
+  ["skills", skillsBase, "skills"],
 ]) test(`${name} requires the exact qualified parent and only the reviewed regular files`, async () => {
   const boundary = workflowJob(await readFile(workflowPath, "utf8"), "publication-boundary");
   const step = workflowStep(boundary, kind === "tokenizer"
@@ -2620,6 +2623,12 @@ for (const [kind, base, name] of [
     ] : kind === "projects" ? [
       "app/projects/[slug]/page.tsx", "app/resume/projects.js",
       "app/semantic/portfolio.js", "tests/semantic-layer.test.mjs",
+    ] : kind === "skills" ? [
+      "app/data.ts", "app/resume/experienceMap.ts", "app/resume/projects.js",
+      "app/resume/resumeSearchOntology.ts", "app/resume/skillEvidence.ts",
+      "tests/rendered-html.test.mjs", "tests/resume-search.test.mjs",
+      "tests/semantic-layer.test.mjs", "tests/skill-evidence.test.mjs",
+      "tests/thought-search.test.mjs",
     ] : kind === "license" ? [
       "COMMERCIAL-LICENSE.md",
       "COMMERCIAL_BASELINE.md",
@@ -2659,7 +2668,7 @@ for (const [kind, base, name] of [
     "public/documentation/text-to-lattice/TEXT-TO-LATTICE-RELEASE-REGISTER.json",
     "public/documentation/text-to-lattice/artifact-manifest.json",
   ];
-  const date = kind === "projects" ? "jan01"
+  const date = kind === "projects" || kind === "skills" ? "jan01"
     : kind === "name" || kind === "license" ? "dec30" : kind === "evidence" ? "dec26" : "dec24";
   const proof = `docs/release-evidence/text-to-lattice/${date}-${kind}-source-digests.json`;
   const additions = kind === "evidence" ? [

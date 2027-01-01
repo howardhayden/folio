@@ -29,7 +29,7 @@ test("Resume Search covers every canonical content class and preserves evidence 
     experiences: 8,
     skills: 9,
     education: 5,
-    evidence: 1749,
+    evidence: 1802,
   });
   for (const indexed of resumeSearchIndex.records) {
     assert.ok(indexed.record.evidence.length > 0, indexed.record.id);
@@ -480,7 +480,7 @@ test("the new public skills are searchable through their documented examples", (
   for (const query of ["NDJSON", "newline-delimited JSON"]) {
     assert.deepEqual(titles(query), ["Lattice", "Systems Architecture"], query);
   }
-  assert.deepEqual(titles("Durable Objects"), ["Lattice", "Frameworks, Platforms & Delivery"]);
+  assert.deepEqual(titles("Durable Objects"), ["IN KEEPING", "Lattice", "Frameworks, Platforms & Delivery"]);
   assert.ok(titles("API rate limiting").includes("Security and Verification"));
   assert.deepEqual(titles("recovery runbooks"), ["IN KEEPING", "Technical Documentation and Modeling"]);
 });
@@ -512,7 +512,7 @@ test("Resume subject ontology exposes high-value occupational paths without adja
     [["decision-making under uncertainty"], [fog, chorus, officerCandidate, kings]],
     [["scenario design", "adjudication", "decision support"], [fog, kings]],
     [["multi-agent", "multi agent", "agent-based simulation"], [chorus, systems]],
-    [["library technology"], [chromebook, freedomSummer, inKeeping, germantown, ohioLink, wisconsin]],
+    [["library technology"], [inKeeping, chromebook, freedomSummer, germantown, ohioLink, wisconsin]],
     [["systems librarian"], [inKeeping, germantown, ohioLink, wisconsin]],
     [["web services librarian"], [freedomSummer, inKeeping, ohioLink]],
     [["digital preservation", "archive continuity", "digitization", "DAM"], [inKeeping, wisconsin]],
@@ -648,7 +648,10 @@ test("Resume Search tracks project evidence for languages, frameworks, runtimes,
   }
   assert.deepEqual(projectIds("wasm-bindgen"), [chorus]);
   assert.deepEqual(projectIds("Vinext"), [chorus]);
-  assert.deepEqual(projectIds("Playwright"), [fog]);
+  for (const term of ["IN KEEPING Rooms", "VoiceOver", "axe-core", "Web Crypto API", "Web Workers", "WebRTC", "WebSockets", "KBART"]) {
+    assert.deepEqual(projectIds(term), [inKeeping], term);
+  }
+  assert.deepEqual(projectIds("Playwright"), [inKeeping, fog]);
   assert.deepEqual(projectIds("TypeScript"), [lattice, inKeeping, fog, chorus, evenward]);
   assert.deepEqual(projectIds("TypScript"), [lattice, inKeeping, fog, chorus, evenward]);
   assert.deepEqual(projectIds("React"), [inKeeping, fog, chorus, evenward]);

@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { searchResume } from "../app/resume/thoughtSearch.ts";
 import { SITE_ORIGIN } from "../app/content/siteContent.js";
-import { projects } from "../app/resume/projects.js";
+import { projectLicenses, projects } from "../app/resume/projects.js";
 import { proofFor, proofURL, roleProofFor, skills } from "../app/resume/skillEvidence.ts";
 
 const labels = [...new Set(skills)];
@@ -77,4 +77,30 @@ test("direct skill searches retain specific proof and distinguish technology-onl
       assert.equal(hit.highlightLabel, example.artifact);
     }
   }
+});
+
+test("IN KEEPING pairs the published documentation and license with actionable skill examples", () => {
+  const project = projects.find(item => item.id === "in-keeping");
+  const visible = project.resources.filter(item => item.kind === "documentation");
+  const license = projectLicenses.get(project.id).url;
+  assert.equal(visible.find(item => item.cardLabel === "Software license").url, license);
+  const release = license.slice(0, -"LICENSE".length);
+  assert.match(release, /^https:\/\/github\.com\/howardhayden\/inkeeping\/blob\/[a-f0-9]{40}\/$/u);
+  for (const item of project.resources) assert.ok(item.url.startsWith(release), item.label);
+  assert.ok(visible.some(item => item.url.endsWith("/docs/STAFF_GUIDE.md")));
+  assert.ok(visible.some(item => item.url.endsWith("/docs/ROOMS.md#working-on-different-devices")));
+  for (const [label, path] of [
+    ["Data Synchronization and Conflict Resolution", "TEAM.md#when-copies-differ"],
+    ["Web Workers", "LARGE-BATCHES.md#local-operation"],
+    ["Web Crypto API", "ROOMS.md#boundaries"],
+    ["WebSockets", "ROOMS.md#hosted-relay-limits"],
+    ["Cloudflare Durable Objects", "DEPLOYMENT.md#rooms-release"],
+    ["Playwright", "TESTING.md#cross-browser-rooms"],
+    ["VoiceOver", "ACCESSIBILITY.md#room-and-workbench-retest"],
+  ]) {
+    const example = proofFor(label).find(item => item.project === project);
+    assert.ok(example?.note, label);
+    assert.equal(proofURL(example), release + "docs/" + path);
+  }
+  assert.doesNotMatch(JSON.stringify(all.filter(item => item.project === project).map(item => item.note)), /(?:twenty|20) revisions/iu);
 });
