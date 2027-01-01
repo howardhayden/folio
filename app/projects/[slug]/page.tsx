@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { SiteHeader } from "../../components/SiteChrome";
 import { practiceStandards, sharedRequirements, SITE_CONTENT_TERMS_URL } from "../../content/siteContent.js";
 import { latticeReadingGuide, projectDocuments } from "../../content/projectDocuments.js";
-import { projectBySlug, projects } from "../../resume/projects.js";
+import { projectBySlug, projectLicenses, projects } from "../../resume/projects.js";
 import ProjectPlay from "../../resume/ProjectPlay";
 import { JsonLd } from "../../semantic/JsonLd";
 import { semanticMetadata } from "../../semantic/metadata";
@@ -45,6 +45,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
   const projectTargets = new Map<string, (typeof projects)[number]>(projects.map((item) => [item.id, item]));
   const requirementTargets = [...sharedRequirements, ...practiceStandards];
   const record = projectsManifest.projects.find(({ id }) => id === project.id)!;
+  const license = projectLicenses.get(project.id);
   const overview = record.readingGuide ? [record.thesis, record.readingGuide.introduction] : record.summary;
   return (
     <>
@@ -147,7 +148,12 @@ export default async function ProjectPage({ params }: { params: Promise<{ slug: 
             <div className="paper-meta-item"><dt>Source path</dt><dd>{record.provenance.sourcePaths.join(", ")}</dd></div>
             <div className="paper-meta-item"><dt>Record version</dt><dd>{record.provenance.version}</dd></div>
             <div className="paper-meta-item"><dt>Last updated</dt><dd>{record.provenance.lastUpdated}</dd></div>
-            <div className="paper-meta-item"><dt>External project license</dt><dd>Not documented in this portfolio record.</dd></div>
+            <div className="paper-meta-item" id="project-license">
+              <dt>External project license</dt>
+              <dd>{license
+                ? project.id === "lattice" ? license.name : <a href={license.url}>{license.name}</a>
+                : "Not documented in this portfolio record."}</dd>
+            </div>
             <div className="paper-meta-item"><dt>Portfolio record terms</dt><dd><a href={SITE_CONTENT_TERMS_URL}>Authored portfolio-content terms</a></dd></div>
           </dl>
           {project.id === "lattice" ? <p><a href="/projects/lattice/text-to-lattice/">Text to Lattice tool contract</a></p> : null}

@@ -41,7 +41,7 @@ The machine register binds the release candidate and the original browser deploy
 
 **Machine authority:** [`TEXT-TO-LATTICE-RELEASE-REGISTER.json`](TEXT-TO-LATTICE-RELEASE-REGISTER.json)
 
-**Qualified source-set SHA-256:** `eef58db3035aadb4a0c2bf2bf93f76fb9e70098097de285e570d978f7f89614b`
+**Qualified source-set SHA-256:** `43461d5e42c15d10badb58abc2eb2c910a628d065c83cb0e99b2987505f6497d`
 
 **Artifact-set projection SHA-256:** `ccb1cb15bbf111b801c5fa471d3c9bb0010973ee740b47d7663f1eb781abe477`
 
@@ -115,6 +115,12 @@ The [homepage comparison](https://github.com/howardhayden/folio/blob/main/docs/r
 The [license comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/dec30-license-source-digests.json) covers all 311 qualified files in the [preceding portfolio release](https://github.com/howardhayden/folio/commit/24c8afba4273760334d486273cdf73e175c2ccaa). The 16 changes update the owner’s name to Hayden Kiley in the current license and notices, align the documentation and tests, and bind the Pages publication to that parent. License terms and historical records remain unchanged.
 
 The converter, privacy controls, network policy and Workers retain their published bytes. The Pages workflow requires a matching build and a fresh conversion receipt from the existing service. The browser observations from release 729 cover submission, privacy and result clearing only.
+
+### Project licenses
+
+The [project license comparison](https://github.com/howardhayden/folio/blob/main/docs/release-evidence/text-to-lattice/jan01-projects-source-digests.json) covers all 311 files from the [preceding portfolio release](https://github.com/howardhayden/folio/commit/f827b685ff6bffb57b3ad4bb115851f65ba48301). Eight files changed to publish license details, test their presentation and verify the Pages release. The converter, privacy controls and Workers are unchanged.
+
+The browser observations from release 729 apply only to submission, privacy and result clearing. This release requires a fresh live conversion and a saved receipt from the existing service.
 
 ### Captured identity and five immutable files
 

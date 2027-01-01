@@ -1,9 +1,24 @@
 import { documentsForProject, latticeReadingGuide } from "../content/projectDocuments.js";
 
-export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v14";
+export const PROJECT_CONTENT_VERSION = "hah-portfolio-projects.v15";
 export const PROJECT_CONTENT_UPDATED = "2026-09-23";
 export const TEXT_TO_LATTICE_CONTENT_UPDATED = "2026-12-14";
-export const SIMULATION_CONTENT_UPDATED = "2026-12-24";
+export const PROJECT_LICENSES_UPDATED = "2027-01-01";
+export const SIMULATION_CONTENT_UPDATED = PROJECT_LICENSES_UPDATED;
+
+// Cite only public terms. Evenward uses the identical owner-license text
+// distributed here. Lattice has separate terms by material and revision.
+const ownerTerms = "Hayden Kiley Proprietary Product and Source License 1.1";
+export const projectLicenses = new Map([
+  ["lattice", {
+    name: "The engine and register have separate terms. Depending on the file and revision, the Hayden Kiley Proprietary Product and Source License 1.1 or the Lattice Exclusive Register License 1.0 applies. Some paths reserve all rights.",
+    url: "https://hah.dev/projects/lattice/#project-license",
+  }],
+  ["in-keeping", { name: ownerTerms, url: "https://github.com/howardhayden/inkeeping/blob/c04eb471d64708b07e4e00e08dbdce7e3764f101/LICENSE" }],
+  ["fog-of-sea", { name: ownerTerms, url: "https://github.com/howardhayden/fogofsea/blob/72031cf6e3c49edbc6adc9f86693bed673acd191/LICENSE" }],
+  ["chorus", { name: ownerTerms, url: "https://github.com/howardhayden/chorus/blob/8e78ac8bd0668cf138c6c15ea0b4fa0e3302f515/LICENSE" }],
+  ["evenward", { name: ownerTerms, url: "https://hah.dev/LICENSES/LicenseRef-Hayden-Proprietary-1.1.txt" }],
+]);
 
 const LATTICE_CARD_RESOURCE_LABELS = Object.freeze({
   "lattice-concept-map": "Concept and Ecosystem Map",
@@ -55,7 +70,7 @@ export const projects = Object.freeze([
     name: "Lattice",
     type: "SoftwareSourceCode",
     canonicalPath: "/projects/lattice/",
-    lastUpdated: TEXT_TO_LATTICE_CONTENT_UPDATED,
+    lastUpdated: PROJECT_LICENSES_UPDATED,
     url: latticeReadingGuide.documentationUrl,
     icon: "pen-fill",
     thesis: "Lattice makes linguistic register explicit, testable, and accountable to meaning.",
@@ -101,7 +116,7 @@ export const projects = Object.freeze([
     id: "in-keeping",
     slug: "in-keeping",
     name: "IN KEEPING",
-    lastUpdated: "2026-12-26",
+    lastUpdated: PROJECT_LICENSES_UPDATED,
     type: "SoftwareApplication",
     canonicalPath: "/projects/in-keeping/",
     url: "https://inkeep.ing/",
@@ -199,6 +214,7 @@ export const projects = Object.freeze([
   Object.freeze({
     id: "evenward",
     slug: "evenward",
+    lastUpdated: PROJECT_LICENSES_UPDATED,
     name: "Evenward.rest",
     type: "SoftwareApplication",
     canonicalPath: "/projects/evenward/",
