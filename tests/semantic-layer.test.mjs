@@ -874,9 +874,9 @@ test("the not-found document contains only exclusionary crawler directives", asy
 test("project and Text to Lattice implementation provenance stays source-aligned", async () => {
   const graphById = new Map(knowledgeGraph["@graph"].map((node) => [node["@id"], node]));
   const resumeMarkdown = renderResumeMarkdown();
-  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v14");
+  assert.equal(PROJECT_CONTENT_VERSION, "hah-portfolio-projects.v15");
   assert.equal(projectsManifest.version, PROJECT_CONTENT_VERSION);
-  assert.equal(projectsManifest.asOf, "2026-12-26");
+  assert.equal(projectsManifest.asOf, "2027-01-01");
   const mediumProject = projects.find(({ id }) => id === "medium");
   assert.equal(mediumProject?.resources[0]?.label, "Howie’s Medium Articles");
   assert.match(resumeMarkdown, /Howie’s Medium Articles: https:\/\/medium\.com\/@howardhayden/u);
@@ -1220,7 +1220,7 @@ test("project and Text to Lattice implementation provenance stays source-aligned
     assert.ok(namespaceTerms.some((term) => term.id === id), `${id} has a vocabulary definition`);
   }
   assert.equal(SITE_CONTENT_VERSION, resumeManifest.version);
-  assert.equal(resumeManifest.asOf, RESUME_CONTENT_UPDATED);
+  assert.equal(resumeManifest.asOf, [RESUME_CONTENT_UPDATED, projectsManifest.asOf].sort().at(-1));
   assert.equal(resumeManifest.provenance.lastUpdated, resumeManifest.asOf);
 });
 
@@ -1289,9 +1289,9 @@ test("each simulation leads with its public play link and describes its Rust and
 
 test("Text to Lattice dates agree across published surfaces without refreshing unrelated projects", async () => {
   assert.equal(TEXT_TO_LATTICE_CONTENT_UPDATED, "2026-12-14");
-  assert.equal(SIMULATION_CONTENT_UPDATED, "2026-12-24");
+  assert.equal(SIMULATION_CONTENT_UPDATED, "2027-01-01");
   assert.equal(textToLatticeContract.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
-  assert.equal(projects.find(({ id }) => id === "lattice")?.lastUpdated, TEXT_TO_LATTICE_CONTENT_UPDATED);
+  assert.equal(projects.find(({ id }) => id === "lattice")?.lastUpdated, "2027-01-01");
   const [contractHtml, projectHtml, manifestText, resumeText, graphText, projectMarkdown, sitemap] = await Promise.all([
     request(textToLatticeContract.canonicalPath, "text/html").then((response) => response.text()),
     request("/projects/lattice/", "text/html").then((response) => response.text()),
@@ -1302,16 +1302,16 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
     readFile(staticFileUrl("sitemap.xml"), "utf8"),
   ]);
   assert.match(authoredDocument(contractHtml), /<time datetime="2026-12-14">2026-12-14<\/time>/iu);
-  assert.match(decodedText(projectHtml), /Last updated 2026-12-14/u);
+  assert.match(decodedText(projectHtml), /Last updated 2027-01-01/u);
   for (const html of [contractHtml, projectHtml]) {
     assert.ok(authoredDocument(html).includes("/documentation/text-to-lattice/writing-guide.html"));
   }
-  assert.ok(projectMarkdown.includes(`Status: public as of ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
-  assert.ok(projectMarkdown.includes(`Last updated: ${TEXT_TO_LATTICE_CONTENT_UPDATED}`));
+  assert.ok(projectMarkdown.includes(`Status: public as of 2027-01-01`));
+  assert.ok(projectMarkdown.includes(`Last updated: 2027-01-01`));
   const manifest = JSON.parse(manifestText);
   const resume = JSON.parse(resumeText);
-  assert.equal(manifest.asOf, "2026-12-26");
-  assert.equal(resume.asOf, RESUME_CONTENT_UPDATED);
+  assert.equal(manifest.asOf, "2027-01-01");
+  assert.equal(resume.asOf, [RESUME_CONTENT_UPDATED, manifest.asOf].sort().at(-1));
   assert.equal(resume.provenance.lastUpdated, resume.asOf);
   assert.ok(manifest.asOf >= PROJECT_CONTENT_UPDATED);
   assert.ok(resume.asOf >= SITE_CONTENT_UPDATED && resume.asOf >= manifest.asOf);
@@ -1321,7 +1321,7 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
     "https://hah.dev/projects/lattice/#page",
     "https://hah.dev/projects/lattice/text-to-lattice/#application",
     "https://hah.dev/projects/lattice/text-to-lattice/#page",
-  ]) assert.equal(graph.get(id)?.dateModified, TEXT_TO_LATTICE_CONTENT_UPDATED, id);
+  ]) assert.equal(graph.get(id)?.dateModified, id.includes("/text-to-lattice/") ? TEXT_TO_LATTICE_CONTENT_UPDATED : "2027-01-01", id);
   const sitemapDates = new Map([...sitemap.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>\s*<\/url>/gu)]
     .map((match) => [match[1], match[2]]));
   const updatedUrls = new Map([
@@ -1330,10 +1330,11 @@ test("Text to Lattice dates agree across published surfaces without refreshing u
     ["https://hah.dev/projects/", manifest.asOf],
     ["https://hah.dev/tools/", TOOLS_CONTENT_UPDATED],
     ["https://hah.dev/shelf/", SHELF_CONTENT_UPDATED],
-    ["https://hah.dev/terminal/index.txt", "2026-12-26"],
-    ["https://hah.dev/projects/in-keeping/", "2026-12-26"],
+    ["https://hah.dev/terminal/index.txt", "2027-01-01"],
+    ["https://hah.dev/projects/in-keeping/", "2027-01-01"],
     ["https://hah.dev/projects/lms-reimplementation-proposal/", "2026-12-26"],
-    ["https://hah.dev/projects/lattice/", TEXT_TO_LATTICE_CONTENT_UPDATED],
+    ["https://hah.dev/projects/lattice/", "2027-01-01"],
+    ["https://hah.dev/projects/evenward/", "2027-01-01"],
     ["https://hah.dev/projects/lattice/text-to-lattice/", TEXT_TO_LATTICE_CONTENT_UPDATED],
     ["https://hah.dev/projects/chorus/", SIMULATION_CONTENT_UPDATED],
     ["https://hah.dev/projects/fog-of-sea/", SIMULATION_CONTENT_UPDATED],
@@ -1638,4 +1639,39 @@ test("every static export matches its built server representation and references
       );
     }
   }
+});
+
+test("verified licenses agree on project pages, in Markdown and the public graph", async () => {
+  const sources = new Map([
+    ["in-keeping", /^https:\/\/github\.com\/howardhayden\/inkeeping\/blob\/[a-f0-9]{40}\/LICENSE$/u],
+    ["fog-of-sea", /^https:\/\/github\.com\/howardhayden\/fogofsea\/blob\/[a-f0-9]{40}\/LICENSE$/u],
+    ["chorus", /^https:\/\/github\.com\/howardhayden\/chorus\/blob\/[a-f0-9]{40}\/LICENSE$/u],
+    ["evenward", /^https:\/\/hah\.dev\/LICENSES\/LicenseRef-Hayden-Proprietary-1\.1\.txt$/u],
+    ["lattice", /^https:\/\/hah\.dev\/projects\/lattice\/#project-license$/u],
+  ]);
+  for (const record of projectsManifest.projects) {
+    const { documented, value } = record.license;
+    assert.equal(documented, sources.has(record.id));
+    const graph = knowledgeGraph["@graph"].find(item => item["@id"] === record.canonicalUrl + "#work");
+    assert.equal(graph.license ?? null, value);
+    const page = await request("/projects/" + record.slug + "/", "text/html");
+    const note = authoredDocument(await page.text()).split('id="project-license"')[1].split("</dd>")[0];
+    const markdown = renderProjectMarkdown(record.slug);
+    if (!documented) {
+      assert.equal(value, null);
+      assert.match(note, /Not documented in this portfolio record/u);
+      assert.match(markdown, /External project license: not documented in this portfolio record/u);
+      continue;
+    }
+    assert.match(value, sources.get(record.id));
+    assert.match(note, /Hayden Kiley Proprietary Product and Source License 1\.1/u);
+    if (record.id === "lattice") {
+      assert.match(note, /separate terms/u);
+      assert.match(note, /Lattice Exclusive Register License 1\.0/u);
+      assert.match(note, /reserve all rights/u);
+    } else assert.ok(note.includes('href="' + value + '"'));
+    assert.ok(markdown.includes(value));
+    sources.delete(record.id);
+  }
+  assert.equal(sources.size, 0);
 });

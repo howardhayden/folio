@@ -21,7 +21,7 @@ import {
   PROJECT_DOCUMENTS_UPDATED, PROJECT_DOCUMENTS_VERSION, latticeReadingGuide, projectDocuments,
 } from "../content/projectDocuments.js";
 import {
-  PROJECT_CONTENT_UPDATED, PROJECT_CONTENT_VERSION, projectBySlug, projects,
+  PROJECT_CONTENT_UPDATED, PROJECT_CONTENT_VERSION, projectBySlug, projectLicenses, projects,
 } from "../resume/projects.js";
 import { resumeDetailBySlug, resumeDetailList } from "../resume/resumeDetails.js";
 import { documents, essays } from "../content/writing.js";
@@ -192,7 +192,7 @@ function projectRecord(project) {
       ...(projectDocuments.some(({ projectId }) => projectId === project.id) ? ["app/content/projectDocuments.js"] : []),
       ...(project.id === "lattice" ? ["app/content/textToLatticeContent.js"] : []),
     ], PROJECT_CONTENT_VERSION, lastUpdated),
-    license: { documented: false, value: null },
+    license: { documented: projectLicenses.has(project.id), value: projectLicenses.get(project.id)?.url ?? null },
   };
 }
 
@@ -349,6 +349,7 @@ function projectJsonLdNode(project) {
     [namespaceGraphId("interactiveRelease")]: record.interactiveRelease,
     [namespaceGraphId("provenance")]: record.provenance,
     [namespaceGraphId("projectLicenseDocumented")]: record.license.documented,
+    ...(record.license.value ? { license: record.license.value } : {}),
     [namespaceGraphId("inheritedRequirement")]: record.inheritedRequirements.map((id) => ({ "@id": id })),
     [namespaceGraphId("relationship")]: record.relationships.map((relationship) => ({
       "@type": namespaceGraphId("ProjectRelationship"),
@@ -793,7 +794,7 @@ export function renderProjectMarkdown(slug) {
   const scopedList = (field, fallback) => project.subjects
     ? project.subjects.map((subject) => `### ${subject.name}\n\n${bullets(subject[field])}`).join("\n\n")
     : bullets(fallback);
-  return `# ${heading(project.name)}\n\nCanonical URL: ${project.canonicalUrl}\n\nExternal URL: ${project.externalUrl}\n\nStatus: ${project.status.value} as of ${project.status.asOf}\n\nPublication: ${project.publication.label} (${project.publication.precision})${releaseStatus}\n\n${[...overview, edgeSection].filter(Boolean).join("\n\n")}\n\n## Emphasis\n\n${scopedList("emphasis", project.emphasis)}\n\n## Capabilities\n\n${scopedList("capabilities", project.capabilities.items)}\n\n## Technologies\n\n${scopedList("technologies", project.technologies.items)}\n\n## Evidence\n\n${bullets(evidence)}\n\n## Documentation\n\n${bullets(project.documentation.map(documentationMarkdownLine))}\n\n## Limitations\n\n${bullets(project.limitations.items)}\n\n## Relationships\n\n${bullets(project.relationships.map(relationshipLabel))}\n\n## Inherited requirements\n\n${bullets(sharedRequirements.map(({ label, id }) => `${label}: ${absoluteUrl(`/requirements/#${id}`)}`))}\n\n## Provenance\n\n- Repository: ${project.provenance.repository}\n- Sources: ${project.provenance.sourcePaths.join(", ")}\n- Version: ${project.provenance.version}\n- Last updated: ${project.provenance.lastUpdated}\n- External project license: not documented in this portfolio record.\n- This portfolio record’s authored content: ${SITE_CONTENT_TERMS_URL}.${tool}\n`;
+  return `# ${heading(project.name)}\n\nCanonical URL: ${project.canonicalUrl}\n\nExternal URL: ${project.externalUrl}\n\nStatus: ${project.status.value} as of ${project.status.asOf}\n\nPublication: ${project.publication.label} (${project.publication.precision})${releaseStatus}\n\n${[...overview, edgeSection].filter(Boolean).join("\n\n")}\n\n## Emphasis\n\n${scopedList("emphasis", project.emphasis)}\n\n## Capabilities\n\n${scopedList("capabilities", project.capabilities.items)}\n\n## Technologies\n\n${scopedList("technologies", project.technologies.items)}\n\n## Evidence\n\n${bullets(evidence)}\n\n## Documentation\n\n${bullets(project.documentation.map(documentationMarkdownLine))}\n\n## Limitations\n\n${bullets(project.limitations.items)}\n\n## Relationships\n\n${bullets(project.relationships.map(relationshipLabel))}\n\n## Inherited requirements\n\n${bullets(sharedRequirements.map(({ label, id }) => `${label}: ${absoluteUrl(`/requirements/#${id}`)}`))}\n\n## Provenance\n\n- Repository: ${project.provenance.repository}\n- Sources: ${project.provenance.sourcePaths.join(", ")}\n- Version: ${project.provenance.version}\n- Last updated: ${project.provenance.lastUpdated}\n- External project license: ${project.license.documented ? projectLicenses.get(project.id).name + " " + project.license.value : "not documented in this portfolio record."}\n- This portfolio record’s authored content: ${SITE_CONTENT_TERMS_URL}.${tool}\n`;
 }
 
 export function renderProjectsMarkdown() {
