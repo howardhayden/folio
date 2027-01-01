@@ -29,7 +29,7 @@ test("Resume Search covers every canonical content class and preserves evidence 
     experiences: 8,
     skills: 9,
     education: 5,
-    evidence: 1802,
+    evidence: 1812,
   });
   for (const indexed of resumeSearchIndex.records) {
     assert.ok(indexed.record.evidence.length > 0, indexed.record.id);
@@ -648,7 +648,8 @@ test("Resume Search tracks project evidence for languages, frameworks, runtimes,
   }
   assert.deepEqual(projectIds("wasm-bindgen"), [chorus]);
   assert.deepEqual(projectIds("Vinext"), [chorus]);
-  for (const term of ["IN KEEPING Rooms", "VoiceOver", "axe-core", "Web Crypto API", "Web Workers", "WebRTC", "WebSockets", "KBART"]) {
+  assert.deepEqual(projectIds("VoiceOver"), [inKeeping, chorus]);
+  for (const term of ["IN KEEPING Rooms", "axe-core", "Web Crypto API", "Web Workers", "WebRTC", "WebSockets", "KBART"]) {
     assert.deepEqual(projectIds(term), [inKeeping], term);
   }
   assert.deepEqual(projectIds("Playwright"), [inKeeping, fog]);
@@ -690,7 +691,8 @@ test("Resume Search finds playable games by title, domain, technology and the de
     [chorus, [
       "CHORUS", "Play CHORUS", "Where can I play CHORUS?", "chorus.observer", "chorus.observer/", "https://chorus.observer/",
       "Rust Web Assembly CHORUS", "Wasm Bindgen CHORUS", "six rooms", "shared clock",
-      "rumour", "rumors", "social trust", "Rust replay",
+      "rumour", "rumors", "social trust", "Rust replay", "150 rooms", "24 decisions",
+      "2400 stories", "2,400 stories", "adaptive jazz", "Night review", "CHORUS VoiceOver", "room tour",
     ]],
   ]) {
     for (const query of queries) assert.deepEqual(paths(query), [path], query);

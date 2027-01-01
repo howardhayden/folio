@@ -140,6 +140,8 @@ test("specific artifacts and named skills lead to their existing project documen
   for (const [query, project, label] of [
     ["Where can I see the service blueprint?", "lattice", "Service Blueprint"],
     ["Show me CHORUS’s CSD matrix", "chorus", "CSD Matrix"],
+    ["CHORUS player guide", "chorus", "Player Guide"],
+    ["CHORUS license", "chorus", "License"],
     ["Systems Atlas", "fog-of-sea", "Systems Atlas"],
     ["Show me the architecture for Fog of Sea", "fog-of-sea", "Systems Atlas"],
     ["Where is the proposal summary?", "lms-reimplementation-proposal", "Proposal summary"],

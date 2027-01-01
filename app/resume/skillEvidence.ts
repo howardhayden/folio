@@ -1,6 +1,6 @@
 import { SITE_ORIGIN } from "../content/siteContent.js";
 import { skillStacks } from "../data.ts";
-import { projects } from "./projects.js";
+import { CHORUS_SOURCE as chorus, projects } from "./projects.js";
 import { resumeDetails } from "./resumeDetails.js";
 
 export type ResumeProject = (typeof projects)[number];
@@ -30,7 +30,6 @@ function link(projectId: string, artifact: string | undefined, note: string, lab
 
 // A supporting passage can be more specific than the general project card.
 // Repository links target the revisions checked for these examples.
-const chorus = "https://github.com/howardhayden/chorus/blob/8bc361018eff9c5b8f37e5ae16384b298eb384f2/";
 const sea = "https://github.com/howardhayden/fogofsea/blob/060cdef46f75314e38a7a1cc04a1f7889f7a4c12/";
 const folio = "https://github.com/howardhayden/folio/blob/3ffde86e86d63badba60fee3d5c2ae9fb791237b/";
 const edge = folio + "workers/text-to-lattice-api/";
@@ -74,8 +73,11 @@ link("lattice", undefined, "The JavaScript Worker verifies the request and check
   url: edge + "worker.js", title: "Request handler",
 });
 
+link("chorus", undefined, "In a local macOS check, VoiceOver announced a reply and its cost. Closing Night review returned focus to its opener.", ["Accessibility Engineering"], {
+  url: chorus + "docs/VOICEOVER-CHECK.md", title: "Keyboard and VoiceOver checks",
+});
 link("chorus", "CSD Matrix", "See which assumptions shape the simulation of collective belief.", ["Multi-Agent Systems"]);
-link("chorus", "Concept Map", "Watch a correction change who believes a rumor as the Rust simulation runs in WebAssembly.", [
+link("chorus", "Concept Map", "Trace how a correction travels between rooms while the original evidence stays fixed.", [
   "Service and Ecosystem Mapping", "State Modeling",
 ]);
 link("chorus", undefined, "Rust replays the night in WebAssembly from the original scenario and your sequence of choices.", [
@@ -172,12 +174,12 @@ link("chorus", undefined, "The browser passes the player’s actions to the Rust
 link("chorus", undefined, "Cargo installs the matching wasm-bindgen toolchain before the browser build.", ["Cargo"], {
   url: chorus + "README.md#owner-authorized-development", title: "Build requirements",
 });
-link("chorus", undefined, "The React interface keeps each room on the same clock and lets players inspect the results of earlier choices.", ["React"], chorusEngine);
+link("chorus", undefined, "The React interface lets players tour 150 illustrated rooms without advancing the clock or changing their saved night.", ["React"], chorusEngine);
 link("chorus", undefined, "Vinext runs alongside the Cloudflare plugin in Vite. The configuration names the Worker and its public route.", ["Vinext", "Vite", "Cloudflare Workers"], {
   url: chorus + "vite.config.ts#L23-L46", title: "Vite configuration",
 });
 link("chorus", undefined, "The package lists Next.js as a dependency and uses Vinext for the production build.", ["Next.js"], {
-  url: chorus + "package.json#L9-L43", title: "Build and dependencies",
+  url: chorus + "package.json#L9-L61", title: "Build and dependencies",
 });
 link("fog-of-sea", undefined, "Rust resolves orders and fits ships into formation. TypeScript takes over if the browser lacks WebAssembly SIMD.", ["Rust", "TypeScript"], seaEngine);
 link("fog-of-sea", undefined, "The Rust engine uses WebAssembly SIMD to compute waves and surface normals for WebGL.", ["WebAssembly"], seaEngine);
